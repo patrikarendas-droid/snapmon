@@ -6,7 +6,8 @@
    close, mip-mapped when far). The camera is a FIXED orthographic camera (azimuth 28°, elevation 40°): no rotation.
    Monsters are the exact game sprites on vertical, camera-facing planes whose height is divided by cos(elevation),
    so they look undistorted; their pivot is the computed foot point, with a blob shadow on the ground.
-   Budgets: device-pixel ratio ≤ 2, one 1024² shadow map, no post-processing, instancing for repeated meshes. */
+   Budgets: device-pixel ratio ≤ 2, one 1024² shadow map rendered only when the scene changes, no post-processing,
+   instancing for repeated meshes. */
 import * as THREE from './lib/three.module.min.js';
 
 const VL = window.VL;
@@ -90,7 +91,7 @@ VL.renderers.C = function (ctx) {
   let todApplied = null;
   function applyTime(t) {
     const R = sceneData(); if (!R || todApplied === t + scene) return;
-    todApplied = t + scene;
+    todApplied = t + scene; renderer.shadowMap.needsUpdate = true;
     const k = TOD[t] || TOD.day, inside = scene !== 'exterior';
     R.lights.hemi.color.set(k.hemi[0]); R.lights.hemi.groundColor.set(k.hemi[1]); R.lights.hemi.intensity = k.hemi[2] * (inside ? 1.1 : 1);
     R.lights.sun.color.set(k.sun[0]); R.lights.sun.intensity = k.sun[1] * (inside ? 0.55 : 1);
@@ -375,22 +376,24 @@ VL.renderers.C = function (ctx) {
       ctx.stage.appendChild(canvas);
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'default', preserveDrawingBuffer: false });
       if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 unavailable');
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+      // the shadow casters are static (buildings, trees, props): the shadow map is rendered once per scene / time of day /
+      // resize / context restore instead of every frame (measured ~3x cheaper; the canopy sway no longer moves its shadow)
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
       renderer.setClearColor('#1d2a22');
-      lostHandlers = { lost: e => { e.preventDefault(); ctx.contextLost(); }, restored: () => { todApplied = null; ctx.contextRestored(); } };
+      lostHandlers = { lost: e => { e.preventDefault(); ctx.contextLost(); }, restored: () => { todApplied = null; renderer.shadowMap.needsUpdate = true; ctx.contextRestored(); } };
       canvas.addEventListener('webglcontextlost', lostHandlers.lost); canvas.addEventListener('webglcontextrestored', lostHandlers.restored);
       residentAssets();
       ext = buildExterior();
       renderer.compile(ext.scn, camera);
     },
-    async setScene(id) { scene = id; todApplied = null; if (id !== 'exterior' && !ints[id]) { ints[id] = buildInterior(id); renderer.compile(ints[id].scn, camera); } },
+    async setScene(id) { scene = id; todApplied = null; if (renderer) renderer.shadowMap.needsUpdate = true; if (id !== 'exterior' && !ints[id]) { ints[id] = buildInterior(id); renderer.compile(ints[id].scn, camera); } },
     view(id) {
       if (id === 'exterior') { const M = VL.MAP; const v = toView(12, 17, 0); return { bounds: boundsOf([[0, 0, 0], [M.w, 0, 0], [0, M.h, -1.2], [M.w, M.h, -1.2], [0, 0, 3.5], [M.w, 0, 3.5]]), home: { x: v.x, y: v.y, span: 10.5 * PXT } }; }
       const I = VL.INTERIORS[id], v = toView(I.w / 2, I.h / 2, 0.6);
       return { bounds: boundsOf([[0, 0, 0], [I.w, 0, 0], [0, I.h, 0], [I.w, I.h, 0], [0, 0, HWALL], [I.w, 0, HWALL]]), home: { x: v.x, y: v.y, span: (I.w + 1.5) * PXT } };
     },
     project(sceneId, x, y, z = 0) { return toView(x, y, hOf(sceneId, x, y) + z); },
-    resize(w, h) { W = w; H = h; dpr = ctx.dpr(); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); },
+    resize(w, h) { W = w; H = h; dpr = ctx.dpr(); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); renderer.shadowMap.needsUpdate = true; },
     frame(st) {
       if (!renderer || renderer.getContext().isContextLost()) return;
       const R = sceneData(); if (!R) return;
