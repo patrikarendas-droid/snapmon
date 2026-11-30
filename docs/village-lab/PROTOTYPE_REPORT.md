@@ -249,6 +249,27 @@ Explore **B and C further, keeping A as the safe fallback**.
 
 The owner's phone check (§7) should decide between B and C.
 
+## 6b. Owner's phone check of build 26 (2026-11-30)
+
+The owner's own notes and measurements on a high-end Android phone (120 Hz display), build 26. This is a first check
+of the experiment, not phone verification of a release: build 26 is not a recovery point.
+
+- **Benchmark, 50 residents** (394×853 CSS px, DPR capped at 2, device DPR 3.25):
+  - all three renderers held about 120 fps in every scene (median frame 8.3 ms, p95 8.4 ms);
+  - lab JavaScript per frame: A/B 0.3–0.9 ms, C's village about 2.6–3 ms (267–279 draw calls, about 35k triangles);
+  - loads: A 425 ms, B 298 ms, C 304–426 ms plus a 144–181 ms first frame;
+  - one slow frame on the first village view of each renderer (A 440 ms, B 299 ms, C 581 ms), none on later visits;
+    rooms open in 6–64 ms the first time and 1–7 ms afterwards.
+  - The emulator/headless figures in §2.2 (5–8 fps for C) were software rendering only; the phone shows C is not
+    GPU-bound at this size.
+- **Feel:** pinch zoom feels good; the day/dusk/night cycle feels good.
+- **Heat / battery:** C ran for 5+ minutes with no noticeable battery drain or overheating (on a strong phone; weaker
+  devices are untested).
+- **Preference:** the owner is **leaning towards C**: it feels and looks the best of the three. The artistic direction
+  is not decided yet.
+- **Requested later:** allow zooming out further on the full village view. Today the minimum zoom fills the screen with
+  the map, because the exterior view is clamped to its bounds. Not changed yet, by request.
+
 ## 7. Owner's phone checklist
 
 Before installing, export **two** backup codes (Settings → Back up your progress) and keep them privately. Install

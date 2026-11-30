@@ -594,6 +594,19 @@ Last updated: 2026-11-30 (Village Laboratory experiment on `feature/android-vill
     - capacity, residents' roles, and how the village connects to collecting.
     No village mechanics exist.
 
+- **Owner phone check of Village Laboratory build 26 (2026-11-30).** High-end Android phone, 120 Hz.
+  - Benchmark with 50 residents: about 120 fps in every scene for A, B and C; C's village takes about 3 ms of JS per
+    frame. There is one slow first frame per renderer (0.3–0.6 s), none on later visits.
+  - Pinch zoom and the day/dusk/night cycle feel good. C ran 5+ minutes with no noticeable heat or battery drain.
+  - The owner is **leaning towards C** (looks and feels best); the art direction is still open.
+  - Later request: zoom out further on the full village view.
+  - Details: `docs/village-lab/PROTOTYPE_REPORT.md` §6b. Build 26 is NOT a recovery point; the branch is still not merged.
+
+**Next priorities (2026-11-30, Village Laboratory):**
+- Owner continues testing build 26. Next: a discussion of the art direction (leaning C) and of the village design.
+- Later: allow more zoom-out on the village view.
+- No merge, release or village mechanics without approval.
+
 **Next priorities (2026-11-27, after the milestone):**
 - Build 22 is the primary milestone (`android-dev-b22`). Keep a private copy of its APK + provenance outside GitHub.
 - No further releases, deployments or merges without approval.
