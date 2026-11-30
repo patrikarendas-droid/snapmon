@@ -57,11 +57,64 @@ pixels verified identical to the game's renderer):
 
 ### 2.1 Screenshots (the real lab UI, headless Chromium 412×870 CSS px, DPR 2)
 
-SCREENSHOTS
+Each sheet shows the default view (home zoom) and the whole village (zoomed out). The C sheet also shows night with the
+diagnostics overlay open; in this container WebGL runs in software, which is why its fps reads so low. Interiors:
+cottage · workshop · kitchen.
+
+| | Exterior | Interiors |
+|---|---|---|
+| **A** | ![A exterior](screenshots/A-exterior.jpg) | ![A interiors](screenshots/A-interiors.jpg) |
+| **B** | ![B exterior](screenshots/B-exterior.jpg) | ![B interiors](screenshots/B-interiors.jpg) |
+| **C** | ![C exterior](screenshots/C-exterior.jpg) | ![C interiors](screenshots/C-interiors.jpg) |
+
+Chooser: ![chooser](screenshots/chooser.jpg)
+
+The same rendered pages are produced by `tests/e2e-village-lab.js` in every CI run (artifact *regression-test-screenshots*,
+`village-lab/`). The emulator step adds real Android WebView screenshots of A/B/C, every interior and the chooser
+(artifact *emulator-screenshots-attempt1*).
 
 ### 2.2 Measured performance and size
 
-PERF
+**Method.**
+- Same seed (20261130), 10 residents, each scene's home camera, 3 s per scene.
+- Order: exterior → cottage → workshop → kitchen → exterior again → cottage again.
+- "Entry" is the room's first opening (asset build); "again" is a warm re-entry. The 180 ms fade is excluded.
+- fps = frames ÷ the sample window; p95 = 95th-percentile frame interval; JS = the lab's own JavaScript per frame
+  (simulation + drawing calls).
+- DPR capped at 2 for all three renderers.
+
+**Headless Chromium, 412×870 CSS px at DPR 2 (canvas 824×1740), this cloud container: 4 CPU cores, SwiftShader
+*software* GL. NOT a phone.**
+
+| | Load (cold) | First frame | Village fps / p95 / JS | Cottage | Workshop | Kitchen | Room entry, first / again | Draw work (village) |
+|---|---|---|---|---|---|---|---|---|
+| A | 458 ms | 17 ms | 60 / 16.7 ms / 0.5 ms | 60 | 60 | 60 | 8–11 ms / 4–5 ms | 24 drawImage |
+| B | 282 ms | 5 ms | 60 / 16.7 ms / 0.8 ms | 59.7 | 59.7 | 60 | 24–36 ms / 1–2 ms | 176 drawImage (sliced columns) |
+| C | 492 ms | 156 ms (shader compile) | 7–8 / 117 ms / 2.6 ms | 35 | 46 | 46 | 5–127 ms / 20–85 ms | 182 draw calls, 34.8k triangles, 1 shadow map |
+
+**Reading it:**
+- A and B are capped by the 60 Hz display, with under 1 ms of JS per frame.
+- C's village is bound by *software* fill rate. Per-pixel shadow sampling dominated (measured: 11 fps with PCF
+  shadows, 28 without). Single-sample shadows, rendered only when something changes, bring it to about 24 fps at
+  DPR 1 (headless).
+- A phone GPU is far faster than SwiftShader on 4 cores, but **C's real cost can only be judged on the phone**.
+- At DPR 1, C reaches 60 fps in the rooms.
+
+**Stress (50 residents):** A and B are unaffected in the browser test (they stay at the display rate). C adds 40
+billboards, about 80 draw calls.
+
+EMULATOR
+
+**Size.** The lab is 194 KB of own code, plus Three.js 692 KB (171 KB gzipped). All of it is packaged only in
+`--dev-tools` builds; a release package contains none of it (tested).
+
+APKSIZE
+
+**Outside the lab:**
+- No startup cost: nothing is loaded until the lab is opened (lazy `<script>` / `import()`).
+- Recognition is untouched. The engine still recognises after a lab visit: tested in the packaged app (Chromium,
+  real engine in CI) and on the emulator.
+- Memory after leaving: see the emulator PSS figures. The C WebGL context is destroyed on exit (tested).
 
 ### 2.3 Side-by-side assessment (technical, not an art verdict)
 
