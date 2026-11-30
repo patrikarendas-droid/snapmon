@@ -16,6 +16,7 @@ The Android app does not include the developer-only WebGPU build of ONNX Runtime
 | Fonts: Pixelify Sans, Chakra Petch | UI fonts (website: Google Fonts; Android app: bundled woff2 files from fontsource 5.3.0, licence files included) | SIL Open Font License 1.1 | fonts.google.com, https://fontsource.org |
 | Capacitor 8.6.2 (@capacitor/core, /android, /app 8.1.2) | Android app shell: Android System WebView host, local file server, hardware Back / app lifecycle | MIT | https://github.com/ionic-team/capacitor |
 | AndroidX (AppCompat, Core, CoordinatorLayout, SplashScreen, WebKit, Activity, Fragment) | Android app shell libraries pulled in by Capacitor | Apache-2.0 | https://developer.android.com/jetpack/androidx |
+| three.js 0.170.0 (`build/three.module.min.js`, vendored in `src/village-lab/vendor/` with its licence file) | **developer-only** Village Laboratory experiment (renderer C, 3D); only in development APKs built with `--dev-tools`, never in a release package | MIT | https://github.com/mrdoob/three.js |
 
 Evaluated but **not shipped**: Apple MobileCLIP / MobileCLIP2 (Apple ML research licence, non-commercial),
 MetaCLIP (CC-BY-NC), OpenAI CLIP ViT-B/32 (used only as an accuracy reference in the lab; its model card discourages

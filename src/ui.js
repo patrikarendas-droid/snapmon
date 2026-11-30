@@ -1221,11 +1221,42 @@ function developerHTML() {
     <div class="toggle"><div><b>TinyCLIP on GPU (comparison)</b><p>Testing only: runs TinyCLIP on WebGPU, like v0.4.0, to compare speed. Results can differ from what players get. Reloads the engine.</p></div><button class="switch ${S.settings.clipGPU ? 'on' : ''}" data-act="toggleClipGPU" aria-label="Toggle TinyCLIP on GPU"></button></div>
     ${perfHTML()}
     ${devToolsHTML()}
+    ${villageLabHTML()}
     ${ftSummaryHTML()}
     <div class="row wrap"><button class="btn small grow" data-act="ftExport" data-arg="new">Copy new results (${ftNew().length})</button><button class="btn small" data-act="ftExport" data-arg="all">Copy whole log</button><button class="btn small danger" data-act="ftClear">Clear log</button></div>
     <div class="row wrap"><button class="btn small" data-act="engineRedownload">Delete saved engine files</button><span class="small muted grow" id="devLoadMs">${loadTimesText()}</span></div>
     <p class="small muted" style="margin:0">Monster designs: ${counts.dedicated} specific, ${counts.composed} built from parts, ${counts.related} borrowed from a related object, ${counts.family} general family designs.</p>` : ''}
   </div>`;
+}
+
+/* ---------- Village Laboratory (EXPERIMENTAL, developer-only; feature/android-village-lab) ----------
+   Three rendering prototypes of a village in one place (src/village-lab/). Loaded lazily, only when DEV_TOOLS is true
+   and the developer tools are unlocked; a release build does not even contain the files (tools/android/build-web.js).
+   It never reads or writes the save: its residents are fixtures made by the game's generator, its state is in memory.
+   It cannot open during a hunt, a scan, an encounter or a battle. */
+function villageLabHTML() {
+  return `<div class="card stack dev-tool" id="villageLabCard"><b>Village Laboratory (EXPERIMENTAL)</b>
+      <p class="small muted" style="margin:0">Three prototype village renderers to compare (top-down 2D, angled 2.5D, 3D with pixel monsters). Nothing there is saved or affects your game.</p>
+      <button class="btn small ecto" data-act="villageLab">Open Village Laboratory</button></div>`;
+}
+const VLAB_FILES = ['model.js', 'px.js', 'adapter.js', 'host.js'];
+let vlabLoading = null;
+function loadVillageLab() {
+  if (!vlabLoading) vlabLoading = VLAB_FILES.reduce((p, f) => p.then(() => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'src/village-lab/' + f; s.async = false;
+    s.onload = res; s.onerror = () => { vlabLoading = null; rej(new Error('missing ' + f)); }; document.head.appendChild(s);
+  })), Promise.resolve());
+  return vlabLoading;
+}
+function villageLabBusy() { return !!(ui.battle || ui.discovered || ui.pending || ui.busy || $('#overlay').innerHTML || Platform.camera.isOpen() || ui.cameraOpening); }
+function openVillageLab() {
+  if (DEV_TOOLS !== true || !devOn()) return;
+  if (villageLabBusy()) { toast('Finish the current hunt or battle first.', 'bad'); return; }
+  closeSheet();
+  loadVillageLab().then(() => {
+    if (villageLabBusy()) return;
+    window.VillageLab.open({ devOn: () => DEV_TOOLS === true && devOn(), busy: villageLabBusy, toast, onExit: () => settingsSheet() });
+  }, () => toast('The Village Laboratory is not part of this build.', 'bad'));
 }
 
 /* ---------- developer tools: custom encounter, give items, God Mode (2026-11-26) ----------
@@ -1366,6 +1397,7 @@ const actions = {
   devPickObj(id) { const el = $('#devObjInput'); if (!el || !OBJECTS[id]) return; el.value = id; devObjChanged(); },
   devSpawn() { devSpawnAction(); },
   devGrant() { devGrantAction(); },
+  villageLab() { openVillageLab(); },
   toggleForceCPU(_, el) { S.settings.forceCPU = !S.settings.forceCPU; persist(); setSwitch(el, S.settings.forceCPU); Engine.setForceCPU(S.settings.forceCPU); Engine.load(); },
   toggleClipGPU(_, el) { if (!Platform.assets.webgpu && !S.settings.clipGPU) { toast('Not available in the Android app (the WebGPU runtime is not packaged).'); return; } S.settings.clipGPU = !S.settings.clipGPU; persist(); setSwitch(el, S.settings.clipGPU); Engine.setClipGPU(S.settings.clipGPU); Engine.load(); },
   perfExport() {
@@ -1494,6 +1526,7 @@ const Nav = (() => {
   function arm() { if (!isGuard()) { try { history.pushState({ snapmon: 'guard' }, ''); } catch (e) {} } }
   // returns 'handled' (something was closed), 'armed' (exit toast shown) or 'exit'
   function back() {
+    if (window.VillageLab && window.VillageLab.isOpen()) return window.VillageLab.back(); // developer lab: it handles its own levels, never 'exit'
     if ($('#sheet').innerHTML) { closeSheet(); return 'handled'; }
     if ($('#overlay').innerHTML) {
       if (Platform.camera.isOpen() || $('#camVideo')) { closeCamera(); return 'handled'; }

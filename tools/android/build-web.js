@@ -47,8 +47,11 @@ const copyDir = (from, to, skip = () => false) => {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-/* ---- game code (same files as the website) ---- */
-copyDir(path.join(ROOT, 'src'), path.join(OUT, 'src'));
+/* ---- game code (same files as the website) ----
+   The developer-only Village Laboratory (src/village-lab/, an experiment: three village renderers + Three.js) is
+   packaged ONLY with --dev-tools; a release-safe build leaves the whole folder out (check-web.js verifies it). */
+const LAB_DIR = path.join(ROOT, 'src', 'village-lab');
+copyDir(path.join(ROOT, 'src'), path.join(OUT, 'src'), f => !DEV && (f === LAB_DIR || f.startsWith(LAB_DIR + path.sep)));
 copy(path.join(ROOT, 'icon.svg'), path.join(OUT, 'icon.svg'));
 
 // DEV_TOOLS: one exact line in src/game.js; a release-safe build flips it to false
