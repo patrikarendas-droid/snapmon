@@ -42,6 +42,7 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/family-variant.js      # Spectral/Mutated/Prismatic are variants, never families (all objects × rarities × variants)
   node tests/damage-breakdown.js    # combat-log amounts (resisted/weak/crit/overkill) match independent replays
   node tests/save-compat.js         # today's save in the game code of older verified builds and back (needs git history)
+  node tests/village-lab-model.js   # Village Laboratory (dev-only experiment): scene model, resident sim, fixtures, isolation + release guard
 fi
 if [ "$part" = browser ] || [ "$part" = all ]; then
   mkdir -p shots
@@ -64,6 +65,7 @@ if [ "$part" = browser ] || [ "$part" = all ]; then
   node tests/e2e-quiet.js http://localhost:8765/index.html shots    # quiet objects in the real UI; text-only recognition choices
   node tests/e2e-combat-log.js http://localhost:8765/index.html shots   # combat log sheet, hunter name, Recently disturbed
   node tests/e2e-unique-capture.js http://localhost:8765/index.html shots   # unavailable Capture button for an owned slot
+  node tests/e2e-village-lab.js http://localhost:8765/index.html shots     # Village Laboratory A/B/C: touch camera, 9 interiors, Back, lifecycle, save isolation
   # the catalogue-only Pages site (what pages.yml deploys), served under /snapmon/ like the real site
   node tools/catalogue/build-site.js shots/catalogue-site
   node tests/e2e-catalogue-preview.js shots/catalogue-site 8799 shots

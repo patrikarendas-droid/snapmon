@@ -467,6 +467,7 @@ ${d.viewport} · zoom ${d.zoom}${d.jsHeapMB != null ? ` · JS heap ${d.jsHeapMB}
       enter: k => L && enter(k), scene: id => L && goScene(id), diag: () => L && L.renderer && diagData(), benchmark, sim: () => L && L.sim,
       project: (sceneId, x, y, z = 0) => { if (!L || !L.renderer) return null; const v = L.renderer.project(sceneId, x, y, z), { w, h } = size(); return { x: (v.x - L.cam.x) * L.cam.zoom + w / 2, y: (v.y - L.cam.y) * L.cam.zoom + h / 2 }; },
       limits: () => L && L.renderer && (({ min, max }) => ({ min, max }))(limits(L.scene)), setCam: c => { if (L) { L.cam = { ...L.cam, ...c }; clampCam(); } }, frameStats: () => L && frameStats(),
+      home: () => L && L.renderer && homeCam(L.scene), renderer: () => L && L.renderer, frames: () => L ? L.frames.length : 0,
     },
   };
 })();

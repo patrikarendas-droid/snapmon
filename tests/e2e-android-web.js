@@ -193,6 +193,43 @@ window.Capacitor = { isNativePlatform: () => true, registerPlugin: name => {
   if (dev.DEV_TOOLS) ok(dev.unlockedByTaps && dev.devOn && dev.menu && dev.tools && dev.spawn && dev.grant && dev.godModeOn && dev.battleGod && !dev.lost, 'development build: 7 taps unlock the developer tools; Custom encounter, Give items and God Mode work');
   else ok(!dev.unlockedByTaps && !dev.devOn && !dev.menu && !dev.tools && !dev.spawn && !dev.grant && !dev.godModeOn && !dev.battleGod && dev.lost && dev.unchanged && dev.overlay,
     `release-safe build: no developer menu; Custom encounter, Give items and God Mode refuse even when called directly with them forced on in the save; damage is taken normally (${JSON.stringify(dev)})`);
+
+  // 8. Village Laboratory (developer-only experiment, src/village-lab/): in a development package it loads offline from
+  //    the APK files (A, B, C + an interior each), Back leaves it, and the recognition engine still works afterwards; a
+  //    release-safe package does not contain it at all (the files are not there; the action loads nothing).
+  const recog = () => page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d'); x.fillStyle = '#c22'; x.fillRect(0, 0, 640, 480);
+    const t = performance.now(); try { const r = await Engine.recognize(c); return { decision: r.rec.decision, ms: Math.round(performance.now() - t) }; } catch (e) { return { error: String(e.message || e) }; } });
+  if (dev.DEV_TOOLS) {
+    await stub(); await page.evaluate(() => Engine.load());
+    const r0 = await recog();
+    await page.evaluate(() => { const S0 = window.__snapmon.S; S0.settings.devUnlocked = true; S0.settings.devOpen = true; closeSheet(); document.querySelector('#overlay').innerHTML = ''; window.__snapmon.actions.villageLab(); });
+    await page.waitForFunction(() => window.VillageLab && window.VillageLab.isOpen(), null, { timeout: 15000 }).catch(() => {});
+    const lab = {};
+    for (const k of ['A', 'B', 'C']) {
+      lab[k] = await page.evaluate(async k => { const okEnter = await window.VillageLab.debug.enter(k); if (!okEnter) return { ok: false, msg: (document.querySelector('#vlabMsg') || {}).textContent };
+        await window.VillageLab.debug.scene('cottage'); await new Promise(r => setTimeout(r, 500)); const s = window.VillageLab.debug.state(); const d = window.VillageLab.debug.diag();
+        window.VillageLab.back(); await new Promise(r => setTimeout(r, 400)); window.VillageLab.back(); return { ok: s.scene === 'cottage' && s.renderer === k, load: d.timings.init, first: d.timings.first }; }, k);
+      await page.screenshot({ path: path.join(outDir || 'shots', `android-village-lab-${k}.png`) });
+    }
+    ok(['A', 'B', 'C'].every(k => lab[k].ok), `development package: the Village Laboratory loads A, B and C (+ an interior) from the app files (${JSON.stringify(lab)})`);
+    // (this page already left the app once in step 5, so boot.js ignores further hardware Back presses here: call the
+    //  same SnapmonNav.back() its listener calls; the emulator step presses the real Back key)
+    const exited0 = await page.evaluate(() => window.__app.exited);
+    const r = await page.evaluate(() => window.SnapmonNav.back());
+    ok(r === 'handled' && await page.evaluate(() => !window.VillageLab.isOpen() && !document.getElementById('vlab')) && await page.evaluate(e => window.__app.exited === e, exited0), 'Back from the lab chooser leaves the lab ("handled", never "exit"; the app keeps running)');
+    const r1 = await recog();
+    ok(!r0.error && !r1.error && r1.decision, `recognition still works after visiting the lab (${realEngine ? 'REAL engine' : 'stubbed detector'}: ${r0.ms} ms before, ${r1.ms} ms after)`);
+    console.log(`note recognition before/after the lab: ${JSON.stringify({ before: r0, after: r1, realEngine })}`);
+    await page.evaluate(() => { const S0 = window.__snapmon.S; S0.settings.devUnlocked = false; S0.settings.devOpen = false; closeSheet(); });
+  } else {
+    const rel = await page.evaluate(async () => {
+      const res = await fetch('src/village-lab/host.js').then(r => r.status, () => 'error');
+      const S0 = window.__snapmon.S; S0.settings.devUnlocked = true; S0.settings.devOpen = true; settingsSheet();
+      const card = !!document.querySelector('#villageLabCard'); window.__snapmon.actions.villageLab(); await new Promise(r => setTimeout(r, 400));
+      const r = { host: res, card, loaded: !!window.VillageLab }; S0.settings.devUnlocked = false; S0.settings.devOpen = false; closeSheet(); return r;
+    });
+    ok(rel.host === 404 && !rel.card && !rel.loaded, `release-safe package: the Village Laboratory is not in the app (host.js → ${rel.host}), no entry, the action loads nothing`);
+  }
   await ctx.close();
 
   ok(external.length === 0, `nothing requested from the network (${external.slice(0, 3).join(', ')})`);

@@ -16,6 +16,7 @@
        from an older verified commit (higher versionCode, same key) installs as an update and keeps all of it; the old
        code saves; the current code (FORWARD_APK, higher again) gets everything back; a lower versionCode is refused
        and the save survives that; after uninstall + clean install the Settings backup code restores everything
+     → Village Laboratory (dev-only experiment, step 6e): A/B/C + all interiors, real tap/swipe/Back key, memory, benchmark
    Usage: node tools/android/emulator-smoke.js <apk> [<newer-apk>] <screenshot-dir>
           (env RECOVERY_APK, FORWARD_APK, RECOVERY_COMMIT for the recovery drill)
    Writes <screenshot-dir>/emulator-report.md (every check with its result). */
@@ -324,6 +325,66 @@ const READ_RICH = `want => { ${PAGE_CANON}
     ok(F.n > 100 && F.crits > 0 && F.min === 1 && F.replaced === 0, 'no battle-screen flash in the real WebView: overlay opacity stays 1 on every frame through critical-hit shakes');
     ok(F.energy === F.want, `the energy number matches the engine in the real WebView (${F.energy})`);
     await page.evaluate(() => { window.__snapmon.ui.battle = null; document.querySelector('#overlay').innerHTML = ''; window.__snapmon.ui.busy = false; window.__snapmon.actions.tab('hunt'); render(); });
+  }
+
+  // 6e. Village Laboratory (developer-only experiment, feature/android-village-lab) in the real Android WebView:
+  //     Settings → Developer & testing → Village Laboratory; A, B and C draw; a REAL touch (adb input tap) on a building
+  //     opens its interior in each; all nine interiors are visited; the hardware Back key goes interior → exterior →
+  //     chooser → Settings; a real one-finger swipe pans; a benchmark with the same workload for A/B/C; process memory
+  //     (PSS) before / during / after; recognition still works afterwards; the save is untouched. Emulator numbers
+  //     (SwiftShader software GPU) are NOT phone numbers; two-finger pinch cannot be done with adb input (browser test).
+  {
+    const pss = () => { const m = tryAdb(`shell dumpsys meminfo ${PKG}`).match(/TOTAL PSS:\s+(\d+)|\n\s+TOTAL\s+(\d+)/); return m ? Math.round(+(m[1] || m[2]) / 1024) : null; };
+    await page.evaluate(() => { document.querySelector('#overlay').innerHTML = ''; closeSheet(); const S = window.__snapmon.S; S.settings.devUnlocked = true; S.settings.devOpen = true; persist(true); });
+    const fpSave = () => page.evaluate(() => { const c = JSON.parse(JSON.stringify(window.__snapmon.S)); delete c.lastTick; delete c.hp; return JSON.stringify(c); });
+    const fp0 = await fpSave(), mem0 = pss(), rec0 = await recognise(page);
+    await page.evaluate(() => window.__snapmon.actions.settings());
+    await page.click('#villageLabCard [data-act="villageLab"]');
+    await page.waitForFunction(() => window.VillageLab && window.VillageLab.isOpen(), null, { timeout: 30000 }).catch(() => {});
+    ok(await page.evaluate(() => !!(window.VillageLab && window.VillageLab.isOpen())), 'Village Laboratory opens from Settings → Developer & testing in the real app');
+    shot('emulator-lab-chooser');
+    tryAdb('shell uiautomator dump /sdcard/ui.xml');
+    const wv = (tryAdb('shell cat /sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]/) || [0, 0, 0]).slice(1).map(Number);
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const realTap = (x, y) => adb(`shell input tap ${Math.round(wv[0] + x * dpr)} ${Math.round(wv[1] + y * dpr)}`);
+    const memDuring = {}, lab = {};
+    for (const k of ['A', 'B', 'C']) {
+      const t0 = Date.now(), entered = await page.evaluate(k => window.VillageLab.debug.enter(k), k);
+      if (!entered) { const msg = await page.evaluate(() => (document.querySelector('#vlabMsg') || {}).textContent || ''); ok(false, `${k} starts in the real WebView (${msg})`); continue; }
+      await sleep(2500); await anrCheck('lab ' + k, false);
+      shot(`emulator-lab-${k}-exterior`);
+      const f = await page.evaluate(() => window.VillageLab.debug.frameStats()), d = await page.evaluate(() => window.VillageLab.debug.diag());
+      // a real swipe pans (one finger)
+      const c0 = await page.evaluate(() => window.VillageLab.debug.state().cam);
+      adb(`shell input swipe ${Math.round(wv[0] + 260 * dpr)} ${Math.round(wv[1] + 520 * dpr)} ${Math.round(wv[0] + 180 * dpr)} ${Math.round(wv[1] + 420 * dpr)} 400`); await sleep(900);
+      const c1 = await page.evaluate(() => window.VillageLab.debug.state().cam);
+      // a real tap on the cottage
+      await page.evaluate(() => window.VillageLab.debug.setCam(window.VillageLab.debug.home()));
+      const bp = await page.evaluate(() => { const b = window.VL.BUILDINGS[0]; const v = window.VillageLab.debug.renderer().project('exterior', b.x + b.w / 2, b.y + b.h - 0.6, 1); window.VillageLab.debug.setCam({ x: v.x, y: v.y }); return window.VillageLab.debug.project('exterior', b.x + b.w / 2, b.y + b.h - 0.6, 1); });
+      await sleep(300); realTap(bp.x, bp.y); await sleep(1500);
+      const tapped = (await page.evaluate(() => window.VillageLab.debug.state().scene)) === 'cottage';
+      shot(`emulator-lab-${k}-cottage`);
+      for (const room of ['workshop', 'kitchen']) { await page.evaluate(id => window.VillageLab.debug.scene(id), room); await sleep(1400); shot(`emulator-lab-${k}-${room}`); }
+      memDuring[k] = pss();
+      const b1 = await pressBack(page, 1000), s1 = await page.evaluate(() => window.VillageLab.debug.state());
+      const b2 = await pressBack(page, 1000), s2 = await page.evaluate(() => window.VillageLab.debug.state());
+      lab[k] = { loadMs: d.timings.init, firstFrameMs: d.timings.first, fps: f.fps, medianMs: f.medianMs, p95Ms: f.p95Ms, stats: d.renderer_stats, wallMs: Date.now() - t0 };
+      note(`lab ${k} in the emulator WebView (SwiftShader, NOT a phone): load ${d.timings.init} ms, first frame ${d.timings.first} ms, ${f.fps} fps over ${f.windowMs} ms (median ${f.medianMs} / p95 ${f.p95Ms} ms), ${JSON.stringify(d.renderer_stats)}, process PSS ${memDuring[k]} MB`);
+      ok(Math.hypot(c1.x - c0.x, c1.y - c0.y) > 10 && c1.zoom === c0.zoom, `${k}: a real one-finger swipe pans the fixed camera in the real WebView`);
+      ok(tapped, `${k}: a REAL touch on the cottage opens its interior; workshop and kitchen interiors visited`);
+      ok(b1 === 'handled' && s1.scene === 'exterior' && b2 === 'handled' && s2.chooser, `${k}: the hardware Back key goes interior → exterior → chooser (never leaves the app)`);
+    }
+    const bench = await page.evaluate(() => window.VillageLab.debug.benchmark({ secs: 3 }));
+    fs.writeFileSync(path.join(outDir, 'village-lab-emulator-benchmark.json'), JSON.stringify({ note: 'Android 14 emulator, SwiftShader software GPU, WebView 113 — NOT phone measurements', lab, memMB: { before: mem0, during: memDuring }, bench }, null, 1));
+    note(`lab benchmark (emulator, same seed/camera/duration): ${bench ? bench.results.map(r => r.error ? r.renderer + ' ' + r.error : `${r.renderer} ${r.scenes.map(x => x.scene[0] + ':' + x.fps).join(' ')}`).join(' | ') : 'not run'}`);
+    const b3 = await pressBack(page, 1000);
+    ok(b3 === 'handled' && await page.evaluate(() => !window.VillageLab.isOpen() && !document.getElementById('vlab') && /Settings/.test(document.querySelector('#sheet').textContent)), 'the hardware Back key on the chooser leaves the lab and returns to Settings');
+    await page.evaluate(() => closeSheet()); await sleep(1500);
+    const mem1 = pss(), rec1 = await recognise(page), fp1 = await fpSave();
+    note(`process memory (PSS): ${mem0} MB before the lab, ${JSON.stringify(memDuring)} MB inside, ${mem1} MB after leaving; recognition ${rec0.ms} ms before, ${rec1.ms} ms after`);
+    ok(!rec1.error && rec1.decision, `recognition still works after the lab in the real WebView (${rec1.ms} ms; before ${rec0.ms} ms)`);
+    ok(fp1 === fp0, 'the save is unchanged by the lab (everything but the time-based HP and timestamp)');
+    await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devOpen = false; persist(true); });
   }
 
   // 7. saves

@@ -144,9 +144,14 @@
       // south wall (with door + windows) and east wall (one window)
       { const o0 = P(x0, y1, 0); b.face(o0, sub(P(x1, y1, 0), o0), sub(P(x0, y1, Hw), o0), (u, v) => { const wx = x0 + u * o.w, wz = v * Hw; return openings(wx, wz, wx, o.windows, o.door.x) || wallTex(wx, wz, false); }); }
       { const o0 = P(x1, y1, 0); b.face(o0, sub(P(x1, y0, 0), o0), sub(P(x1, y1, Hw), o0), (u, v) => { const wy = y1 - u * o.h, wz = v * Hw; return openings(wy, wz, wy, [ym], null) || wallTex(wy, wz, true); }); }
-      // east gable
-      { const a = P(x1, y1, Hw); b.face(a, sub(P(x1, y0, Hw), a), sub(P(x1, ym + 0.001, Hw + rh), a), (u, v) => cc(o.fn === 'workshop' ? (Math.floor(u * 14) % 2 ? PAL.wood[1] : PAL.wood[0]) : shade(o.fn === 'kitchen' ? PAL.plaster[2] : wallC[2], -0.22)), false); }
-      b.poly([P(x1, y1, Hw), P(x1, y0, Hw), P(x1, ym, Hw + rh)], (x, y) => cc(o.fn === 'workshop' ? PAL.wood[1] : shade(o.fn === 'kitchen' ? PAL.plaster[2] : wallC[2], -0.22)));
+      // east gable (a triangle: base along the east wall top, apex under the ridge) with timber / planks
+      { const a = P(x1, y1, Hw); b.face(a, sub(P(x1, y0, Hw), a), sub(P(x1, ym, Hw + rh), a), (u, v) => {
+          const wy = y1 + u * (y0 - y1) + v * (ym - y1), wz = v * rh;
+          if (o.fn === 'workshop') return cc(Math.floor((wy - y0) * 3.4) % 2 ? PAL.wood[1] : PAL.wood[0]);
+          if (o.fn === 'home' && (Math.abs(wy - ym) < 0.07 || wz < 0.1 || Math.abs(Math.abs(wy - ym) - (rh - wz) * 0.5) < 0.06)) return cc(PAL.wood[0]);
+          if (o.fn === 'home' && Math.hypot((wy - ym) * 1.0, wz - rh * 0.45) < 0.22) return cc(Math.hypot(wy - ym, wz - rh * 0.45) < 0.15 ? PAL.glass[1] : PAL.wood[0]);
+          return cc(shade(o.fn === 'kitchen' ? PAL.plaster[2] : wallC[2], -0.2 + (hash(Math.floor(wy * 20), Math.floor(wz * 20), 2) > 0.9 ? 0.06 : 0)));
+        }, true); }
       // roof: north slope, then south slope (shingle rows parallel to the ridge)
       const roofTex = (u, v, lit) => {
         if (o.fn === 'kitchen') { const strand = Math.floor(u * o.w * 9 + (hash(Math.floor(u * 60), Math.floor(v * 8), 2) > 0.5 ? 1 : 0)) % 3 === 0; return cc(lit ? (strand ? roof[1] : hash(Math.floor(u * 80), Math.floor(v * 30), 5) > 0.85 ? roof[3] : roof[2]) : (strand ? roof[0] : roof[1])); }
@@ -155,6 +160,8 @@
       };
       { const a = P(x0 - ov, y0 - ov, Hw - 0.12); b.face(a, sub(P(x1 + ov, y0 - ov, Hw - 0.12), a), sub(P(x0 - ov, ym, Hw + rh), a), (u, v) => roofTex(u, v, false)); }
       { const a = P(x0 - ov, y1 + ov, Hw - 0.12); b.face(a, sub(P(x1 + ov, y1 + ov, Hw - 0.12), a), sub(P(x0 - ov, ym, Hw + rh), a), (u, v) => v > 0.94 ? cc(shade(roof[3], 0.1)) : v < 0.07 ? cc(roof[0]) : roofTex(u, v, true)); }
+      // barge boards along the east gable's roof edges (the roof overhang seen end-on)
+      for (const [ya, za] of [[y1 + ov, Hw - 0.12], [y0 - ov, Hw - 0.12]]) for (let t2 = 0; t2 < 3; t2++) { const p0 = P(x1 + ov, ya, za), p1 = P(x1 + ov, ym, Hw + rh); b.line(p0[0], p0[1] + t2, p1[0], p1[1] + t2, cc(t2 === 2 ? roof[0] : o.fn === 'kitchen' ? roof[1] : PAL.wood[1])); }
       // chimney (a box through the roof)
       if (o.chimney) { const cx = o.chimney.x - 0.25, cy = Math.min(ym - 0.3, o.chimney.y); isoBox(b, P, cx, cy, Hw + rh * 0.5, 0.5, 0.5, rh * 0.5 + 0.7, { top: () => cc('#2a2420'), s: (u, v) => cc(Math.floor(v * 5 + u * 2) % 2 ? PAL.stone[2] : PAL.stone[1]), e: (u, v) => cc(Math.floor(v * 5 + u * 2) % 2 ? PAL.stone[1] : PAL.stone[0]) }); }
       // step in front of the door
@@ -302,7 +309,7 @@
       view(id) {
         const r = id === 'exterior' ? ext : (ints[id] || (ints[id] = buildInterior(id)));
         const home = id === 'exterior' ? r.world(12, 17) : r.world(VL.INTERIORS[id].w / 2, VL.INTERIORS[id].h / 2, 0.6);
-        return { bounds: r.bounds, home: { x: home[0], y: home[1], span: id === 'exterior' ? 13 * HW * 2 : (r.bounds.x1 - r.bounds.x0) } };
+        return { bounds: r.bounds, home: { x: home[0], y: home[1], span: id === 'exterior' ? 13 * HW * 2 : (r.bounds.x1 - r.bounds.x0) * 0.86 } };
       },
       project(sceneId, x, y, z = 0) { const r = sceneId === 'exterior' ? ext : ints[sceneId]; const p = r.world(x, y, z); return { x: p[0], y: p[1] }; },
       resize(w, h) { W = w; H = h; dpr = ctx.dpr(); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); },

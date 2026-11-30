@@ -93,12 +93,12 @@
       { kind: 'table', x: 3.2, y: 3.0, w: 2.4, h: 1.3, z: 0.7, label: 'Kitchen table' },
       { kind: 'sacks', x: 7.0, y: 3.8, w: 1.6, h: 1.4, z: 0.7, label: 'Grain sacks' },
       { kind: 'barrel', x: 0.4, y: 4.4, w: 0.9, h: 0.9, z: 0.9, label: 'Barrel' }, { kind: 'barrel', x: 0.4, y: 5.5, w: 0.9, h: 0.9, z: 0.9, label: 'Barrel' },
-    ], points: [{ x: 1.3, y: 1.8, emote: 'heart' }, { x: 4.4, y: 4.9, emote: 'note' }, { x: 6.7, y: 4.4, emote: 'dots' }, { x: 3.6, y: 1.7, emote: 'spark' }] },
+    ], points: [{ x: 1.3, y: 1.8, emote: 'heart' }, { x: 4.4, y: 4.9, emote: 'note' }, { x: 6.4, y: 4.6, emote: 'dots' }, { x: 3.6, y: 1.7, emote: 'spark' }] },
   };
   for (const id in INTERIORS) { const I = INTERIORS[id]; I.inside = { x: I.door.x, y: I.door.y - 0.7 }; }
 
   const EXT_POINTS = [
-    { x: 8.9, y: 21.0, emote: 'note' }, { x: 5.8, y: 23.2, emote: 'heart' }, { x: 2.0, y: 20.4, emote: 'dots' },
+    { x: 9.7, y: 20.6, emote: 'note' }, { x: 5.8, y: 23.2, emote: 'heart' }, { x: 1.6, y: 21.2, emote: 'dots' },
     { x: 12, y: 17.4, emote: 'spark' }, { x: 8.8, y: 24.1, emote: 'zzz' }, { x: 5.2, y: 16.2, emote: 'heart' },
     { x: 10.2, y: 5.4, emote: 'note' }, { x: 20.4, y: 13.6, emote: 'excl' }, { x: 19.8, y: 24.9, emote: 'dots' }, { x: 18.6, y: 17.2, emote: 'spark' },
   ];
