@@ -4,7 +4,7 @@ The durable hand-off between development sessions. A new Claude Code session doe
 conversations: this file, the other docs and the Git history are the memory. Read it first; update it after every
 meaningful change (see "How to keep this journal" at the end). Detailed specifications live in the linked docs, not here.
 
-Last updated: 2026-11-27. **SnapMon is an Android game** (owner decision 2026-11-24). Primary owner-verified APK: build 22
+Last updated: 2026-11-30 (Village Laboratory experiment on `feature/android-village-lab`, not merged). **SnapMon is an Android game** (owner decision 2026-11-24). Primary owner-verified APK: build 22
 (commit `0681beb`, archived as pre-release `android-dev-b22`; build 15 / `android-dev-b15` = historical milestone). The website serves only the developer catalogue (browser game retired 2026-11-25).
 
 **A fresh session: read section 4 (current state + next priorities) first. Section 10 is history only.**
@@ -563,6 +563,31 @@ Last updated: 2026-11-27. **SnapMon is an Android game** (owner decision 2026-11
     on `0681beb` + GitHub PRE-release with `snapmon-dev-0.6.0-dev.22-0681beb.apk`. Build 22 = PRIMARY recovery
     milestone and the emulator drill commit (`recovery-points.json`); build 15 = historical milestone, archive kept. No
     website merge, no Pages deployment.
+
+- **Village Laboratory (2026-11-30, owner assignment; EXPERIMENT branch `feature/android-village-lab` only).**
+  - Base `b4033d2` = build 22 game code `0681beb` plus its recovery docs.
+  - Not merged, nothing published, no tag, no milestone. `ccr-6eaf78d0-vj87lh` and the Pages branch are untouched.
+  - Audit: `docs/village-lab/TECHNICAL_AUDIT.md`. Report (screenshots, numbers, tests, checklist): `docs/village-lab/PROTOTYPE_REPORT.md`.
+  - Settings → Developer & testing → *Village Laboratory (EXPERIMENTAL)*. Three renderers of the same village: three
+    enterable buildings and ten exact game monsters as fixtures, made by `createMonster` with a throw-away state and fixed seeds.
+    - A: Canvas2D top-down.
+    - B: Canvas2D 2:1 dimetric, column-sliced depth.
+    - C: Three.js 0.170.0, vendored in `src/village-lab/lib/` (MIT), orthographic 3D with billboards.
+  - Shared to all three: fixed camera with pan and pinch, nine interiors, Back order (card → room → village → chooser
+    → Settings), diagnostics, benchmark, 10/25/50 residents.
+  - Isolation and release guard:
+    - lab state is in memory only; no save field, no storage;
+    - `build-web.js` leaves `src/village-lab/` out without `--dev-tools`; `check-web.js` fails a release package that contains it;
+    - `ui.js` and `host.js` refuse unless `DEV_TOOLS` is on and the tools are unlocked.
+  - Tests: `tests/village-lab-model.js`, `tests/e2e-village-lab.js`, packaged-app checks in `tests/e2e-android-web.js`,
+    emulator step 6e.
+  - CI: CI_LINE
+  - NOT phone-verified; not a recovery point. Open design questions:
+    - B or C for further exploration;
+    - roof fading for occlusion;
+    - sprite flipping;
+    - capacity, residents' roles, and how the village connects to collecting.
+    No village mechanics exist.
 
 **Next priorities (2026-11-27, after the milestone):**
 - Build 22 is the primary milestone (`android-dev-b22`). Keep a private copy of its APK + provenance outside GitHub.
