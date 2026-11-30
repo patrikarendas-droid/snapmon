@@ -102,9 +102,9 @@ const banned = /localStorage|sessionStorage|indexedDB|Platform\.storage|persist\
 const code = f => fs.readFileSync(path.join(labDir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/([^:])\/\/ .*$/gm, '$1'); // comments may name what is not used
 const hits = labFiles.filter(f => banned.test(code(f)));
 ok(labFiles.length >= 8 && !hits.length, `lab code never touches storage, saves, the real game state or the network (${labFiles.length} files${hits.length ? '; found in ' + hits.join(', ') : ''})`);
-const three = fs.readFileSync(path.join(labDir, 'vendor/three.module.min.js'), 'utf8');
-ok(/const t="170"/.test(three) && fs.existsSync(path.join(labDir, 'vendor/three-LICENSE.txt')) && (three.match(/https?:\/\//g) || []).length === 1, 'Three.js 0.170.0 is vendored locally with its licence (its only URL is the XHTML namespace string)');
-ok(!/^import .* from ['"](?!\.\/vendor\/)/m.test(fs.readFileSync(path.join(labDir, 'render-c.js'), 'utf8')), 'renderer C imports only the vendored Three.js');
+const three = fs.readFileSync(path.join(labDir, 'lib/three.module.min.js'), 'utf8');
+ok(/const t="170"/.test(three) && fs.existsSync(path.join(labDir, 'lib/three-LICENSE.txt')) && (three.match(/https?:\/\//g) || []).length === 1, 'Three.js 0.170.0 is vendored locally with its licence (its only URL is the XHTML namespace string)');
+ok(!/^import .* from ['"](?!\.\/lib\/)/m.test(fs.readFileSync(path.join(labDir, 'render-c.js'), 'utf8')), 'renderer C imports only the vendored Three.js');
 const ui = R('src/ui.js'), host = R('src/village-lab/host.js');
 ok(/function openVillageLab\(\) \{\n\s+if \(DEV_TOOLS !== true \|\| !devOn\(\)\) return;/.test(ui) && /function developerHTML\(\) \{\n\s+if \(!devOn\(\)\) return '';/.test(ui) && /\$\{villageLabHTML\(\)\}/.test(ui), 'the entry is shown only inside the developer tools and the action refuses unless DEV_TOOLS and unlocked tools');
 ok(/if \(typeof DEV_TOOLS === 'undefined' \|\| DEV_TOOLS !== true\) return false;/.test(host) && /api\.devOn\(\) !== true\) return false;/.test(host), 'the lab itself refuses to open in a release configuration (DEV_TOOLS false) or with locked tools, whoever calls it');
