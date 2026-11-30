@@ -581,7 +581,12 @@ Last updated: 2026-11-30 (Village Laboratory experiment on `feature/android-vill
     - `ui.js` and `host.js` refuse unless `DEV_TOOLS` is on and the tools are unlocked.
   - Tests: `tests/village-lab-model.js`, `tests/e2e-village-lab.js`, packaged-app checks in `tests/e2e-android-web.js`,
     emulator step 6e.
-  - CI: CI_LINE
+  - CI run 26 (commit `604db9f`): all three jobs green on the first attempt, including emulator step 6e and the
+    recovery drill from build 22's code.
+    - Artifact `SnapMon-Dev-APK-0.6.0-build-26`: versionCode 1026, `0.6.0-dev.26+604db9f`, 72,604,189 bytes (+287 KB over
+      build 22), APK SHA-256 `c1136e14…a5e025c`.
+    - Same certificate `73a7e01f…ffe161`, CAMERA only; expires 2027-02-28.
+    - Run 24 failed because `vendor/` is git-ignored (Three.js moved to `lib/`); run 25 was cancelled by a newer push.
   - NOT phone-verified; not a recovery point. Open design questions:
     - B or C for further exploration;
     - roof fading for occlusion;

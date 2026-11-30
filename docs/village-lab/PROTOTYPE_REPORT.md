@@ -100,15 +100,27 @@ The same rendered pages are produced by `tests/e2e-village-lab.js` in every CI r
 - A phone GPU is far faster than SwiftShader on 4 cores, but **C's real cost can only be judged on the phone**.
 - At DPR 1, C reaches 60 fps in the rooms.
 
-**Stress (50 residents):** A and B are unaffected in the browser test (they stay at the display rate). C adds 40
-billboards, about 80 draw calls.
+**Stress (50 residents):** loads and runs in all three (browser test); a screenshot of B with 50 residents is in the
+CI screenshots. It was not benchmarked separately on the emulator.
 
-EMULATOR
+**Android 14 emulator, real APK, WebView 113, SwiftShader software GPU (CI run 26). NOT a phone.**
+
+| | Load (cold) | First frame | Village fps (live) | Benchmark fps: village / cottage / workshop / kitchen | Process PSS while inside |
+|---|---|---|---|---|---|
+| A | 1,681 ms | 15 ms | 17 | 13.9 / 19.6 / 19.9 / 19.9 | 93 MB |
+| B | 1,151 ms | 4 ms | 15.4 | 12.0 / 18.7 / 19.6 / 19.3 | 93 MB |
+| C | 5,215 ms | 5,784 ms (shader compile in software) | 5.4 | 1.3 / 8.5 / 18.9 / 18.7 | 99 MB |
+
+- App process memory (PSS) was 94 MB before the lab and 96 MB after leaving.
+  The WebView's renderer is a separate Android process and is not included; the GPU process is not measured.
+- Recognition with the real engine: 8.2 s before the lab, 7.9 s after (emulator CPU, one sample each).
+- The emulator is slow for everything, the game itself included. These numbers show that all three paths run in a
+  real Android WebView, not how fast they will be on the phone.
 
 **Size.** The lab is 194 KB of own code, plus Three.js 692 KB (171 KB gzipped). All of it is packaged only in
 `--dev-tools` builds; a release package contains none of it (tested).
 
-APKSIZE
+**APK (CI run 26):** 72,604,189 bytes vs build 22's 72,317,142 bytes, **+287,047 bytes (+0.4 %)**.
 
 **Outside the lab:**
 - No startup cost: nothing is loaded until the lab is opened (lazy `<script>` / `import()`).
@@ -159,7 +171,40 @@ The model keeps **function** (`fn`: home/workshop/kitchen), **theme** (`theme`: 
 
 ## 4. Tests that actually ran
 
-TESTS
+All on the experiment branch, final code (`604db9f` for CI; docs-only commits after it).
+
+| Layer | What | Result |
+|---|---|---|
+| Baseline before any change (local) | `run-tests.sh logic` + `browser` on `b4033d2` | passed: 702 + 654 checks |
+| Fast suite after the change (local, Playwright 1.63) | same + the two new lab suites | passed: 736 + 748 checks (= baseline + 34 model + 94 lab browser checks), 0 failures, no baseline re-recorded |
+| CI run 26, job *tests* | fast suite (Node + headless Chromium), incl. `tests/village-lab-model.js`, `tests/e2e-village-lab.js`, save-compat with older builds, packaging guard (every test file runs) | **passed**, 1,474 checks, 0 failures |
+| CI run 26, job *apk* | release configuration: lab absent (host.js 404), DEV_TOOLS release refused, release APK verified; debug package with the REAL engine: lab A/B/C offline, Back, recognition after the lab; layout with insets; signing, permissions, provenance | **passed**, 62 checks |
+| CI run 26, job *emulator* | real APK in Android 14 (airplane mode): everything from build 22's suite + **step 6e** (lab from Settings, real tap on a building in A/B/C, real swipe, all interiors, hardware Back key through every level, PSS, benchmark, recognition after, save unchanged) + update 1026 → 1027 + **recovery drill** (build 22's code `0681beb` at versionCode 1028 installs as an update and keeps the save; current code at 1029 gets everything back; downgrade refused; backup code restores after uninstall) | **passed**, 61 checks, 0 failures |
+| Not run | real phone (owner); two-finger pinch on real hardware; heat/battery; real GPU | outstanding |
+
+Earlier CI runs on this branch:
+- Run 24 failed: the vendored Three.js was git-ignored and not committed. Fixed in `5fcb940`.
+- Run 25 was cancelled by the newer push.
+
+**What the new tests prove:**
+- **Model (Node):**
+  - layout reachability;
+  - the simulation is deterministic;
+  - no resident inside obstacles, no teleporting, buildings never empty, visits in and out, 50-resident stress;
+  - the fixtures are exact `createMonster` output;
+  - lab code contains no storage, save, network or `__snapmon` access;
+  - entry gating, the release guard and the Three.js notice.
+- **Browser (Chromium with real multi-touch through the Chrome DevTools Protocol):**
+  - gated entry; refused during a battle;
+  - A/B/C drawn; sprite pixels identical to the game's renderer;
+  - all 9 interiors opened by tap; door and Back restore the camera; furniture and resident taps;
+  - drag, pinch about the focal point, zoom bounds, a twisting pinch does not rotate, recenter;
+  - no page zoom; whole-pixel rest zoom for A/B;
+  - background/resume; WebGL loss and restore; WebGL unavailable fails gracefully;
+  - 15 enter/exit cycles and 6 renderer switches with no leaks (one canvas, no running loop, no listeners left);
+  - 320 px with insets, rotation, a fresh empty save;
+  - the rich save, its storage and its backup code are unchanged;
+  - release configuration: the lab refuses even when injected and forced.
 
 ## 5. Not tested / limitations / decisions made without the owner
 
