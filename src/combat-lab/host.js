@@ -72,6 +72,10 @@
   .clab-act.cbl-sel{border-color:#7cf5d3;background:#1f3d36}
   .clab-act[disabled]{opacity:.42}
   .clab-why{font-size:12px;color:#d9d2f7;margin-top:5px}
+  .clab-slot{margin-top:6px}
+  .clab-sloth{display:flex;justify-content:space-between;gap:6px;align-items:baseline;font-size:12.5px}
+  .clab-sloth span{font-size:11.5px;border-radius:6px;padding:1px 6px}
+  .cbl-slot-ok{background:#1d3e33;color:#bff7e3} .cbl-slot-used{background:#2b2442;color:#b9b0dd} .cbl-slot-off{background:#3a2430;color:#ffc4cf}
   .clab-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .clab-beat{font-size:12.5px;min-height:18px;color:#ffe9a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .clab-sheet{position:absolute;inset:0;background:rgba(5,4,10,.7);display:flex;align-items:flex-end;z-index:2}
@@ -298,14 +302,29 @@
     const req = s.st.request, v = L.afterView || L.view, me = v.actors.find(a => a.id === req.actor);
     const sel = L.sel && L.sel.actor === req.actor && L.sel.slot === req.slot ? L.sel : null;
     const P = M().profile().profile;
+    const WHY = { energy: 'not enough Energy', cooldown: 'on cooldown', silenced: 'silenced', no_target: 'no target', slot_used: 'used this turn' };
     const btn = o => {
-      const cd = o.cooldownUntil != null && o.cooldownUntil > v.t ? ` · cooldown ${tu(o.cooldownUntil - v.t)}` : '';
-      const why = !o.legal ? ' · ' + ({ energy: 'not enough Energy', cooldown: 'on cooldown', silenced: 'silenced', no_target: 'no target' }[o.reason] || o.reason) : '';
+      const cd = o.cooldownUntil != null && o.cooldownUntil > v.t && o.reason !== 'slot_used' ? ` · cooldown ${tu(o.cooldownUntil - v.t)}` : '';
+      const why = !o.legal ? ' · ' + (WHY[o.reason] || o.reason) : '';
       return `<button class="clab-act${sel && sel.action === o.action ? ' cbl-sel' : ''}" data-c="act" data-k="${esc(o.action)}" ${o.legal ? '' : 'disabled'}><b>${esc(M().actionName(o.action))}</b><span>${o.cost ? o.cost + ' Energy' : 'free'}${cd}${why}</span></button>`;
     };
-    let body = `<div class="clab-row"><b>${esc(me.name)}</b><span class="clab-p" style="margin:0">${req.slot === 'bonus' ? 'BONUS action' : req.extra ? 'EXTRA turn (main)' : 'main action'} · ⚡${me.energy}/${P.energy.max}</span>
-      <span style="flex:1"></span><button class="clab-btn" data-c="auto1">AI move</button>${req.canSkip ? '<button class="clab-btn" data-c="skipBonus">Skip bonus</button>' : ''}</div>
-      <div class="clab-acts">${req.options.map(btn).join('')}</div>`;
+    // slot state (D-046): Available · Used this turn · Unavailable (reason)
+    const slotState = k => {
+      const list = req.options.filter(o => (o.slot || 'main') === k);
+      if (req.used && req.used[k]) return { cls: 'used', text: 'Used this turn' };
+      if (!list.length) return { cls: 'off', text: k === 'quick' && req.extra ? 'Not in an extra turn' : 'None equipped' };
+      if (list.some(o => o.legal)) return { cls: 'ok', text: 'Available' };
+      const rs = [...new Set(list.map(o => WHY[o.reason] || o.reason))];
+      return { cls: 'off', text: 'Unavailable · ' + rs.join(', ') };
+    };
+    const section = (k, title) => {
+      const list = req.options.filter(o => (o.slot || 'main') === k), stt = slotState(k);
+      return `<div class="clab-slot" data-slot="${k}"><div class="clab-sloth"><b>${title}</b><span class="cbl-slot-${stt.cls}" id="clabSlot-${k}">${esc(stt.text)}</span></div>
+        ${list.length ? `<div class="clab-acts">${list.map(btn).join('')}</div>` : ''}</div>`;
+    };
+    let body = `<div class="clab-row"><b>${esc(me.name)}</b><span class="clab-p" style="margin:0">${req.extra ? 'EXTRA turn — Main Action only' : 'turn'} · ⚡${me.energy}/${P.energy.max}</span>
+      <span style="flex:1"></span><button class="clab-btn" data-c="auto1">AI move</button>${req.canEnd ? '<button class="clab-btn cbl-pri" data-c="endTurn">End turn</button>' : ''}</div>
+      ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Actions')}`;
     if (sel) {
       const opt = req.options.find(o => o.action === sel.action);
       const single = opt.targets.every(t => t.length === 1);
@@ -362,7 +381,7 @@
     if (c === 'tgt') return chooseTarget(k);
     if (c === 'cancel') { L.sel = null; renderDock(); renderTeams(); return; }
     if (c === 'confirm' && L.sel && L.sel.targets) return submit({ action: L.sel.action, targets: L.sel.targets });
-    if (c === 'skipBonus') return submit({ action: null });
+    if (c === 'endTurn') return submit({ end: true });
     if (c === 'auto1') { const s = L.s, side = s.st.request.actor[0]; const d = s.ai[side](Object.assign({ actorSide: side }, s.st.request), s.battle.view()); return submit(d); }
   }
 
@@ -437,7 +456,7 @@
     open, back, close, isOpen: () => !!L,
     // test/diagnostic hooks (read-only views of the lab; they cannot reach the game's save)
     debug: {
-      state: () => L && { screen: L.screen, preset: L.s && L.s.preset.id, seed: L.s && L.s.seed, status: L.s && L.s.st.status, request: L.s && L.s.st.request && { actor: L.s.st.request.actor, slot: L.s.st.request.slot },
+      state: () => L && { screen: L.screen, preset: L.s && L.s.preset.id, seed: L.s && L.s.seed, status: L.s && L.s.st.status, request: L.s && L.s.st.request && { actor: L.s.st.request.actor, slot: L.s.st.request.slot, t: L.s.st.request.t, extra: L.s.st.request.extra, used: L.s.st.request.used, canEnd: L.s.st.request.canEnd },
         playing: !!L.playing, beats: L.beats ? L.beats.length : 0, beatAt: L.beatAt, sheet: !!L.sheet, sel: L.sel && { action: L.sel.action, targets: L.sel.targets }, log: L.log.length, listeners: L.listeners.length, speed: L.speed, auto: L.s && L.s.auto, chain: L.chain && { length: L.chain.length, left: L.chain.left, last: L.chain.last } },
       start: (p, seed) => L && start(p, seed), decide: d => L && !L.playing && L.s && L.s.st.status === 'decision' && (submit(d), true), view: () => L && L.s && L.s.battle.view(), skip: () => L && L.playing && skipPlayback(), fingerprint: () => L && L.s && L.s.battle.fingerprint(), record: () => L && L.s && L.s.battle.record(),
       determinism: () => L && M().determinism(window.CombatLabExpected), measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),

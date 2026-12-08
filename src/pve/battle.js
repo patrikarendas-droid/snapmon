@@ -6,8 +6,13 @@
    gauge_threshold × GAUGE_SCALE. Ready time = now + ceil(remaining / increment); overshoot is retained.
    Same-timestamp order (spec §4.1): phase 0 timers (global recovery, then status ticks / lab hooks in stable effect
    order), phase 1 expiries, phase 2 ready normal turns in D-035 batches.
+   Normal turn (D-046): turn-start root → any order of exactly one chosen Main Action and at most one Quick Action
+   (explicit per-turn slot state `S.turn.used`; one decision request "turn" offers both categories; `{ end: true }`
+   declines the Quick Action after the Main Action; the turn ends by itself when no legal action remains) → turn-end
+   root. No simulated time passes between the two actions. Internal id of the Quick slot: 'quick' (the profile keeps its
+   legacy tier keys `costs.bonus_low` / `cooldowns.bonus_low`).
    Roots (D-003/D-004): one per global recovery boundary, per effect tick, per expiry, per timer, per turn-start, per
-   chosen bonus action, per chosen main action, per turn-end. Every root carries two independent Chain Capacity budgets
+   chosen Quick Action, per chosen Main Action, per turn-end. Every root carries two independent Chain Capacity budgets
    (src/pve/chain.js). A root can pause for a granted extra turn and resume with budgets, queue and RNG untouched. */
 (function (root, factory) {
   'use strict';
@@ -17,7 +22,8 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.6.0-4E1';
+  const ENGINE_VERSION = '0.7.0-4E1';
+  const REPLAY_FORMAT = 'snapmon-pve-replay-2'; // -1 = engines ≤ 0.6.0 (mandatory bonus-before-main turn model)
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
 
@@ -228,16 +234,23 @@
         if (act.slot !== slot) continue;
         const why = silenced && !act.basic ? 'silenced' : a.energy < act.cost ? 'energy' : !cooldownReady(a, act) ? 'cooldown' : null;
         const targets = targetOptions(a, act);
-        out.push({ action: act.id, cost: act.cost, cooldownUntil: a.cooldowns[act.id] != null ? a.cooldowns[act.id] : null, targets, legal: !why && targets.length > 0, reason: why || (targets.length ? null : 'no_target') });
+        out.push({ action: act.id, slot: act.slot, cost: act.cost, cooldownUntil: a.cooldowns[act.id] != null ? a.cooldowns[act.id] : null, targets, legal: !why && targets.length > 0, reason: why || (targets.length ? null : 'no_target') });
       }
       return out;
     }
-    function validateDecision(a, slot, d) {
+    const SLOT_NAME = { main: 'Main Action', quick: 'Quick Action' };
+    // the options of a normal-turn request: both categories; a consumed slot is shown as unavailable (reason slot_used)
+    function turnOptions(a) {
+      return [...legal(a, 'main'), ...legal(a, 'quick')].map(o => S.turn.used[o.slot] ? Object.assign(o, { legal: false, reason: 'slot_used' }) : o);
+    }
+    // slots: the categories this request allows; used: the normal turn's consumed slots (null for a granted extra turn)
+    function validateDecision(a, slots, d, used) {
       if (!d || typeof d !== 'object') return 'decision must be an object';
-      if (d.action == null) return slot === 'bonus' ? null : 'a main action is required';
+      if (d.action == null) return 'choose an action' + (used && used.main && !used.quick ? ' or end the turn ({ end: true })' : used ? ' (the Main Action is required)' : '');
       const act = a.actions.find(x => x.id === d.action);
       if (!act) return `action ${d.action} is not equipped by ${a.id}`;
-      if (act.slot !== slot) return `action ${d.action} is a ${act.slot} action, not ${slot}`;
+      if (!slots.includes(act.slot)) return `action ${d.action} is a ${SLOT_NAME[act.slot]}; this decision allows only ${slots.map(x => SLOT_NAME[x]).join(' / ')}`;
+      if (used && used[act.slot]) return `the ${SLOT_NAME[act.slot]} slot was already used this turn`;
       if (ctx.effects.has(a, 'silence') && !act.basic) return `${a.id} is silenced`;
       if (a.energy < act.cost) return `not enough Energy (${a.energy} < ${act.cost})`;
       if (!cooldownReady(a, act)) return `${d.action} is on cooldown until t=${core.units(a.cooldowns[act.id], SUB)}`;
@@ -267,26 +280,25 @@
       a.ver++; a.readyAt = null; // the consumed turn item is no longer valid
       const wait = S.now - a.stats.lastTurnAt; if (wait > a.stats.maxWait) a.stats.maxWait = wait;
       a.stats.lastTurnAt = S.now; a.stats.turns++;
-      S.turn = { actor: a.id, stage: 'start' };
+      S.turn = { actor: a.id, stage: 'start', used: { main: false, quick: false } };
     }
     function stepTurn() {
       const a = byId[S.turn.actor];
       switch (S.turn.stage) {
         case 'start':
-          S.turn.stage = 'bonus';
+          S.turn.stage = 'act';
           runRoot('turn_start', { actor: a.id }, () => {
             emit('turn_start', { actor: a.id, gauge: a.gauge, energy: a.energy });
             const st = ctx.effects.find(a, 'stun')[0];
             if (st) { ctx.effects.remove(st, 'consume'); a.stats.skipped++; emit('turn_skipped', { actor: a.id, reason: 'stun' }); S.turn.stage = 'end'; }
           });
           return;
-        case 'bonus':
+        case 'act': { // D-046: Main required, Quick optional, either order; re-evaluated after every resolved action root
           if (!a.alive) { S.turn.stage = 'end'; return; }
-          if (legal(a, 'bonus').some(x => x.legal)) { S.pending = { actor: a.id, slot: 'bonus' }; return; }
-          S.turn.stage = 'main'; return;
-        case 'main':
-          if (!a.alive) { S.turn.stage = 'end'; return; }
-          S.pending = { actor: a.id, slot: 'main' }; return;
+          const u = S.turn.used;
+          if (!u.main || (!u.quick && legal(a, 'quick').some(x => x.legal))) { S.pending = { actor: a.id, slot: 'turn' }; return; }
+          S.turn.stage = 'end'; return; // both slots used, or nothing legal left for the Quick slot: no pointless End Turn
+        }
         case 'end':
           if (!S.turn.endDone) { S.turn.endDone = true; runRoot('turn_end', { actor: a.id }, () => emit('turn_end', { actor: a.id })); return; }
           S.turn = null;
@@ -371,22 +383,33 @@
     }
     function status() {
       if (S.outcome) return { status: 'ended', outcome: S.outcome };
-      if (S.pending) return { status: 'decision', request: { actor: S.pending.actor, slot: S.pending.slot, extra: !!S.pending.extra, t: S.now, options: legal(byId[S.pending.actor], S.pending.slot), canSkip: S.pending.slot === 'bonus' } };
+      if (S.pending) {
+        const a = byId[S.pending.actor];
+        if (S.pending.slot === 'turn') { const u = S.turn.used; return { status: 'decision', request: { actor: a.id, slot: 'turn', extra: false, t: S.now, options: turnOptions(a), used: { main: u.main, quick: u.quick }, canEnd: u.main && !u.quick } }; }
+        return { status: 'decision', request: { actor: a.id, slot: S.pending.slot, extra: !!S.pending.extra, t: S.now, options: legal(a, S.pending.slot), used: null, canEnd: false } };
+      }
       return { status: 'running' };
     }
     function decide(d) {
       if (!S.pending) return { ok: false, error: 'no decision is pending' };
       const a = byId[S.pending.actor], slot = S.pending.slot, extra = !!S.pending.extra;
-      const err = validateDecision(a, slot, d);
-      if (err) return { ok: false, error: err }; // nothing changed, nothing recorded
-      decisions.push({ actor: a.id, slot, t: S.now, action: d.action == null ? null : d.action, targets: d.action == null ? null : d.targets, extra });
+      if (slot === 'turn' && d && d.end === true) { // End Turn: only after the Main Action, with the Quick slot unused
+        const u = S.turn.used;
+        if (!u.main) return { ok: false, error: 'the Main Action is required before the turn can end' };
+        if (u.quick) return { ok: false, error: 'both slots are used; the turn ends by itself' };
+        decisions.push({ actor: a.id, slot, t: S.now, end: true, action: null, targets: null, extra: false });
+        S.pending = null; emit('end_turn_chosen', { actor: a.id, quick_unused: true }); S.turn.stage = 'end';
+        return { ok: true };
+      }
+      const err = validateDecision(a, slot === 'turn' ? ['main', 'quick'] : ['main'], d, slot === 'turn' ? S.turn.used : null);
+      if (err) return { ok: false, error: err }; // nothing changed, nothing recorded, no slot consumed
+      decisions.push({ actor: a.id, slot, t: S.now, action: d.action, targets: d.targets, extra });
       S.pending = null;
-      if (d.action == null) { emit('bonus_skipped', { actor: a.id }); S.turn.stage = 'main'; return { ok: true }; }
       const act = a.actions.find(x => x.id === d.action);
       guarded(() => {
-        if (extra) { executeAction(a, 'main', act, d.targets, true); emit('extra_turn_end', { actor: a.id }); ctx.chain.flush(); return; } // stays in the paused root
-        S.turn.stage = slot === 'bonus' ? 'main' : 'end';
-        runRoot(slot, { actor: a.id }, () => executeAction(a, slot, act, d.targets, false));
+        if (extra) { executeAction(a, 'main', act, d.targets, true); emit('extra_turn_end', { actor: a.id }); ctx.chain.flush(); return; } // stays in the paused root; the normal turn's slots are untouched
+        S.turn.used[act.slot] = true; // consumed when executed; the stage stays 'act' and is re-evaluated after the root
+        runRoot(act.slot, { actor: a.id }, () => executeAction(a, act.slot, act, d.targets, false));
       });
       return { ok: true };
     }
@@ -433,7 +456,7 @@
         actors: actors.map((a, i) => Object.assign({ id: a.id, hp: a.hp, maxHp: a.maxHp, alive: a.alive, energy: a.energy }, JSON.parse(JSON.stringify(a.stats)), { controlTime: controls[i] })) };
     }
     function record() {
-      return { format: 'snapmon-pve-replay-1', engine: ENGINE_VERSION, profile: profileRecord, scenario, seed,
+      return { format: REPLAY_FORMAT, engine: ENGINE_VERSION, profile: profileRecord, scenario, seed,
         decisions: decisions.map(d => Object.assign({}, d)), fingerprint: fp.digest(), outcome: S.outcome, events: S.seq };
     }
 
@@ -452,5 +475,5 @@
 
     return { advance, decide, status, view, timeline, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE }, _ctx: ctx };
   }
-  return { createBattle, ENGINE_VERSION, PHASE };
+  return { createBattle, ENGINE_VERSION, REPLAY_FORMAT, PHASE };
 });

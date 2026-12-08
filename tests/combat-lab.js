@@ -38,8 +38,9 @@ for (const p of M.PRESETS) {
 }
 { const s = M.createSession({ preset: 'basics', seed: 3 });
   ok(s.st.status === 'decision' && s.st.request.actor[0] === 'A' && M.autoDecision(s) === null, 'team A waits for the player (no automatic decision); team B is decided by the AI');
-  const bad = M.decide(s, { action: 'lab.heavy', targets: ['B1'] });
-  ok(!bad.ok && s.st.status === 'decision', 'an illegal choice is refused by the engine and changes nothing'); }
+  const fp = s.battle.fingerprint(), bad = M.decide(s, { action: 'lab.heavy', targets: ['A1'] });
+  ok(!bad.ok && s.st.status === 'decision' && s.battle.fingerprint() === fp && !s.st.request.used.main, 'an illegal choice is refused by the engine and changes nothing (no slot used)');
+  ok(s.st.request.slot === 'turn' && s.st.request.options.some(o => o.slot === 'main' && o.legal) && s.st.request.options.some(o => o.slot === 'quick'), 'D-046: the first request already offers Main and Quick Actions together'); }
 
 /* ---------- presentation never changes the engine ---------- */
 { // the same decisions with the full presentation path (plan, tracker, log text on frozen events) vs a bare engine run
@@ -95,12 +96,31 @@ for (const p of M.PRESETS) {
 /* ---------- export, replay ---------- */
 { const s = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s);
   const x = JSON.parse(M.exportText(s));
-  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-1', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
+  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-2', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
   ok(M.verifyReplay(x.replay).ok, 'the exported replay reproduces in the existing engine replay (sim.replay)');
   const r = M.replaySession(x.replay); M.runAuto(r);
   ok(r.st.status === 'ended' && r.battle.fingerprint() === x.replay.fingerprint, '“Watch replay” re-runs the recorded decisions to the same fingerprint');
   const s2 = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s2);
   ok(s2.battle.fingerprint() === s.battle.fingerprint(), 'restart with the same seed and the same decisions gives the same battle'); }
+
+{ // flexible order in the lab: a Quick spark pays for heavy; End Turn is recorded and replayed
+  const s = M.createSession({ preset: 'basics', seed: 5 }); let k = 0, sawEnd = false, sawQuickFirst = false;
+  while (s.st.status === 'decision' && k++ < 400) {
+    const r = s.st.request;
+    if (r.actor[0] !== 'A') break;
+    const o = n => r.options.find(x => x.action === n && x.legal);
+    let d;
+    if (!r.used.main && !r.used.quick && o('lab.spark')) { d = { action: 'lab.spark', targets: o('lab.spark').targets[0] }; sawQuickFirst = true; }
+    else if (!r.used.main) { const m = o('lab.heavy') || o('basic') || o('lab.sweep'); d = { action: m.action, targets: m.targets[0] }; }
+    else { d = { end: true }; sawEnd = true; }
+    M.decide(s, d); M.runAuto(s, 0); s.auto = { A: false, B: true }; let g = 0; while (s.st.status === 'decision' && s.st.request.actor[0] === 'B' && g++ < 50) M.decide(s, M.autoDecision(s));
+  }
+  const rec = s.battle.record();
+  ok(sawQuickFirst && sawEnd && rec.decisions.some(d => d.end) && M.verifyReplay(rec).ok, 'lab session with Quick-first turns and End Turn: recorded (end decisions) and verified by replay');
+  const r = M.replaySession(rec); M.runAuto(r);
+  ok(r.battle.fingerprint() === rec.fingerprint, 'watching that replay reproduces the fingerprint (End Turn decisions replayed)');
+  let threw = ''; try { M.replaySession(Object.assign({}, rec, { format: 'snapmon-pve-replay-1', engine: '0.6.0-4E1' })); } catch (e) { threw = e.message; }
+  ok(/bonus-before-main/.test(threw), 'a build-31 lab replay is refused with an explanation: ' + threw); }
 
 /* ---------- determinism check ---------- */
 { const r = M.determinism(X);

@@ -13,7 +13,7 @@ function lab(teams, labEvents, o = {}) {
   const mk = list => list.map(x => Object.assign({ stats: Object.assign({}, SLOW) }, x));
   const sc = Object.assign({ id: 'chain', teams: { A: mk(teams.A), B: mk(teams.B) }, labEvents }, o.scenario || {});
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, Object.assign({ hit: { crit_chance_bp: 0 }, technical: { max_time_units: o.until || 400 } }, o.override || {})), seed: o.seed || 1, log: o.log || 'full' });
-  let st = b.advance(); while (st.status === 'decision' && !o.manual) { b.decide(st.request.slot === 'bonus' ? { action: null } : { action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); }
+  let st = b.advance(); while (st.status === 'decision' && !o.manual) { b.decide(st.request.used && st.request.used.main ? { end: true } : { action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); }
   return { b, ev: b.events(), st };
 }
 const basicAt = (at, actor, target) => ({ at, op: 'ops', actor, target, ops: [{ op: 'attack', hits: [{ basic: true }] }] });

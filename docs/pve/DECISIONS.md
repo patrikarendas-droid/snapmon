@@ -467,3 +467,91 @@ Record all deferred items, including:
 - Full registry balance diagnostics.
 - Release isolation or real-phone verification still outstanding.
 ```
+
+### D-046 · Quick Action and flexible Main/Quick order (supersedes the bonus-before-main sequence) [4E-1 revision (engine 0.7.0)]
+
+- **Rule:** Player-facing *Bonus Action* → **Quick Action** (supplementary, order-neutral; no extra Speed, gauge progress or separate turn). A normal, non-skipped turn: exactly one chosen Main Action (required) and at most one Quick Action (optional), in either order. The engine keeps explicit per-turn slot state (`S.turn.used = { main, quick }`); one decision request (`slot: 'turn'`) offers both categories with each option's `slot`, `used` and `canEnd`; an executed action consumes its slot (a used slot is shown as `slot_used`); `{ end: true }` (End Turn) is accepted only after the Main Action while the Quick slot is unused; the turn ends by itself once both slots are used or no legal Quick Action remains (no pointless End Turn); invalid choices consume nothing. Legality is recalculated after each action's root has fully resolved (Energy, statuses, cooldowns, deaths, targets). Each chosen action keeps its own root; turn-start/turn-end roots, timing (no time passes between the actions), gauge consumption, recovery, ticks and the D-035 tie order are unchanged. Granted extra turns stay Main-only inside the granting root and never reset or reuse the normal turn's slots; called attacks and reactions consume no slot; a paused root resumes with the slot state intact. Stun, Silence, Taunt, defeat and battle end unchanged. Costs, cooldowns (the Quick tier keeps the legacy profile keys `costs.bonus_low` / `cooldowns.bonus_low`), loadout rules and coefficients unchanged. Internal slot id `'quick'` (was `'bonus'`); root kind `quick`; event `end_turn_chosen` (was `bonus_skipped`). Replay format `snapmon-pve-replay-2`; build-31 records (`-1`, engine ≤ 0.6.0) are rejected with an explanation. AI policies adapted only to the new request (damage-first keeps its habits; random treats End Turn as one option). Interpretations made: (a) with no Quick Action equipped or none legal after the Main Action, the turn ends without a request; (b) a Quick Action's own consumption happens when it is executed, so a Quick Action that defeats the actor ends the turn without the Main Action (defeat exception). Status update: the complete release-package isolation check of D-037 was met in CI run 31 (full release configuration and unsigned release APK), see ENGINE.md §2.
+- **Spec:** §3 (main/bonus bullet), §4 turn boundary, §5 roots — marked v1.1 amendments.
+- **Owner decision (verbatim, Owner_Phase_4E1_Revision_Quick_Actions_2026-12-08.txt):**
+
+```text
+2. Approved gameplay change
+
+Rename the player-facing term Bonus Action to Quick Action throughout the new PvE system.
+
+Quick Action is supplementary and order-neutral. Its name does not imply additional Speed, accelerated gauge progression or a separate turn.
+
+Replace the mandatory bonus-before-main sequence with flexible ordering.
+
+During an ordinary, non-skipped turn:
+
+- Exactly one chosen Main Action is required.
+- At most one optional Quick Action may be used.
+- Either action may be performed first.
+- Both action categories are available for inspection and selection from the beginning of the turn.
+- Executing an action consumes its corresponding action slot.
+- Once consumed, that slot cannot be used again during the same normal turn, regardless of how many abilities of that category are equipped.
+- The player may decline to use the Quick Action.
+- Once both slots have been consumed, the turn ends automatically after all immediate effects and reactions resolve.
+- If the Main Action has been used but an unused Quick Action remains available, the player may use it or explicitly end the turn.
+- Do not require a pointless End Turn confirmation when no Quick Action is equipped or no legal Quick Action remains after the Main Action.
+- The player cannot voluntarily end an ordinary turn without performing its Main Action.
+- Preserve existing exceptions for Stun, defeat, battle termination and other explicitly authored mechanics.
+
+Examples of intended behavior:
+
+- Quick Action → Main Action → turn ends.
+- Main Action → Quick Action → turn ends.
+- Main Action → End Turn, preserving unused Energy.
+- Basic Attack generates Energy → newly affordable Quick Action becomes available.
+- Quick Action generates Energy or applies a buff → newly affordable or enhanced Main Action becomes available.
+- Quick Action defeats an enemy → Main Action may target another living enemy.
+- Main Action defeats an enemy → Quick Action may target another living enemy.
+
+If the battle ends during either action, do not request another decision.
+
+Preserve all existing Energy costs, cooldowns, loadout rules and numerical coefficients. Quick Actions still occupy ordinary equipped ability slots. This change does not grant an additional loadout slot.
+```
+
+```text
+4. Engine and causal integrity
+
+Implement explicit per-normal-turn action-slot consumption state rather than relying on a fixed bonus → main stage sequence.
+
+Preserve every existing approved causal and scheduling rule except the action-order restriction being superseded:
+
+- Each independently chosen Main Action and Quick Action starts its own Chain Capacity root.
+- Turn-start and turn-end retain their independent roots.
+- All immediate descendants of an action retain its originating root, budgets, queue and RNG state.
+- Finish resolving the current action's immediate root before allowing another independent chosen action.
+- No simulated time passes between Main and Quick Actions belonging to the same normal turn.
+- No intervening ordinary enemy turn between the two actions.
+- Do not duplicate global Energy recovery, status ticks, gauge consumption or normal-turn start/end events.
+- Preserve neutral same-timestamp ordering.
+- Preserve the existing main-only rule for explicitly granted extra turns.
+- Granted extra turns, called attacks and automatic reactions must not reset or duplicate the original normal turn's Main or Quick Action entitlement.
+- A paused root containing a granted extra turn must resume correctly, preserving the original normal turn's consumed slots.
+- Preserve current Stun, Silence, Taunt, defeat and action-legality rules.
+
+Do not silently expand the semantics of granted actions or invent new exceptions.
+
+If an existing authored mechanic creates a genuinely ambiguous interaction with flexible ordering, report it explicitly rather than silently deciding a consequential new rule.
+```
+
+```text
+5. AI, replay and determinism
+
+Adapt the decision interface, AI policies, CLI simulator, manual laboratory control and auto-play to support flexible ordering.
+
+AI must make legal deterministic choices without repeatedly requesting an optional action or becoming stuck waiting for End Turn. Keep AI changes limited to supporting the revised turn model; do not undertake a balance or AI strategy overhaul.
+
+Update replay recording, fingerprints and deterministic state serialization to represent the revised decision model and action-slot state.
+
+Increment the engine version appropriately.
+
+Old Build 31 replay compatibility must not be silently misrepresented. Either support old replay semantics correctly or reject incompatible engine/replay versions with a clear explanation. These are experimental laboratory replays, not player saves.
+
+Regenerate expected deterministic fixtures for the revised engine. Explain why any fingerprints or simulation outcomes changed.
+
+Preserve independence from playback speed, animation, compression, skipping and inspection.
+```

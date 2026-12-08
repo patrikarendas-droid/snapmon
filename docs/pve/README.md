@@ -1,15 +1,15 @@
 # PvE Combat Laboratory — subsystem documents
 
 Branch `feature/android-combat-lab` (registered in `project-context:docs/BRANCHES.md`). Status 2026-12-08: Phase 4B
-accepted with corrections (D-038–D-044); Phase **4E-1** early playable phone Combat Laboratory (engine 0.6.0-4E1)
-implemented, waiting for the owner gate (D-045). The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are
+accepted with corrections (D-038–D-044); Phase **4E-1** early playable phone Combat Laboratory (engine 0.7.0-4E1)
+implemented and revised after phone testing (Quick Action, flexible Main/Quick order, D-046); waiting for the owner gate. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are
 developer-only, lazily loaded only by the dev-tools Settings entry, and excluded from release packages. The existing hunt is mechanically unchanged and separate
 from PvE (D-026).
 
 | Document | Role |
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
-| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-045; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-046; owner text verbatim; new decisions are appended, never rewritten |
 | `docs/pve/reports/` | Measurement reports: D-035 tie-order side bias before/after; 4B diagnostics D1–D5 |
 | `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
 | `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios; `profile-p0.js` (generated copy of the P0 profile for the WebView) |
@@ -27,11 +27,12 @@ Checks (fast suite, `tools/android/run-tests.sh`):
   Differences are reported for owner review; nothing is ever remapped.
 - `node tests/pve-identity.js` — the validator on real data plus 13 mutation tests; isolation (no shipped game file reads
   the data; the APK packaging does not copy `content/`).
-- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-045; owner text verbatim.
+- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-046; owner text verbatim.
 - `node tools/pve/object-id-probe.js` — reproduces the evidence of the object-id investigation (read-only).
 - `node tests/pve-engine.js` — 4A engine: hand-computed timing, damage, Energy, ordering, decisions, outcomes, replay,
   asymmetric rosters, guards, isolation and packaging (tie order, forecast parity and more; see the file header).
 - `node tests/pve-effects.js` — 4B statuses, healing, protection, buffs, controls, resources, and the 4B corrections (90 hand-computed checks).
+- `node tests/pve-turns.js` — D-046 normal turn: Main + optional Quick in either order, End Turn, slot state, roots, extra turns, AI, replay (46 checks).
 - `node tests/pve-chain.js` — 4B Chain Capacity: budgets, Second Wind, discounts, ceilings 16/32/64, Prism loop, extra turns (45 checks).
 - `node tests/combat-lab.js`, `node tests/e2e-combat-lab.js <url> <shots>` — phone lab model and browser tests (`docs/pve/LAB.md`).
 - `node tools/pve/build-profile-js.js [--check]`, `node tools/pve/lab-expected.js [--check]` — generated lab files.
@@ -44,5 +45,5 @@ Numbers are P0 test assumptions. After the 4E-1 gate: **4C** family/group regist
 
 Deferred (D-040, D-045): Alchemical Poison/Bleed conversion normalization (4D, owner review first); explicit primaryEffect
 review before Resonant Relic (D-021); legacy object IDs (Phase 6, D-029/D-033); full registry balance diagnostics
-(after 4C); real-phone determinism and responsiveness (the lab's determinism check; needs phone check). Open questions
-Q8–Q10: `docs/pve/ENGINE.md` §16.
+(after 4C); real-phone determinism and responsiveness (the lab's determinism check; needs phone check). Release-package isolation: verified in CI (run 31 onward). Open questions
+Q8–Q11: `docs/pve/ENGINE.md` §16.

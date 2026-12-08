@@ -85,6 +85,10 @@ Stable family/group IDs are lowercase in the JSON taxonomy. Use the existing exa
 - Display upcoming turn timeline continuously and refresh after changes; optional detailed gauges/effective Speed and conditional previews. Avoid false certainty about unknown enemy decisions. Support compact inspection for large rosters, explain actions, resource costs, statuses, source and eligibility. Attack/crit/accuracy and damage type are separate from status application; successful listed status effects apply reliably unless explicit exception. No blanket family type chart or hidden immunity. Family-specific weaknesses are P0 candidates and may be tuned or removed after testing.
 - Speed balance: separate timing bases first; reward slow/heavy, defense, reactive builds; consider transparent encounter counters, not hidden adaptive scaling. Only add gameplay caps/diminishing returns if tests reveal a problem. Technical guards are distinct from gameplay ceilings. No dice rolls as a game mechanic, dice upgrades, rerolls, advantage systems or dice-specific UI; ordinary seeded crit, accuracy/evasion and explicitly random target selection remain.
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-046]** **Quick Action and flexible order (supersedes "optional equipped bonus action before it"):** the player-facing term *bonus action* is now **Quick Action** (supplementary, order-neutral; no extra Speed, gauge or separate turn). A normal, non-skipped turn = exactly one chosen Main Action (required) and at most one Quick Action (optional), **in either order**; both categories are selectable from the start; each executed action consumes its slot for that normal turn; after the Main Action the player may use the Quick Action or end the turn; the turn ends by itself when both slots are used or no legal Quick Action remains; it cannot end before the Main Action. Throughout this specification, "bonus action", "Bonus/Low" and "bonus opportunity" (e.g. Power Sip) mean the Quick Action / Quick slot. Costs, cooldowns, loadout slots and coefficients are unchanged (D-046).
+<!-- v1.1 amendment end -->
+
 ### Chain Capacity (signature gameplay mechanic)
 
 One causal root has **two independent team budgets**. A chosen action or declared independent scheduled activation starts a root. All immediate descendants (including counters, reflection, copied effects and granted attacks/extra turns) retain its ID and both budgets. Each extra automatic activation pays its owner's side before execution; direct action components, ordinary scheduled tick packets, static modifiers and bookkeeping are free. Every additional triggerable automatic packet pays, even if called a modifier. One defined multi-effect packet may be a single activation; separate per-hit or per-recipient reactions pay separately. Each activation costs at least 1 after discounts. No capacity reset by actor/target change, copying, extra action, defeat or revival. Snapshot base capacity and finite extension reserves at root start; extensions cannot increase cumulative spend beyond the absolute ceiling. One team's exhaustion does not stop the other team's affordable reactions. Log skip reasons. At zero, eligible finite Second Wind reserve may release; otherwise own unaffordable reactions stop. No blanket once-per-root trigger ban: specific limits exist only where explicitly authored or required to define eligibility. This intentionally supports repeated legitimate reaction cycles. Root ends when all eligible work is resolved or skipped. Independent future scheduled roots are legal only at declared boundaries; cross-root feedback and scheduler starvation require separate tests.
@@ -128,6 +132,10 @@ Base stat growth, training prices, rarity promotion economy, enemy AI difficulty
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-001 · D-002 · D-007]** Energy starts at 4, max 10 (D-001). Time = integers in 1/1000 units, integer gauge, overshoot retained, ready times rounded up (D-002). Stun non-stacking; Freeze refreshes to 100, never adds (D-007).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-046]** **Turn boundary changed:** "bonus then main … End turn after main" is superseded: after the turn-start root the Main Action and the optional Quick Action may come in either order; each chosen action still has its own root; no time passes between them; the turn ends after both slots are used, after End Turn (only once the Main Action is done), or automatically when no legal Quick Action remains. Silence blocks non-basic Main and Quick Actions (D-046).
 <!-- v1.1 amendment end -->
 
 No gameplay Speed cap in P0. Test high Speed and starvation before adding diminishing returns. If all actors cannot act, advance to the next finite timer; if no legal future event exists, report stalemate. Scheduler must not manufacture independent roots from immediate descendants.
@@ -253,6 +261,10 @@ A normal scheduled turn-start/turn-end event may have its own finite root when i
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-004]** Approved: independent roots for turn-start, chosen bonus, chosen main and turn-end; Stun skips chosen actions, not turn-start/end passives; granted attacks/actions/extra turns and all their descendants (incl. phase events) stay in the originating root; paused roots keep budgets, queue and RNG state (D-004).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-046]** Roots unchanged in principle, order freed: turn-start → chosen Main and Quick Actions in either order (one root each, the next chosen action only after the previous root has fully resolved) → turn-end. Granted extra turns stay Main-only inside the granting root and never reset or reuse the normal turn's Main/Quick slots; called attacks and reactions consume no slot (D-046).
 <!-- v1.1 amendment end -->
 
 Second Wind release is **reserve bookkeeping**, not an extra paid reaction that requires positive capacity to release. Snapshot distinct eligible living Intelligent owners at root start, including inherited shared passive; multiple distinct owners can reserve +3 each within the ceiling. No new allowance from duplicate/copy/revival/join after root start. Release in stable owner order when own side has exactly zero, only if owner alive; release cannot itself emit a recursively rewarding resource event. If the remaining budget is positive but lower than the next reaction's cost, skip that reaction; do not release reserve early. Consume a discount only on a successfully paid activation where it changes cost. Base cost 2 for called attack/repeat routine/one triggered packet targeting multiple recipients; otherwise 1, minimum 1 after discounts. Do not charge a second time for the called action itself. At cap32, both teams together can execute at most 64 paid activations, not necessarily 64 individual events; lower with cost2. The technical stop remains separate and produces unresolved diagnostic outcome.
@@ -387,6 +399,15 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-043 | Newest Taunt replaces; same-timestamp follow-up batch approved; explicit recovery/expiry roots retained |
 | D-044 | ENGINE.md §15 interpretations reviewed (4B) |
 | D-045 | Phase 4E-1 early playable phone Combat Laboratory; presentation rules; deferred items |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-08: Phase 4E-1 revision after phone testing)
+
+| ID | Decision |
+| --- | --- |
+| D-046 | Quick Action terminology and flexible Main/Quick order (supersedes bonus-before-main) |
 
 <!-- v1.1 amendment end -->
 

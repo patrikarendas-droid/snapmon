@@ -1,9 +1,10 @@
 /* SnapMon PvE engine — action definitions.
    • the universal basic action (spec §3/§4.1: free main action, 0.8A Physical, +2 Energy when CHOSEN — D-036);
-   • synthetic `lab.*` test actions (4A: costs/cooldowns/bonus/multi-hit/AoE; 4B: statuses, protection, controls,
+   • synthetic `lab.*` test actions (4A: costs/cooldowns/Quick Action/multi-hit/AoE; 4B: statuses, protection, controls,
      timeline, resources, called attacks, detonation…). They are engine fixtures built from the op vocabulary
      (src/pve/ops.js), NOT the family/group ability registry (milestone 4C). Magnitudes are profile keys.
-   Definition: { id, name, slot: 'main'|'bonus', cost, cooldown (profile tier keys),
+   Definition: { id, name, slot: 'main'|'quick' (Quick Action, D-046; formerly 'bonus'), cost, cooldown (profile tier keys;
+                 the Quick tier keeps its legacy key `bonus_low`),
                  target: 'enemy' | 'enemy_all' | 'self' | 'ally' (teammate, not self) | 'team' (incl. self) | 'none',
                  hits? (4A shorthand for one attack op) | ops: [...] } */
 (function (root, factory) {
@@ -22,7 +23,7 @@
     L('lab.heavy', 'Lab heavy (main/high, heavy, 20 % penetration)', 'main', 'high', 'enemy', [atk([{ magnitude: 'heavy', type: 'physical', pen_bp: 2000 }])]),
     L('lab.sweep', 'Lab sweep (main/med, all enemies, ordinary)', 'main', 'med', 'enemy_all', [atk([{ magnitude: 'ordinary', type: 'physical' }])]),
     L('lab.double', 'Lab double (main/low, two ordinary hits)', 'main', 'low', 'enemy', [atk([{ magnitude: 'ordinary', type: 'physical' }, { magnitude: 'ordinary', type: 'physical' }])]),
-    L('lab.jab', 'Lab jab (bonus/low, minor)', 'bonus', 'bonus_low', 'enemy', [atk([{ magnitude: 'minor', type: 'physical' }])]),
+    L('lab.jab', 'Lab jab (quick/low, minor)', 'quick', 'bonus_low', 'enemy', [atk([{ magnitude: 'minor', type: 'physical' }])]),
     L('lab.focus', 'Lab focus (main/low, self, no effect)', 'main', 'low', 'self', []),
     // 4B fixtures
     L('lab.ember', 'Lab ember: hit + Burn on hit', 'main', 'low', 'enemy', [atk([{ magnitude: 'base_attack', type: 'fire' }], [{ op: 'status', kind: 'burn', to: 'target' }])]),
@@ -56,7 +57,10 @@
     L('lab.cleanse', 'Lab cleanse one harmful effect', 'main', 'low', 'team', [{ op: 'cleanse', n: 1, to: 'target' }]),
     L('lab.purge', 'Lab dispel one beneficial effect', 'main', 'low', 'enemy', [{ op: 'dispel', n: 1, to: 'target' }]),
     L('lab.charge', 'Lab charge: +2 Charge', 'main', 'low', 'self', [{ op: 'resource', name: 'charge', gain: 2, to: 'self' }]),
-    L('lab.predict', 'Lab predictive routing (bonus): next reaction of a teammate costs 1 less', 'bonus', 'bonus_low', 'team', [{ op: 'status', kind: 'predictive', to: 'target' }]),
+    // 4E-1 revision (D-046): Quick Actions that change what the Main Action can do in the same turn
+    L('lab.spark', 'Lab spark (quick): +2 Energy', 'quick', 'bonus_low', 'self', [{ op: 'energy', gain: 2, to: 'self' }]),
+    L('lab.sharpen', 'Lab sharpen (quick): Strength on self', 'quick', 'bonus_low', 'self', [{ op: 'status', kind: 'strength', to: 'self' }]),
+    L('lab.predict', 'Lab predictive routing (quick): next reaction of a teammate costs 1 less', 'quick', 'bonus_low', 'team', [{ op: 'status', kind: 'predictive', to: 'target' }]),
   ];
   const REGISTRY = Object.freeze(Object.fromEntries([BASIC, ...LAB].map(d => [d.id, Object.freeze(d)])));
 

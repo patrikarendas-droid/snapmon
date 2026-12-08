@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-08: **engine 0.6.0-4E1; Phase 4B accepted (D-038–D-044) with the corrections below; Phase 4E-1 phone lab implemented, waiting for the owner gate.**
+Status 2026-12-08: **engine 0.7.0-4E1; Phase 4B accepted (D-038–D-044) with the corrections below; Phase 4E-1 phone lab revised after phone testing (Quick Action, flexible Main/Quick order, D-046), waiting for the owner gate.**
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -96,22 +96,29 @@ Status 2026-12-08: **engine 0.6.0-4E1; Phase 4B accepted (D-038–D-044) with th
 ## 5. Roots, turns, extra turns (D-003, D-004)
 
 - **One root each for:** every global recovery boundary; every effect tick (each instance separately, even at the same
-  timestamp); every expiry; every lab timer; turn-start; the chosen bonus action; the chosen main action; turn-end.
+  timestamp); every expiry; every lab timer; turn-start; each chosen Quick Action; each chosen Main Action; turn-end.
 - Each root snapshots two budgets when it opens (§11). Events record their root.
-- **Turn:**
-  1. integrate the gauge and subtract the threshold;
+- **Normal turn (D-046; supersedes bonus → main):**
+  1. integrate the gauge and subtract the threshold (once);
   2. turn-start root; if a Stun is pending it is consumed and the turn is skipped (turn-start and turn-end still occur);
-  3. bonus decision (only when a bonus action is legal);
-  4. main decision;
-  5. turn-end root, then reschedule.
-- **Extra turns:** a reaction can grant one. The root then **pauses** with an `extra:true` main-only decision; budgets,
-  queue, RNG and tie state are untouched (tested). The decision resolves inside the same root, and the root resumes
-  draining afterwards.
+  3. action phase with explicit slot state `S.turn.used = { main, quick }`. While the Main slot is unused, or the Quick
+     slot is unused and some Quick Action is legal, the engine asks ONE decision `{ slot: 'turn', options (Main and
+     Quick, each with `slot`; a consumed slot → `legal: false, reason: 'slot_used'`), used, canEnd }`. Answers:
+     `{ action, targets }` (either category, any order) or `{ end: true }` (only after the Main Action, Quick unused).
+     Each chosen action consumes its slot and runs in its own root (kind `main` / `quick`); the next decision is asked
+     only after that root has fully resolved, so legality reflects Energy, statuses, cooldowns, deaths and targets.
+     No simulated time passes; recovery, ticks and gauge are untouched. The phase ends when both slots are used,
+     after End Turn, when no legal Quick Action remains after the Main Action (no request), or when the actor dies;
+  4. turn-end root, then reschedule. A battle that ends during an action asks nothing more.
+- **Extra turns:** a reaction can grant one. The root then **pauses** with an `extra:true` main-only decision
+  (`slot: 'main'`, no End Turn); budgets, queue, RNG and tie state are untouched (tested). The decision resolves inside
+  the same root, and the root resumes draining afterwards. It never reads, resets or consumes the normal turn's
+  Main/Quick slots; called attacks and reactions consume no slot either (`tests/pve-turns.js`).
 
 ## 6. Actions, Energy, cooldowns, targets
 
-- **Costs:** main/low 2, med 3, high 5, bonus 1, basic 0.
-- **Cooldowns:** high 200, bonus 100. An action is ready again when `now ≥ use time + cooldown`.
+- **Costs:** main/low 2, med 3, high 5, Quick 1, basic 0 (the Quick tier keeps the legacy profile key `bonus_low`).
+- **Cooldowns:** high 200, Quick 100 (`cooldowns.bonus_low`). An action is ready again when `now ≥ use time + cooldown`.
 - **Energy:** start 4, max 10, +1 at every recovery boundary.
 - **Basic attack:** +2 Energy when **manually chosen**, including in an extra turn, after the attempt resolves (D-036).
   A called basic grants nothing; the overflow above max is counted.
@@ -121,7 +128,7 @@ Status 2026-12-08: **engine 0.6.0-4E1; Phase 4B accepted (D-038–D-044) with th
   - `none`.
 
   Targets are validated before payment and rechecked per effect, with no free retarget.
-- **Silence:** only the basic action is legal (bonus actives too).
+- **Silence:** only the basic action is legal (Quick Actions are blocked too).
 - **Taunt:** single-target offensive choices must target a living taunter; AoE is unaffected. Choosing such an action
   consumes a charge.
 
@@ -293,7 +300,7 @@ magnitude, type, charges.
 | Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty), `detonate` |
 | Resources and timeline | `resource_gain` / `resource_spend` / `resource_transfer`, `energy_gain` / `energy_spend` / `energy_transfer`, `rate_change`, `gauge_shift`, `gauge_shift_blocked`, `gauge_paused` / `gauge_resumed` |
 | Chain | `reaction`, `reaction_skip`, `reserve_release`, `called_attack`, `extra_turn_start` / `extra_turn_end` |
-| Turns and roots | `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
+| Turns and roots | `end_turn_chosen` (End Turn with the Quick Action unused; D-046), `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
 
 Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if they would.
 
@@ -354,5 +361,9 @@ Open (4E-1 gate):
 - **Q9** A copy/transfer joining an existing Poison pool sets the shared expiry to max(current, carried) (D-039), so the
   existing stacks can gain duration up to the carried remaining. Keep, or keep the pool's own expiry?
 - **Q10** A Poison `stacks_bp` share copies the OLDEST stacks first. Keep, or newest / strongest first?
-- **Outstanding verifications (D-037, D-045):** a complete release build checked by `check-web.js`; determinism on the
-  real phone (the lab's determinism check provides the comparison).
+- **Q11 (D-046, pre-existing rule, now order-free):** a cheap single-target offensive Quick Action (e.g. jab) consumes a
+  Taunt, after which the Main Action may target anyone — before D-046 only in the order bonus → main, now in either order.
+  Keep, or should only the Main Action consume a Taunt?
+- **Verifications:** complete release-package isolation — DONE in CI run 31 (full release configuration and unsigned
+  release APK checked by `check-web.js` / `check-apk.js --expect-release`; repeated every CI run). Still outstanding:
+  determinism and responsiveness on the real phone (the lab's Determinism check provides the comparison).

@@ -1,0 +1,218 @@
+Phase 4E-1 revision — Flexible action ordering and Quick Actions
+
+The owner has installed Build 31 and started real-phone testing. The initial interaction immediately exposed a fundamental gameplay and usability concern: forcing the player to choose or skip a bonus action before accessing their main abilities feels unnatural and unnecessarily restrictive.
+
+The owner explicitly wants this changed now, before continuing the broader phone playtest.
+
+1. Orientation and authorization
+
+Continue in the existing verified SnapMon session. Recheck origin, current authoritative CLAUDE.md, project-context, active branch, remote HEAD and worktree status. Repeat the full established orientation procedure if context has been compacted or verification is uncertain.
+
+Expected starting checkpoint:
+
+- Development: feature/android-combat-lab, c28b6aa.
+- Authority: project-context, b66047b.
+- Build 31, engine 0.6.0-4E1.
+- Primary verified recovery point remains Build 22.
+
+Verify these against the live repository; do not assume they are still current.
+
+Authorized write scope:
+
+- feature/android-combat-lab: flexible normal-turn action ordering, Quick Action terminology, relevant UI, AI, replay, tests and subsystem documentation.
+- project-context: corresponding authority documentation updates only.
+
+Authorized to edit, test, commit and push to these two branches within the stated scope, and allow existing normal Android CI to run.
+
+No other branch changes, tags, releases, deployments, workflow dispatches, cross-branch merges or recovery promotion.
+
+2. Approved gameplay change
+
+Rename the player-facing term Bonus Action to Quick Action throughout the new PvE system.
+
+Quick Action is supplementary and order-neutral. Its name does not imply additional Speed, accelerated gauge progression or a separate turn.
+
+Replace the mandatory bonus-before-main sequence with flexible ordering.
+
+During an ordinary, non-skipped turn:
+
+- Exactly one chosen Main Action is required.
+- At most one optional Quick Action may be used.
+- Either action may be performed first.
+- Both action categories are available for inspection and selection from the beginning of the turn.
+- Executing an action consumes its corresponding action slot.
+- Once consumed, that slot cannot be used again during the same normal turn, regardless of how many abilities of that category are equipped.
+- The player may decline to use the Quick Action.
+- Once both slots have been consumed, the turn ends automatically after all immediate effects and reactions resolve.
+- If the Main Action has been used but an unused Quick Action remains available, the player may use it or explicitly end the turn.
+- Do not require a pointless End Turn confirmation when no Quick Action is equipped or no legal Quick Action remains after the Main Action.
+- The player cannot voluntarily end an ordinary turn without performing its Main Action.
+- Preserve existing exceptions for Stun, defeat, battle termination and other explicitly authored mechanics.
+
+Examples of intended behavior:
+
+- Quick Action → Main Action → turn ends.
+- Main Action → Quick Action → turn ends.
+- Main Action → End Turn, preserving unused Energy.
+- Basic Attack generates Energy → newly affordable Quick Action becomes available.
+- Quick Action generates Energy or applies a buff → newly affordable or enhanced Main Action becomes available.
+- Quick Action defeats an enemy → Main Action may target another living enemy.
+- Main Action defeats an enemy → Quick Action may target another living enemy.
+
+If the battle ends during either action, do not request another decision.
+
+Preserve all existing Energy costs, cooldowns, loadout rules and numerical coefficients. Quick Actions still occupy ordinary equipped ability slots. This change does not grant an additional loadout slot.
+
+3. Combat Laboratory interface
+
+Replace the sequential bonus/main selection screens with one unified action-selection interface.
+
+Display two clearly distinguished categories:
+
+- Main Actions
+- Quick Actions
+
+The Quick Action category must remain visible throughout the player's normal turn, including after the Main Action has been performed.
+
+Show each slot's current state clearly:
+
+- Available
+- Used this turn
+- Unavailable, with the actual reason where applicable
+
+Do not hide all Main Actions merely because a Quick Action has not yet been used.
+
+After using either action, keep its category visible but disable further use of that slot. Recalculate the legality of all remaining actions after Energy, statuses, cooldowns, deaths, target eligibility and other immediate effects have resolved.
+
+Retain action explanations, target selection, confirmation and cancellation. Invalid or cancelled selections must not consume Energy or an action slot.
+
+Provide a clear End Turn option when appropriate. Remove the mandatory Skip Bonus interaction.
+
+Keep the interface compact and phone-friendly. Avoid unnecessary confirmation screens or intermediate steps.
+
+Update inspection sheets, logs, narration, preset descriptions and help text to use Quick Action consistently. Internal legacy identifiers may remain where technically sensible, provided their meaning is documented and no outdated terminology leaks into the player-facing interface.
+
+4. Engine and causal integrity
+
+Implement explicit per-normal-turn action-slot consumption state rather than relying on a fixed bonus → main stage sequence.
+
+Preserve every existing approved causal and scheduling rule except the action-order restriction being superseded:
+
+- Each independently chosen Main Action and Quick Action starts its own Chain Capacity root.
+- Turn-start and turn-end retain their independent roots.
+- All immediate descendants of an action retain its originating root, budgets, queue and RNG state.
+- Finish resolving the current action's immediate root before allowing another independent chosen action.
+- No simulated time passes between Main and Quick Actions belonging to the same normal turn.
+- No intervening ordinary enemy turn between the two actions.
+- Do not duplicate global Energy recovery, status ticks, gauge consumption or normal-turn start/end events.
+- Preserve neutral same-timestamp ordering.
+- Preserve the existing main-only rule for explicitly granted extra turns.
+- Granted extra turns, called attacks and automatic reactions must not reset or duplicate the original normal turn's Main or Quick Action entitlement.
+- A paused root containing a granted extra turn must resume correctly, preserving the original normal turn's consumed slots.
+- Preserve current Stun, Silence, Taunt, defeat and action-legality rules.
+
+Do not silently expand the semantics of granted actions or invent new exceptions.
+
+If an existing authored mechanic creates a genuinely ambiguous interaction with flexible ordering, report it explicitly rather than silently deciding a consequential new rule.
+
+5. AI, replay and determinism
+
+Adapt the decision interface, AI policies, CLI simulator, manual laboratory control and auto-play to support flexible ordering.
+
+AI must make legal deterministic choices without repeatedly requesting an optional action or becoming stuck waiting for End Turn. Keep AI changes limited to supporting the revised turn model; do not undertake a balance or AI strategy overhaul.
+
+Update replay recording, fingerprints and deterministic state serialization to represent the revised decision model and action-slot state.
+
+Increment the engine version appropriately.
+
+Old Build 31 replay compatibility must not be silently misrepresented. Either support old replay semantics correctly or reject incompatible engine/replay versions with a clear explanation. These are experimental laboratory replays, not player saves.
+
+Regenerate expected deterministic fixtures for the revised engine. Explain why any fingerprints or simulation outcomes changed.
+
+Preserve independence from playback speed, animation, compression, skipping and inspection.
+
+6. Required verification
+
+Add focused regression tests covering:
+
+- Main first, Quick second.
+- Quick first, Main second.
+- Main only.
+- Basic Attack enabling a previously unaffordable Quick Action.
+- Quick Action enabling or enhancing a Main Action.
+- Multiple equipped Quick Actions: only one may be used per normal turn.
+- Multiple equipped Main Actions: only one may be used per normal turn.
+- Attempted reuse of consumed slots is rejected without side effects.
+- Invalid and cancelled selections consume nothing.
+- Action legality recalculated after status, Energy, target and cooldown changes.
+- No Quick Action equipped.
+- Quick Action unavailable throughout the turn.
+- Quick Action initially unavailable but becomes available after Main Action.
+- Stun, Silence, defeat and battle termination.
+- Target defeated by the first chosen action.
+- Exactly one normal-turn start and end.
+- No duplicated gauge consumption, Energy recovery or scheduled ticks.
+- Separate independent roots for the two chosen actions in either order.
+- Granted extra turns and called attacks cannot reset normal-turn slots or refresh root budgets.
+- Paused root resumption retains the original normal-turn state.
+- AI completes battles without decision loops.
+- Replay and fingerprint determinism.
+
+Run the full existing logic and regression suites. Preserve meaningful coverage of prior mechanics; do not weaken tests merely to accommodate the new implementation.
+
+Run laboratory browser and Android emulator tests, including actual taps for both possible action orders, disabled used slots, dynamic action availability, End Turn and small-screen layout.
+
+Repeat the Node, Chromium and Android WebView determinism comparison and provide the new expected phone digest.
+
+Confirm release-package isolation and save compatibility remain intact.
+
+7. Explicit exclusions
+
+Do not start Phase 4C.
+
+Do not implement the full ability registry, inheritance, specializations, build editor or unrelated combat features.
+
+Q8–Q10 from the previous milestone remain open. No owner decision has yet been given on those questions. Preserve their current implementation and documentation for later review.
+
+The Alchemical normalization, converted-status extension policy, legacy object IDs, primaryEffect review and other deferred matters remain deferred.
+
+Do not modify hunting combat, recognition, capture, catalogue content, sprites, village behavior, player saves, package identity, stable signing, permissions or production deployment.
+
+Do not promote this build to a recovery point.
+
+8. Documentation and publication
+
+Record the owner's new decision in a dated decision entry and marked specification amendment, explicitly superseding the previous mandatory bonus-before-main rule.
+
+Update ENGINE.md, LAB.md and other affected subsystem references. Preserve the original specification and historical decision record. Document the revised normal-turn lifecycle and its interaction with granted extra turns and causal roots.
+
+Update the previously outstanding release verification status where it is still incorrectly marked pending, based on the verified Build 31 CI evidence.
+
+Follow the current authority's end-of-work workflow:
+
+- Maintain the single authoritative journal.
+- Update Current state and append a factual Log entry.
+- Update branch directory and affected living documentation only where appropriate.
+- Use the separate detached authority worktree.
+- Respect the authority path allowlist.
+- Require both node docs/tools/check-orientation.js --remote AND node docs/tools/verify-preservation.js to pass before committing and publishing authority updates.
+- Use fail-closed sequencing.
+
+Before commits and pushes, recheck branch, HEAD, worktree, scope and ancestry. Push using explicit destination refspecs. Verify remote SHAs. No force pushes, history rewriting, automatic discard or unrelated branch reconciliation.
+
+9. Final report and stopping point
+
+Provide:
+
+- Plain-English explanation of the revised turn system.
+- Any decisions or implementation interpretations not explicitly specified above.
+- Actual development and authority commits.
+- Tests performed and their actual results.
+- CI results and verified APK artifact link.
+- New expected phone determinism digest.
+- Known limitations and outstanding questions.
+- A short phone checklist focused on flexible action ordering, Quick Action visibility, Energy interactions and turn completion.
+
+The owner will install the updated APK over Build 31, preserving progress, and continue the broader playtest.
+
+STOP at the revised Phase 4E-1 owner approval gate. Do not automatically start Phase 4C.

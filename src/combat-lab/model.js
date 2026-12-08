@@ -19,9 +19,9 @@
   /* ---------------- presets (synthetic; player = team A, AI = team B) ---------------- */
   const n = (k, spec) => Array.from({ length: k }, (_, i) => Object.assign({}, spec, { name: spec.name + (k > 1 ? ' ' + (i + 1) : '') }));
   const PRESETS = [
-    { id: 'basics', title: 'Basics & Energy', goal: 'Plain hits, Energy costs and refunds, cooldowns, the bonus slot.',
+    { id: 'basics', title: 'Basics & Energy', goal: 'Plain hits, Energy costs and refunds, cooldowns; one Main Action and one optional Quick Action per turn, in either order (a Quick spark can pay for a heavy Main Action; sharpen boosts it).',
       scenario: { teams: {
-        A: [{ name: 'Striker', actions: ['lab.strike', 'lab.heavy', 'lab.double', 'lab.jab'] }, { name: 'Sweeper', actions: ['lab.sweep', 'lab.strike', 'lab.jab'] }],
+        A: [{ name: 'Striker', actions: ['lab.strike', 'lab.heavy', 'lab.double', 'lab.jab', 'lab.spark'] }, { name: 'Sweeper', actions: ['lab.sweep', 'lab.strike', 'lab.jab', 'lab.sharpen'] }],
         B: [{ name: 'Dummy Brute', actions: ['lab.strike', 'lab.heavy'] }, { name: 'Dummy Scrapper', actions: ['lab.double', 'lab.jab'] }] } } },
     { id: 'speed', title: 'Speed & timeline', goal: 'Fast vs slow combatants; Haste, Chill, advance, gauge lock and Freeze reshape the timeline.',
       scenario: { teams: {
@@ -77,7 +77,7 @@
       else if (o.op === 'resource') out.push('+' + o.gain + ' ' + o.name);
       else out.push(o.op);
     }
-    return (tgt ? 'Target: ' + tgt + '. ' : '') + (out.join('; ') || 'no effect') + (id === 'basic' ? '; +2 Energy' : '');
+    return (d.slot === 'quick' ? 'Quick Action. ' : 'Main Action. ') + (tgt ? 'Target: ' + tgt + '. ' : '') + (out.join('; ') || 'no effect') + (id === 'basic' ? '; +2 Energy' : '');
   }
   const cdUnits = (P, def) => P.cooldowns[def.cooldown];
 
@@ -100,7 +100,7 @@
   function autoDecision(s) {
     if (s.st.status !== 'decision') return null;
     const req = s.st.request;
-    if (s.script) { const d = s.script[s.scriptAt]; return d ? { action: d.action, targets: d.targets } : null; }
+    if (s.script) { const d = s.script[s.scriptAt]; return d ? (d.end ? { end: true } : { action: d.action, targets: d.targets }) : null; }
     const side = sideOf(s, req.actor);
     if (!s.auto[side]) return null;
     return s.ai[side](Object.assign({ actorSide: side }, req), s.battle.view());
@@ -132,8 +132,8 @@
       case 'turn_start': return { cls: 'turn', text: `${N(e.actor)}'s turn (Energy ${e.energy})` };
       case 'turn_skipped': return { cls: 'status', text: `${N(e.actor)} loses the turn (${e.reason || 'Stun'})` };
       case 'extra_turn_start': return { cls: 'turn', text: `${N(e.actor)} takes an EXTRA turn` };
-      case 'action_used': return { cls: 'turn', text: `${N(e.actor)} uses ${actionName(e.action)}${e.targets && e.targets.length ? ' → ' + e.targets.map(N).join(', ') : ''}${e.cost ? ' (−' + e.cost + ' Energy)' : ''}` };
-      case 'bonus_skipped': return { cls: 'turn', text: `${N(e.actor)} skips the bonus action` };
+      case 'action_used': return { cls: 'turn', text: `${N(e.actor)} uses ${e.extra ? 'EXTRA ' : ''}${e.slot === 'quick' ? 'Quick' : 'Main'} Action ${actionName(e.action)}${e.targets && e.targets.length ? ' → ' + e.targets.map(N).join(', ') : ''}${e.cost ? ' (−' + e.cost + ' Energy)' : ''}` };
+      case 'end_turn_chosen': return { cls: 'turn', text: `${N(e.actor)} ends the turn (Quick Action not used)` };
       case 'attack_initiated': return { cls: 'attack', text: `${N(e.actor)} attacks${e.called ? ' (called attack)' : ''}` };
       case 'hit': return { cls: e.crit ? 'crit' : 'hit', text: `${e.crit ? 'CRITICAL hit' : 'Hit'} on ${T} (${e.chance_bp / 100}% chance)` };
       case 'avoided': return { cls: 'miss', text: `MISS — ${T} avoids (${e.chance_bp / 100}% chance)` };
@@ -237,6 +237,7 @@
   // a replay record from the clipboard/export: checked by the existing engine replay (sim.replay); returns { ok, … }
   function verifyReplay(rec) { return PVE().sim.replay(rec, profile()); }
   function replaySession(rec) {
+    if (rec.format !== PVE().battle.REPLAY_FORMAT) throw new Error(verifyReplay(rec).error || 'not a replay record of this engine');
     const id = String(rec.scenario && rec.scenario.id || '').replace(/^lab-/, '');
     return createSession({ preset: id, seed: rec.seed, script: rec.decisions });
   }

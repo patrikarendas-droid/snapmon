@@ -19,7 +19,7 @@ function lab(labEvents, o = {}) {
   const mk = (side, i) => Object.assign({ stats: { speed: 1, hp: 100000 } }, (o.actors || {})[side + (i + 1)] || {});
   const sc = { id: 'fx', teams: { A: [0, 1, 2].map(i => mk('A', i)), B: [0, 1, 2].map(i => mk('B', i)) }, labEvents };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, Object.assign({ hit: { crit_chance_bp: 0 }, technical: { max_time_units: o.until || 800 } }, o.override || {})), seed: o.seed || 1 });
-  let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.slot === 'bonus' ? { action: null } : { action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); }
+  let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.used && st.request.used.main ? { end: true } : { action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); }
   return { b, ev: b.events(), st };
 }
 const st = (at, holder, kind, owner, params) => ({ at, op: 'status', actor: holder, kind, owner, params: params || {} });
@@ -245,7 +245,8 @@ const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(
   ok(b.view().actors.find(a => a.id === 'B2').stunPending, 'Stun stays pending until the next normal turn'); }
 { const sc = { teams: { A: [{ actions: ['lab.strike', 'lab.sweep', 'lab.jab'], energy: 10 }], B: [{ stats: { speed: 1 } }, { stats: { speed: 1 } }] }, labEvents: [st(10, 'A1', 'silence', 'B1')] };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0), seed: 1 }); const r = b.advance().request;
-  ok(r.slot === 'main' && r.options.filter(o => o.legal).map(o => o.action).join() === 'basic' && !b.decide({ action: 'lab.strike', targets: ['B1'] }).ok, 'Silence: only the basic action is legal (the bonus jab is skipped too)'); }
+  ok(r.slot === 'turn' && r.options.filter(o => o.legal).map(o => o.action).join() === 'basic' && r.options.find(o => o.action === 'lab.jab').reason === 'silenced' && !b.decide({ action: 'lab.strike', targets: ['B1'] }).ok && !b.decide({ action: 'lab.jab', targets: ['B1'] }).ok, 'Silence: only the basic action is legal; the Quick Action jab is unavailable (silenced)');
+  ok(b.decide({ action: 'basic', targets: ['B1'] }).ok && b.advance().request.t > r.t && b.events().filter(e => e.type === 'turn_end' && e.actor === 'A1').length === 1, 'after the basic Main Action no legal Quick Action remains → the turn ends by itself (no End Turn request)'); }
 { const sc = { teams: { A: [{ actions: ['lab.strike', 'lab.sweep'], energy: 10 }], B: [{ stats: { speed: 1 } }, { stats: { speed: 1 } }] }, labEvents: [opsAt(10, 'B2', 'A1', [{ op: 'status', kind: 'taunt', to: 'target' }])] };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0), seed: 1 }); let r = b.advance().request;
   ok(JSON.stringify(r.options.find(o => o.action === 'basic').targets) === '[["B2"]]' && JSON.stringify(r.options.find(o => o.action === 'lab.sweep').targets) === '[["B1","B2"]]', 'Taunt: single-target offensive choices must target the taunter; the all-enemy sweep is unaffected');

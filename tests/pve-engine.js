@@ -23,7 +23,7 @@ const NOCRIT = { hit: { crit_chance_bp: 0 } };
 const BIG = { mult_bp: { hp: 10000000 } }; // effectively unkillable for timing fixtures
 const battle = (scenario, o = {}) => E.battle.createBattle({ scenario, profile: prof(o.override), seed: o.seed || 1, log: o.log || 'full' });
 const runAll = (b, choose) => { let st = b.advance(); while (st.status === 'decision') { const r = b.decide(choose(st.request, b)); if (!r.ok) throw new Error(r.error); st = b.advance(); } return st; };
-const basicFirst = req => req.slot === 'bonus' ? { action: null } : { action: 'basic', targets: req.options.find(o => o.action === 'basic').targets[0] };
+const basicFirst = req => req.used && req.used.main ? { end: true } : { action: 'basic', targets: req.options.find(o => o.action === 'basic').targets[0] }; // D-046: Main first, then End Turn if a Quick Action is still open
 const turnsOf = (b, id) => b.events().filter(e => e.type === 'turn_start' && e.actor === id);
 const tieFirst = seed => (new E.core.Rng(seed).below('tiebreak', 2) === 0 ? 'A' : 'B'); // D-035 contract, computed independently
 
@@ -112,7 +112,7 @@ eq(aTurns([{ at: 50, op: 'advance', actor: 'A1', gauge: 100 }, { at: 50, op: 'ad
   const at100 = b.events().filter(e => e.t === 100000 && ['global_recovery', 'turn_start'].includes(e.type)).map(e => e.type + (e.actor ? ':' + e.actor : ''));
   eq(at100, ['global_recovery', ...o100.map(a => 'turn_start:' + a)], 'same timestamp: global recovery first, then the interleaved contested batch');
   const ev = b.events(), opens = ev.filter(e => e.type === 'root_open'), closes = ev.filter(e => e.type === 'root_close');
-  ok(opens.length === closes.length && ev.every(e => ['battle_start', 'battle_end', 'bonus_skipped', 'turn_batch', 'turn_order_skip'].includes(e.type) || e.root), 'every event belongs to a root (except battle start/end and scheduler bookkeeping); every root is closed');
+  ok(opens.length === closes.length && ev.every(e => ['battle_start', 'battle_end', 'end_turn_chosen', 'turn_batch', 'turn_order_skip'].includes(e.type) || e.root), 'every event belongs to a root (except battle start/end and scheduler bookkeeping); every root is closed');
   const kinds = new Set(opens.map(e => e.kind)); ok(['recovery', 'turn_start', 'main', 'turn_end'].every(k => kinds.has(k)), 'roots per recovery boundary, turn-start, chosen main action and turn-end (D-003/D-004)'); }
 
 /* ---------- D-035 neutral tie order ---------- */
@@ -159,38 +159,39 @@ for (const [name, sc] of [['3v3', { teams: { A: HUGE(3), B: HUGE(3) } }], ['3v1'
   for (const seed of [1, 2]) {
     const sc = { teams: { A: [{ actions: ['test.rush'], mult_bp: { hp: 1e4 } }, { stats: { speed: 1 } }], B: [{ mult_bp: { hp: 1e4 } }, { stats: { speed: 1, hp: 200 }, hp: 100 }] } }; // B2 at 50 % = the lowest enemy
     const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, { technical: { max_time_units: 200 }, hit: { crit_chance_bp: 0 } }), seed, registry: REG });
-    let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'A1' && st.request.slot === 'main' ? { action: 'test.rush', targets: [] } : basicFirst(st.request)); st = b.advance(); }
+    let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'A1' && st.request.slot === 'turn' && !st.request.used.main ? { action: 'test.rush', targets: [] } : basicFirst(st.request)); st = b.advance(); }
     const bs = batches(b).filter(x => x.t <= 200000).map(x => [x.t / 1000, x.actors.join(''), x.first]), f = tieFirst(seed), g = f === 'A' ? 'B' : 'A';
     eq(bs.slice(0, 3), [[100, f === 'A' ? 'A1B1' : 'B1A1', f], [100, f === 'A' ? 'A2B2' : 'B2A2', f], [200, g === 'A' ? 'A1B1' : 'B1A1', g]], `seed ${seed}: follow-up batch at t=100 reuses priority ${f}; the next contested timestamp flips to ${g}`);
   } }
 { // a batch member frozen before its slot is skipped; the gauge it already holds is kept for later
   const sc = { teams: { A: [{ mult_bp: { hp: 1e4 } }, { mult_bp: { hp: 1e4 } }], B: [{ actions: ['lab.freeze'], mult_bp: { hp: 1e4 } }] } };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, { technical: { max_time_units: 100 } }), seed: 1 });
-  let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'B1' && st.request.slot === 'main' ? { action: 'lab.freeze', targets: ['A2'] } : basicFirst(st.request)); st = b.advance(); }
+  let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'B1' && st.request.slot === 'turn' && !st.request.used.main ? { action: 'lab.freeze', targets: ['A2'] } : basicFirst(st.request)); st = b.advance(); }
   ok(b.events().some(e => e.type === 'turn_order_skip' && e.actor === 'A2' && e.reason === 'paused') && !turnsOf(b, 'A2').length, 'B1 freezes A2 before A2\'s slot at t=100 → A2 is skipped (reason paused)'); }
 
-/* ---------- Energy, costs, cooldowns, bonus action ---------- */
+/* ---------- Energy, costs, cooldowns, Main + Quick Action (D-046 flexible order) ---------- */
 { const sc = { teams: { A: [{ stats: { hp: 10000000 }, actions: ['lab.strike', 'lab.heavy', 'lab.jab', 'lab.focus'] }], B: [{ stats: { hp: 10000000, speed: 1 } }] } };
   const b = battle(sc, { override: Object.assign({ technical: { max_time_units: 1000 } }, NOCRIT) });
   let st = b.advance();
-  ok(st.request.slot === 'bonus' && st.request.canSkip && b.view().actors[0].energy === 5, 'turn 1 (t=100): bonus decision first; Energy 4 + 1 recovery = 5');
+  ok(st.request.slot === 'turn' && !st.request.canEnd && st.request.options.some(o => o.slot === 'main') && st.request.options.some(o => o.slot === 'quick') && b.view().actors[0].energy === 5, 'turn 1 (t=100): one request offers Main and Quick Actions together; End Turn not yet allowed; Energy 4 + 1 recovery = 5');
   const before = b.fingerprint();
-  eq([b.decide({ action: 'lab.strike', targets: ['B1'] }).ok, b.decide({ action: 'lab.jab', targets: ['A1'] }).ok, b.decide({ action: 'nope' }).ok], [false, false, false], 'illegal decisions are refused (main action in bonus slot, own team as enemy target, unknown action)');
+  eq([b.decide({ end: true }).ok, b.decide({ action: null }).ok, b.decide({ action: 'lab.jab', targets: ['A1'] }).ok, b.decide({ action: 'nope' }).ok], [false, false, false, false], 'illegal decisions are refused (End Turn before the Main Action, no action, own team as enemy target, unknown action)');
   ok(b.fingerprint() === before && b.view().actors[0].energy === 5, 'refused decisions change nothing (fingerprint and Energy unchanged)');
-  ok(b.decide({ action: 'lab.jab', targets: ['B1'] }).ok && b.view().actors[0].energy === 4, 'bonus jab costs 1 → Energy 4');
-  st = b.advance(); ok(st.request.slot === 'main' && !b.decide({ action: null }).ok, 'main slot: skipping is refused');
-  ok(b.decide({ action: 'lab.heavy', targets: ['B1'] }).ok === false, 'heavy (5 Energy) refused with 4 Energy');
-  ok(b.decide({ action: 'lab.strike', targets: ['B1'] }).ok && b.view().actors[0].energy === 2, 'strike costs 2 → Energy 2');
+  ok(b.decide({ action: 'lab.jab', targets: ['B1'] }).ok && b.view().actors[0].energy === 4, 'Quick Action jab first, costs 1 → Energy 4');
+  st = b.advance(); ok(st.request.slot === 'turn' && st.request.used.quick && !st.request.used.main && st.request.options.find(o => o.action === 'lab.jab').reason === 'slot_used' && !b.decide({ action: 'lab.jab', targets: ['B1'] }).ok, 'same turn: the Quick slot is shown as used and a second Quick Action is refused');
+  ok(st.request.options.find(o => o.action === 'lab.heavy').reason === 'energy' && b.decide({ action: 'lab.heavy', targets: ['B1'] }).ok === false, 'after the 1-Energy Quick Action, heavy (5 Energy) is recalculated as unavailable (energy) and refused with 4 Energy');
+  ok(b.decide({ action: 'lab.strike', targets: ['B1'] }).ok && b.view().actors[0].energy === 2, 'strike costs 2 → Energy 2; both slots used → the turn ends by itself');
   st = b.advance(); // t=200: recovery +1 → 3; jab cooldown (100) is over exactly now
-  ok(st.request.slot === 'bonus' && st.request.options.find(o => o.action === 'lab.jab').legal && b.view().actors[0].energy === 3, 't=200: jab legal again (cooldown 100 ends exactly now), Energy 3');
-  b.decide({ action: null }); st = b.advance();
-  ok(b.decide({ action: 'basic', targets: ['B1'] }).ok && b.view().actors[0].energy === 5, 'basic attack when CHOSEN grants +2 Energy → 5');
-  st = b.advance(); b.decide({ action: null }); st = b.advance(); // t=300: Energy 6
-  ok(b.decide({ action: 'lab.heavy', targets: ['B1'] }).ok && b.view().actors[0].energy === 1 && b.view().actors[0].cooldowns['lab.heavy'] === 500000, 'heavy at t=300 costs 5 (6 → 1); cooldown until t=500 (200 units)');
-  st = b.advance(); b.decide({ action: null }); st = b.advance(); // t=400
-  ok(st.request.options.find(o => o.action === 'lab.heavy').reason !== null, 'at t=400 heavy is still unavailable');
+  ok(st.request.slot === 'turn' && st.request.t === 200000 && st.request.options.find(o => o.action === 'lab.jab').legal && b.view().actors[0].energy === 3, 't=200: jab legal again (cooldown 100 ends exactly now), Energy 3');
+  ok(b.decide({ action: 'basic', targets: ['B1'] }).ok && b.view().actors[0].energy === 5, 'Main Action first: basic attack when CHOSEN grants +2 Energy → 5');
+  st = b.advance(); ok(st.request.canEnd && st.request.used.main && b.decide({ end: true }).ok, 'Quick slot still open after the Main Action → End Turn is allowed (Energy kept)');
+  st = b.advance(); b.decide({ action: 'basic', targets: ['B1'] }); st = b.advance(); b.decide({ end: true }); // t=300 basic → Energy 3 + 2... t=300: Energy 6 before
+  st = b.advance(); // t=400
+  ok(b.view().actors[0].energy >= 5 && b.decide({ action: 'lab.heavy', targets: ['B1'] }).ok && b.view().actors[0].cooldowns['lab.heavy'] === 600000, 'heavy at t=400 costs 5; cooldown until t=600 (200 units)');
+  st = b.advance(); if (st.request.canEnd) b.decide({ end: true }); st = b.advance(); // t=500
+  ok(st.request.options.find(o => o.action === 'lab.heavy').reason !== null, 'at t=500 heavy is still unavailable (cooldown)');
   b.decide({ action: 'basic', targets: ['B1'] });
-  for (let i = 0; i < 30; i++) { st = b.advance(); if (st.status !== 'decision') break; b.decide(st.request.slot === 'bonus' ? { action: null } : { action: 'basic', targets: ['B1'] }); }
+  for (let i = 0; i < 40; i++) { st = b.advance(); if (st.status !== 'decision') break; b.decide(st.request.used.main ? { end: true } : { action: 'basic', targets: ['B1'] }); }
   const s = b.summary().actors[0]; ok(s.energyOverflow > 0 && b.view().actors[0].energy === 10, `Energy clamps at 10; overflow is counted (${s.energyOverflow}), never stored`);
   ok(!b.events().some(e => e.type === 'energy_gain' && e.amount <= 0), 'no Energy event for a zero gain'); }
 
