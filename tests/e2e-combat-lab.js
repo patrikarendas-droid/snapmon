@@ -130,7 +130,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     ok(x.request && x.request.actor === 'A2', 'Sweeper A2 gets its turn');
     await tapAct('basic', 'B1'); { const d2 = await page.evaluate(() => ({ qs: document.querySelector('#clabSlot-quick').textContent, end: !!document.querySelector('#clab [data-c="endTurn"]') })); ok(d2.qs === 'Available' && d2.end, 'Sweeper: Main first (tap) → Quick Actions still Available, End Turn offered'); }
     await tapAct('lab.jab', 'B1'); x = await st(page);
-    ok(!(x.request && x.request.actor === 'A2' && x.request.t === tA2) && await energy('A2') === eA2 + 2 - 1, `Main → Quick (taps): basic then jab, both slots used → the turn ends; Energy ${eA2} + 2 − 1`);
+    { const dec = (await page.evaluate(() => window.CombatLab.debug.record().decisions)).filter(d => d.actor === 'A2' && d.t === tA2);
+      ok(!(x.request && x.request.actor === 'A2' && x.request.t === tA2) && JSON.stringify(dec.map(d => d.action)) === '["basic","lab.jab"]', `Main → Quick (taps): the Sweeper's turn records exactly basic then jab and ends (both slots used; Energy ${eA2} → ${await energy('A2')} incl. the next +1 recovery)`); }
     x = await toA1(); const t2 = x.request.t; let d = await dock();
     ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/.test(d.strike.txt) && !d.spark.dis && !d.end, `turn 2 (t=${t2 / 1000}): Energy 1 → strike disabled (not enough Energy); Quick spark available; no End Turn yet`);
     await tapAct('lab.spark');
