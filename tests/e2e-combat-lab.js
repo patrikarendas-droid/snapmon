@@ -119,12 +119,18 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       if (need) { const t = tgt || await page.evaluate(() => document.querySelector('#clab .clab-c.cbl-tgt').dataset.id); await page.evaluate(id => document.getElementById('clab-' + id).scrollIntoView({ block: 'center' }), t); await page.tap('#clab-' + t); }
       await page.tap('#clab [data-c="confirm"]'); await skipAll(page);
     };
-    const toA1 = async () => { for (let i = 0; i < 20; i++) { const x = await st(page); if (x.status !== 'decision' || x.request.actor === 'A1') return x; await tapAct('basic'); if ((await st(page)).request && (await st(page)).request.canEnd) { await page.tap('#clab [data-c="endTurn"]'); await skipAll(page); } } };
+    const toActor = async id => { for (let i = 0; i < 20; i++) { const x = await st(page); if (x.status !== 'decision' || x.request.actor === id) return x; await tapAct('basic'); if ((await st(page)).request && (await st(page)).request.canEnd) { await page.tap('#clab [data-c="endTurn"]'); await skipAll(page); } } return st(page); };
+    const toA1 = () => toActor('A1');
     let x = await toA1(), t1 = x.request.t;
     ok(x.request.actor === 'A1' && await energy('A1') === 5, 'Striker A1 turn 1: Energy 5');
     await tapAct('lab.heavy', 'B1');
     x = await st(page);
     ok(await energy('A1') === 0 && !(x.request.actor === 'A1' && x.request.t === t1), 'Main heavy (5) by taps → Energy 0; no Quick Action affordable → the turn ends by itself (no End Turn step)');
+    x = await toActor('A2'); const tA2 = x.request && x.request.t, eA2 = await energy('A2');
+    ok(x.request && x.request.actor === 'A2', 'Sweeper A2 gets its turn');
+    await tapAct('basic', 'B1'); { const d2 = await page.evaluate(() => ({ qs: document.querySelector('#clabSlot-quick').textContent, end: !!document.querySelector('#clab [data-c="endTurn"]') })); ok(d2.qs === 'Available' && d2.end, 'Sweeper: Main first (tap) → Quick Actions still Available, End Turn offered'); }
+    await tapAct('lab.jab', 'B1'); x = await st(page);
+    ok(!(x.request && x.request.actor === 'A2' && x.request.t === tA2) && await energy('A2') === eA2 + 2 - 1, `Main → Quick (taps): basic then jab, both slots used → the turn ends; Energy ${eA2} + 2 − 1`);
     x = await toA1(); const t2 = x.request.t; let d = await dock();
     ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/.test(d.strike.txt) && !d.spark.dis && !d.end, `turn 2 (t=${t2 / 1000}): Energy 1 → strike disabled (not enough Energy); Quick spark available; no End Turn yet`);
     await tapAct('lab.spark');
@@ -142,10 +148,6 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     await page.tap('#clab [data-c="endTurn"]'); await skipAll(page);
     x = await st(page);
     ok(!(x.request.actor === 'A1' && x.request.t === t3) && await energy('A1') === 3, 'End Turn (tap): the turn ends with the Quick Action unused; Energy 3 is kept');
-    x = await toA1(); const t4 = x.request.t;
-    await tapAct('basic', 'B1'); await tapAct('lab.jab', 'B1');
-    x = await st(page);
-    ok(!(x.request.actor === 'A1' && x.request.t === t4) && await energy('A1') === 4 + 2 - 1, 'Main → Quick (taps): basic then jab, the turn ends; Energy 4 + 2 − 1 = 5');
     const logTxt = await page.evaluate(() => window.CombatLab.debug.logTail(400).map(l => l.text).join('\n'));
     ok(/uses Quick Action Spark/.test(logTxt) && /uses Main Action Strike/.test(logTxt) && /ends the turn \(Quick Action not used\)/.test(logTxt) && !/bonus/i.test(logTxt), 'the log names Main and Quick Actions and End Turn; no "bonus" wording'); }
 
