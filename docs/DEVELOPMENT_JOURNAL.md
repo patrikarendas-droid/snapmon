@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4.0b done). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-08 (Phase 4A implemented). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -24,18 +24,23 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 - **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` (from `aaec121`). The design baseline
   (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Since
   4.0b it is committed: normative `docs/pve/SPEC.md` v1.1 (v1.0 + marked amendments), decision log
-  `docs/pve/DECISIONS.md` (D-001…D-030, incl. the changed Second Wind rule D-018 and the post-capture boundary D-026),
-  identity data `content/pve/identity/` (verbatim, validated by `tools/pve/validate-identity.js`). **No engine code
-  exists.** Existing hunting combat stays mechanically unchanged and separate from PvE.
+  `docs/pve/DECISIONS.md` (D-001…D-034, incl. the changed Second Wind rule D-018/D-031, the post-capture boundary D-026
+  and the provisional damage formula D-034), identity data `content/pve/identity/` (verbatim, validated by
+  `tools/pve/validate-identity.js`). **Engine foundation (4A) exists** in `src/pve/` (developer-only, not loaded by the
+  game, excluded from release packages; reference `docs/pve/ENGINE.md`; P0 profile `content/pve/profiles/p0.json`).
+  Existing hunting combat stays mechanically unchanged and separate from PvE.
 - **Phase 4.0a — documentation infrastructure: done, published.** `project-context` is the authority (orientation
   version 2026-12-08.2). `feature/android-combat-lab` keeps the bootstrap `CLAUDE.md` + subsystem docs, with pointers
   instead of orientation copies. The production/default branch is deliberately unchanged (owner decision 2026-12-08).
-- **Phase 4.0b — decisions and data intake: done, waiting for the owner gate.** Object-id finding: normal captures
-  always store a canonical id; null/non-canonical/inferred ids are possible only via legacy saves (backup-code restore)
-  and test-only paths (`docs/pve/OBJECT_ID_INVESTIGATION.md`; no fix yet).
-- **Next:** owner gate for 4.0b → 4A foundation → 4B primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 →
-  4F. Each stage ends with tests, journal, checkpoint and an owner gate.
-- **Needs approval:** starting 4A; any change to other branches (incl. the default branch's `CLAUDE.md` and
+- **Phase 4.0b accepted (2026-12-08).** Object-id finding: normal captures always store a canonical id; null,
+  non-canonical or inferred ids only via legacy saves (backup-code restore) and test-only paths; legacy handling deferred
+  to Phase 6 (D-033).
+- **Phase 4A — combat engine foundation: implemented, waiting for the owner gate.** Open owner questions: equal-Speed
+  tie order (team A always acts first at shared timestamps → strong first-mover bias in mirror matches) and the timing
+  of the basic attack's +2 Energy (`docs/pve/ENGINE.md` §11–12).
+- **Next:** owner gate for 4A → 4B primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends
+  with tests, journal, checkpoint and an owner gate.
+- **Needs approval:** starting 4B; any change to other branches (incl. the default branch's `CLAUDE.md` and
   `pages.yml`); any merge, release, tag, deployment or recovery-point promotion.
 
 ## Log
@@ -88,6 +93,20 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   paths; no id ever removed since v0.3.0. Tests: local fast logic suite exit 0; CI run 27 (`48075908699`) green — fast
   suite incl. browser part, debug APK build 27 (`SnapMon-Dev-APK-0.6.0-build-27`, not installed, NOT a recovery point),
   emulator test. Phone: not applicable (no app change). Next: owner gate for 4.0b → 4A.
+- **2026-12-08 — Phase 4.0b accepted; Phase 4A: PvE combat engine foundation** (`feature/android-combat-lab`
+  `73dca32`; developer-only engine, no game/save/recognition change). Owner approved D-027…D-030 and clarified D-018,
+  D-017, legacy ids and the damage formula → recorded as D-031…D-034 with marked SPEC.md amendments (owner text verbatim
+  in `docs/pve/sources/`). Engine `src/pve/`: counter RNG with independent streams; integer time (1/1000 unit) and
+  gauges with retained overshoot; stable same-timestamp order; roots per D-003/D-004 (budget slot for 4B); HP/Attack/
+  Defense/Speed/Energy; basic attack; exact-integer provisional damage (D-034); accuracy/crit; costs, cooldowns, bonus
+  slot; hooks for Haste/Chill/Freeze/Stun/Advance/Delay/modifiers/timers; decision API; outcomes, stalemate, guards
+  (unresolved, never win/loss); event trace, 64-bit fingerprint, replay; policies; CLI `tools/pve/sim.js`; P0 profile
+  `content/pve/profiles/p0.json`. Packaging: `src/pve/` only in `--dev-tools` builds (`build-web.js`/`check-web.js`).
+  Tests: `tests/pve-engine.js` 95 checks with hand-computed expectations (Speed 150/100/80 → 450/300/240 turns by
+  t=30,000; ready times 66.667/133.334; damage 53/80/143; whole duels to the exact end time); local fast logic suite exit
+  0 (rules trace, gameplay baseline, save-compat unchanged); CI run 28 (`48089479136`) green, debug APK build 28 (not
+  installed, NOT a recovery point). Finding: equal-Speed ties always favour team A (mirror duel 237–63) → owner question.
+  Phone: not applicable (engine not reachable in the app). Next: owner gate for 4A → 4B.
 
 ## History volumes
 
