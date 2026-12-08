@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4B implemented). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-08 (Phase 4B accepted; Phase 4E-1 implemented). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -24,25 +24,24 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 - **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` (from `aaec121`). The design baseline
   (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Since
   4.0b it is committed: normative `docs/pve/SPEC.md` v1.1 (v1.0 + marked amendments), decision log
-  `docs/pve/DECISIONS.md` (D-001…D-037: Second Wind D-018/D-031, post-capture boundary D-026, provisional damage formula
-  D-034, neutral tie order D-035, basic-attack Energy D-036), identity data `content/pve/identity/` (verbatim, validated
-  by `tools/pve/validate-identity.js`). **Engine 0.5.0** in `src/pve/` (developer-only, not loaded by the game, excluded
+  `docs/pve/DECISIONS.md` (D-001…D-045: Second Wind D-018/D-031, post-capture boundary D-026, provisional damage formula
+  D-034/D-038, neutral tie order D-035, basic-attack Energy D-036, 4B gate D-038–D-044, phone lab D-045), identity data `content/pve/identity/` (verbatim, validated
+  by `tools/pve/validate-identity.js`). **Engine 0.6.0-4E1** in `src/pve/` (developer-only, loaded only by the dev-tools Combat Laboratory, excluded
   from release packages; reference `docs/pve/ENGINE.md`; P0 profile `content/pve/profiles/p0.json` 0.2.0): 4A
   foundation + D-035 tie order + 4B effects/statuses/protection/resources + Chain Capacity, using synthetic `lab.*`
   fixtures only (no family/group registry yet). Existing hunting combat stays mechanically unchanged and separate.
-- **Phase 4.0a — documentation infrastructure: done, published.** `project-context` is the authority (orientation
-  version 2026-12-08.2). `feature/android-combat-lab` keeps the bootstrap `CLAUDE.md` + subsystem docs, with pointers
-  instead of orientation copies. The production/default branch is deliberately unchanged (owner decision 2026-12-08).
-- **Phase 4.0b accepted (2026-12-08).** Object-id finding: normal captures always store a canonical id; null,
-  non-canonical or inferred ids only via legacy saves (backup-code restore) and test-only paths; legacy handling deferred
-  to Phase 6 (D-033).
-- **Phase 4A accepted (2026-12-08)**; tie order fixed by D-035 (mirror matches 69–98 % team A → 48–53 %).
-- **Phase 4B — effects, statuses, Chain Capacity: implemented, waiting for the owner gate.** Owner review items: the
-  exact formula/rounding/allocation (`docs/pve/ENGINE.md` §7), 18 flagged interpretations (§15) and 7 questions (§16).
-  Outstanding verifications (D-037): complete release-package check, determinism on the phone.
-- **Next:** owner gate for 4B → 4E-1 early playable phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends with tests,
-  journal, checkpoint and an owner gate.
-- **Needs approval:** starting 4E-1; any change to other branches (incl. the default branch's `CLAUDE.md` and
+- **Done (2026-12-08):** 4.0a docs infrastructure (`project-context` authority, version 2026-12-08.2; production/default
+  branch deliberately unchanged); 4.0b (legacy object ids → Phase 6, D-033); 4A (tie order D-035); 4B accepted with
+  focused effects corrections, reproduced and fixed (D-038–D-044).
+- **Phase 4E-1 — early playable phone Combat Laboratory: implemented, waiting for the owner gate.** Settings → Developer
+  & testing → Combat Laboratory (dev APK only; `docs/pve/LAB.md`): 7 synthetic test presets, manual turns, AI, timeline,
+  inspection, Chain Capacity, log, accelerating playback, replay/export, Determinism check (Node = emulator WebView).
+  Real-phone determinism and responsiveness: needs phone check. Open questions Q8–Q10 (`ENGINE.md` §16).
+- **Deferred:** Alchemical Poison/Bleed conversion normalization (4D, owner review first); primaryEffect review before
+  Resonant Relic; legacy object IDs (Phase 6); full registry balance diagnostics (after 4C).
+- **Next:** owner phone test + 4E-1 gate → 4C → 4D → 4E-2 → 4F. Each stage ends with tests, journal, checkpoint and an
+  owner gate.
+- **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the default branch's `CLAUDE.md` and
   `pages.yml`); any merge, release, tag, deployment or recovery-point promotion.
 
 ## Log
@@ -127,6 +126,18 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   no memory retention. CI run 30 (`48108431009`) green incl. emulator; debug APK build 30 (not installed, NOT a recovery
   point). Owner review: formula/rounding (`ENGINE.md` §7), 18 interpretations (§15), 7 questions (§16). Phone: not
   applicable (engine not reachable in the app). Next: 4B gate → 4E-1.
+- **2026-12-08 — Phase 4B accepted; corrections; Phase 4E-1 phone Combat Laboratory** (`feature/android-combat-lab`
+  `c28b6aa`, engine 0.6.0-4E1). Owner acceptance saved verbatim; D-038–D-045 + SPEC amendments. Corrections reproduced
+  first, then fixed (`effects.js`/`ops.js`): Poison copy/transfer keep the remaining duration (e.g. 410 instead of 700)
+  and per-stack potencies; capped zero-added Poison no longer refreshes; Burn/Shock conversion keeps its raw budget exactly
+  (largest remainder, no minimum potency); transfer potency/duration ratios incl. 100 %; shield grant emptied by a partial
+  absorption now breaks. New dev-only lab (`src/combat-lab/`, generated `src/pve/profile-p0.js`, lazy-loaded from
+  Settings, memory-only). Tests run locally: fast logic suite exit 0 (`pve-effects` 90, `pve-engine`, `pve-chain`,
+  `pve-spec`, `combat-lab` 37, save compatibility, rules trace, gameplay baseline); browser `e2e-combat-lab`,
+  `e2e-village-lab`, `e2e-nav`, `e2e-devtools` pass; diagnostics D4/D5 0 mismatches. Determinism: 14 recorded battles,
+  Node = headless Chromium (digest `0ea272173bc1ec2b`). Local release-configuration build: no `src/pve`,
+  `src/combat-lab`, `src/village-lab`; DEV_TOOLS false. CI run 31 (`48125702435`) green: fast suite (Node + Chromium), debug APK build 31 (artifact `SnapMon-Dev-APK-0.6.0-build-31`, NOT a recovery point), full release configuration with the real engine (folder and unsigned release APK pass `check-web`/`check-apk --expect-release`: no `src/pve`, `src/combat-lab`; D-037 release-isolation check done), emulator step 6f: determinism 14/14 in the Android WebView = Node (same digest), real taps, WebView battle replays in Node, hardware Back, save unchanged; emulator timings (not phone): 14 battles 2.4 s, decisions median 0.5 ms. Phone: not tested (needs phone check). Open: Q8–Q10.
+  Next: owner phone playtest + 4E-1 gate; 4C only after approval.
 
 ## History volumes
 

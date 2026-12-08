@@ -7,13 +7,13 @@
 
 | | |
 |---|---|
-| **Active workstream** | PvE Combat Laboratory — Phase **4B** (effects, statuses, Chain Capacity; engine 0.5.0) implemented; waiting for the owner gate |
+| **Active workstream** | PvE Combat Laboratory — Phase 4B accepted with corrections (D-038–D-044); Phase **4E-1** early playable phone lab (engine 0.6.0-4E1, dev-only) implemented; waiting for the owner gate |
 | **Target branch** | `feature/android-combat-lab` (created 2026-12-08 from `feature/android-village-lab` @ `aaec121`) |
 | **Documentation authority** | `project-context` (journal, branch directory, project reference, history, doc tools) |
 | **Paused (not abandoned)** | Village Laboratory — `feature/android-village-lab` @ `aaec121` |
-| **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs (Village Lab, PvE engine `src/pve/`) |
+| **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs (Village Lab, PvE engine `src/pve/`, phone Combat Lab `src/combat-lab/`) |
 | **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27) |
-| **Next gate** | Owner approves 4B → Phase **4E-1** early playable phone Combat Laboratory |
+| **Next gate** | Owner phone test + approval of 4E-1 → Phase **4C** (family/group registry) only after approval |
 
 ## Branch directory
 
@@ -66,7 +66,7 @@ Every path below is verified by `node docs/tools/check-orientation.js --remote`;
 | Curated writing | `feature/android-combat-lab` | `docs/CONTENT_WRITING_GUIDE.md` `docs/SNAPMON_WRITING_BIBLE.md` `docs/review/COVERAGE.md` |
 | Website releases (legacy) | `claude/snapmon-game-dev-7o667u` | `docs/RELEASING.md` |
 | Village Lab | `feature/android-village-lab` | `docs/village-lab/TECHNICAL_AUDIT.md` `docs/village-lab/PROTOTYPE_REPORT.md` |
-| PvE Combat Lab | `feature/android-combat-lab` | `docs/pve/README.md` `docs/pve/SPEC.md` `docs/pve/DECISIONS.md` `docs/pve/ENGINE.md` `docs/pve/OBJECT_ID_INVESTIGATION.md` `docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md` `docs/pve/reports/DIAGNOSTICS_4B_2026-12-08.md` `src/pve/battle.js` `src/pve/effects.js` `src/pve/chain.js` `content/pve/profiles/p0.json` `tools/pve/sim.js` `tools/pve/diagnostics.js` `tests/pve-engine.js` `tests/pve-effects.js` `tests/pve-chain.js` `docs/pve/sources/SOURCES.json` `content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json` `content/pve/identity/manifest.json` `tools/pve/validate-identity.js` `tools/pve/object-id-probe.js` `tests/pve-identity.js` `tests/pve-spec.js` |
+| PvE Combat Lab | `feature/android-combat-lab` | `docs/pve/README.md` `docs/pve/SPEC.md` `docs/pve/DECISIONS.md` `docs/pve/ENGINE.md` `docs/pve/LAB.md` `docs/pve/OBJECT_ID_INVESTIGATION.md` `docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md` `docs/pve/reports/DIAGNOSTICS_4B_2026-12-08.md` `src/pve/battle.js` `src/pve/effects.js` `src/pve/chain.js` `content/pve/profiles/p0.json` `tools/pve/sim.js` `tools/pve/diagnostics.js` `tests/pve-engine.js` `tests/pve-effects.js` `tests/pve-chain.js` `src/combat-lab/model.js` `src/combat-lab/host.js` `tests/combat-lab.js` `tests/e2e-combat-lab.js` `docs/pve/sources/SOURCES.json` `content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json` `content/pve/identity/manifest.json` `tools/pve/validate-identity.js` `tools/pve/object-id-probe.js` `tests/pve-identity.js` `tests/pve-spec.js` |
 
 ## Authority and synchronization
 

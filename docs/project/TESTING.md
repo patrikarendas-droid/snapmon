@@ -25,3 +25,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   `tests/pve-engine.js`, `tests/pve-effects.js` and `tests/pve-chain.js` run in the fast suite (hand-computed
   expectations); batches, side-bias and D1–D5 measurements via `tools/pve/sim.js`, `bias-report.js`, `diagnostics.js`
   (not in CI). Details: `docs/pve/README.md` on that branch.
+- **Phone Combat Laboratory (Phase 4E-1, 2026-12-08):** `tests/combat-lab.js` (fast suite: presets, pacing, chain end
+  reasons, export/replay, determinism vs Node, isolation), `tests/e2e-combat-lab.js` (browser suite, 412/360/320 px, real
+  touch input), emulator step 6f (determinism in the real Android WebView = Node, real taps, Back). Real phone: the lab's
+  Determinism check — needs phone check.

@@ -27,9 +27,20 @@ item from Open to Resolved with the fixing release/build.
 | Build 14 APK artifact expires 2026-12-24 | Open (historical point; build 15 is archived) | Uploaded with the old 30-day retention | Owner downloads a copy if wanted. |
 | Real Firebase sign-in on the catalogue-only site | Resolved 2026-11-25 (owner: catalogue works on the live site) | Same origin, no domain change | None. |
 | Rolling back below v0.4.3 shows redesigned new monsters as blobs | Known, documented | `docs/RELEASING.md` | None unless rolling back. |
+| Combat Laboratory (4E-1): determinism and responsiveness on the real phone unverified | Open (2026-12-08) | Node = headless Chromium = Android emulator WebView (14 recorded battles, same fingerprints; emulator step 6f). Phone: run the lab's Determinism check (digest must equal the Node digest shown). `docs/pve/LAB.md` (combat-lab branch) | Owner phone check. |
+| PvE open questions Q8–Q10 (conversion merge, carried Poison duration into a pool, which stacks a partial copy takes) | Open (2026-12-08) | Implemented conservatively, flagged in `docs/pve/ENGINE.md` §16 (combat-lab branch) | Owner decision. |
 | PvE identity needs a canonical `m.obj`; legacy monsters can have none or an inferred one | Open (found 2026-12-08, Phase 4.0b; read-only) | Normal captures are canonical. Null/non-canonical/category-default ids only via v1/v2 saves (backup-code restore), unvalidated stored ids and test-only paths. `docs/pve/OBJECT_ID_INVESTIGATION.md` (combat-lab branch) | Owner decides the integration rule (D-029) before Phase 6; no fix yet. |
 
 ## 6. Resolved issues (with the release that fixed them)
+
+- **PvE engine effects (found by owner inspection at the 4B gate, 2026-12-08)** – Poison copy/transfer reset to a fresh
+  400 duration; mixed-potency copies took the first stack's potency; capped Poison reapplication refreshed without adding
+  stacks; Burn/Shock conversion could raise its raw budget through rounding/minimum potency; a shield grant emptied by a
+  partial absorption vanished without a break event. Reproduced and fixed with hand-computed tests (D-039, D-040, D-044),
+  engine 0.6.0-4E1 (`c28b6aa`, combat-lab branch).
+- **Complete release-package isolation of the PvE engine** (D-037) – CI builds the full release configuration every run and
+  checks the folder and the unsigned release APK (`check-web.js` / `check-apk.js --expect-release`), now also for
+  `src/combat-lab/`; see the 4E-1 journal entry.
 
 - **PvE engine: equal-Speed turns at a shared timestamp always resolved team A first** (found 2026-12-08, Phase 4A) – seeded
   first side + alternation + interleaving (D-035), engine 0.4.1 (`85b0d0c`): mirror matches 68.7–97.7 % → 48–53.3 % team A
