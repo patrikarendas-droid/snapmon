@@ -74,7 +74,8 @@ if (REMOTE) {
     return (fetched[ref] = okFetch && tryGit('rev-parse', `refs/remotes/origin/${ref}`) === sha ? sha : null);
   };
   const exists = (ref, p) => tryGit('cat-file', '-e', `refs/remotes/origin/${ref}:${p}`) !== null;
-  for (const row of branches.split('\n').filter(l => /^\| `[A-Za-z0-9._/-]+` \|/.test(l))) {
+  const dir = branches.slice(branches.indexOf('## Branch directory'), branches.indexOf('\n## ', branches.indexOf('## Branch directory') + 5));
+  for (const row of dir.split('\n').filter(l => /^\| `[A-Za-z0-9._/-]+` \|/.test(l))) {
     const cols = row.split('|').map(c => c.trim());
     const name = cols[1].replace(/`/g, ''), head = (cols[3].match(/^`([0-9a-f]{7,40})`$/) || [])[1];
     const sha = remoteRef(name);

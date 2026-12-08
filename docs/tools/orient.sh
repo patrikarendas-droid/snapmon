@@ -6,7 +6,7 @@
 #     && git show refs/remotes/origin/project-context:docs/tools/orient.sh | bash
 # Exit 0 + "ORIENTATION OK", or exit 1 + "ORIENTATION FAILED: <reason>" (stop and report; do not use older sources).
 # Testing hook: SNAPMON_AUTHORITY=<branch> overrides the authority branch name (used to prove failure handling).
-set -u
+set -u -o pipefail
 AUTH="${SNAPMON_AUTHORITY:-project-context}"
 A="refs/remotes/origin/$AUTH"
 fail() { echo; echo "ORIENTATION FAILED: $*"; exit 1; }
@@ -40,7 +40,7 @@ else echo "local CLAUDE.md: ${LV:-no version line} -> STALE; the authority's CLA
 TARGET=$(git show "$A:docs/BRANCHES.md" | grep -m1 '\*\*Target branch\*\*' | grep -o '`[^`]*`' | head -1 | tr -d '`')
 [ -n "$TARGET" ] || fail "no Target branch row in docs/BRANCHES.md"
 echo "== Target branch: $TARGET"
-tr=$(git ls-remote origin "refs/heads/$TARGET" | cut -f1)
+tr=$(git ls-remote origin "refs/heads/$TARGET" | cut -f1) || fail "cannot reach origin (git ls-remote failed)"
 [ -n "$tr" ] || fail "target branch '$TARGET' does not exist on origin"
 git fetch -q origin "+refs/heads/$TARGET:refs/remotes/origin/$TARGET" 2>/dev/null || fail "git fetch of '$TARGET' failed"
 [ "$(git rev-parse "refs/remotes/origin/$TARGET")" = "$tr" ] || fail "stale target ref"
