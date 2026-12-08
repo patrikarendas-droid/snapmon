@@ -6,7 +6,7 @@
      file that the manifest does not list
    • anything that would load from the network at runtime: http(s) URLs in index.html, the font CSS or the boot script
    • the developer catalogue, the WebGPU runtime, or a DEV_TOOLS value that disagrees with native/build-info.json
-   • the developer-only Village Laboratory (src/village-lab/) in a DEV_TOOLS = false build
+   • the developer-only Village Laboratory (src/village-lab/) or PvE engine (src/pve/) in a DEV_TOOLS = false build
    Usage: node tools/android/check-web.js android-app/www [--no-engine] [--expect-release] */
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -49,6 +49,9 @@ if (expectRelease && dev !== 'false') problems.push('release build expected, but
 // the developer-only Village Laboratory (experiment) must never be in a DEV_TOOLS = false package
 const lab = walk('src/village-lab');
 if (dev !== 'true' && lab.length) problems.push(`Village Laboratory packaged in a DEV_TOOLS=false build (${lab.length} files under src/village-lab/)`);
+// the developer-only PvE Combat Laboratory engine (Phase 4) must never be in a DEV_TOOLS = false package either
+const pve = walk('src/pve');
+if (dev !== 'true' && pve.length) problems.push(`PvE Combat Laboratory engine packaged in a DEV_TOOLS=false build (${pve.length} files under src/pve/)`);
 
 // engine: complete, calibrated, and exactly what the manifest says
 let summary = 'engine not checked (--no-engine)';

@@ -1,0 +1,64 @@
+We have reviewed and accepted Phase 4.0b. The committed specification, decision log, classification validation and object-ID investigation are satisfactory.
+
+D-027 through D-030 are approved as written, with the detailed legacy-monster integration solution deferred until Phase 6.
+
+Remaining clarifications
+
+- D-018: If eligible Second Wind reserves are released but the reaction remains unaffordable, skip the reaction and retain the released capacity for subsequent eligible reactions within the same root. Do not consume discounts for the skipped reaction. Preserve all existing reserve, ceiling, ownership and finite-chain restrictions. Add an appropriate fixture, including reserve-owner eligibility and preventing repeated release.
+- D-017: Distinguish an attack attempt from a successful hit and actual damage. An action containing a direct offensive damage component remains an attack even if it misses or is prevented from dealing HP damage. Individual triggers must respect their explicitly authored conditions.
+- Legacy object IDs: defer implementation until Phase 6. Note that existing inferred category defaults may be indistinguishable from genuine recognized IDs after migration. Do not assume provenance can be reconstructed when the evidence no longer exists.
+- The exact damage formula and multi-source rounding policy remain subject to the agreed 4B review. Document and test the provisional direct-damage formula needed for 4A without treating it as permanent balance.
+
+Record these clarifications as new dated decisions and corresponding specification amendments, preserving previous decisions and source history.
+
+Session orientation
+
+Recheck the repository, authoritative documentation, branch, HEAD and worktree using the established project-context orientation procedure. Require successful orientation and follow the current authoritative CLAUDE.md.
+
+WRITE ACCESS:
+
+- Development branch "feature/android-combat-lab", strictly within Phase 4A scope.
+- Documentation authority "project-context", orientation documents only.
+
+Edits, commits, pushes and normal automated CI within the authorized scope are permitted. No unrelated branch changes, cross-branch merges, tags, releases, deployments, workflow dispatches or recovery-point promotions.
+
+Task: Implement Phase 4A — Combat Engine Foundation.
+
+Follow the approved implementation plan v0.1, the current PvE SPEC.md v1.1, DECISIONS.md and the clarifications above.
+
+Implement the isolated deterministic combat foundation, including:
+
+- Seeded RNG and independent random streams.
+- Fixed-point simulated time, Speed-based action gauges, retained gauge overshoot, stable event ordering and scheduling.
+- Core actor and battle state, legal actions and targets, HP, Attack, Defense, Speed and Energy.
+- Basic attacks, provisional direct damage, accuracy, critical hits, Energy recovery, action costs and cooldown infrastructure.
+- Scheduler hooks for later Haste, Chill, Freeze, Stun and timeline manipulation.
+- Decision API, battle outcomes, stalemate handling and diagnostic safeguards.
+- Deterministic event traces, replay fingerprints and a basic headless Node CLI.
+- Appropriate modular interfaces for subsequent effects and Chain Capacity implementation.
+
+Use versioned numerical profiles. Do not hard-code provisional balance values throughout the engine. Keep the engine independent of the UI, saves, network and wall-clock time.
+
+Testing and acceptance
+
+Implement the agreed 4A fixtures, particularly long-run Speed ratios, fractional timing, rate changes, gauge overshoot, stable ties, Energy and basic damage calculations, deterministic replay, legal targeting, asymmetric rosters and stalemate behavior.
+
+Test independently calculated expected outcomes, not merely reproducibility.
+
+Preserve all existing regression tests and their baselines. Verify the engine remains isolated from existing hunting combat, recognition, saves and live gameplay, and is excluded from release packaging as appropriate.
+
+Do not implement the complete status system, Chain Capacity mechanics, family ability registry, inheritance, specializations or phone laboratory ahead of their approved milestones.
+
+Player enjoyment and earned power fantasy remain the highest design priorities. All P0 balance assumptions remain provisional.
+
+Documentation maintenance
+
+Follow the authoritative CLAUDE.md end-of-work workflow. Update the PvE documentation, central development journal, current state and subsystem directory where applicable.
+
+Run both documentation verification tools successfully before committing or pushing authority updates. Use fail-closed sequencing and verify the actual remote branch heads after publishing.
+
+Report and stopping point
+
+Provide a clear report of implemented functionality, technical decisions, test results, regression results, CI status, limitations, documentation publication and any questions requiring our input.
+
+Stop at the Phase 4A approval gate. Do not proceed to Phase 4B without approval.

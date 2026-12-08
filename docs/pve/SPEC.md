@@ -53,6 +53,10 @@ Rarity determines development potential; training realizes it. Naturally capture
 Hunt → capture → village development → team building → PvE → rewards/unlocks → new strategic needs → hunt. Preserve the individual captured identity, original rarity, current rarity, variant and capture history. The old collection key uses object + rarity + variant; promotion must never overwrite/delete another individual. How promoted names, appearance, collection credit, duplicate destination slots and saves work remains unresolved. Four variants (Normal, Spectral, Mutated, Prismatic) are separate; consider sidegrades, no variant-exclusive inherited powers. Rotten and Unstable are specializations, not variant-locked powers. Individual properties and Mastery remain deferred; identical identities and development may currently produce identical combat builds. Village residents are intended to be limited, but capacity and combat eligibility are undecided. No permanent integration until the lab succeeds and migration/rollback is approved.
 
 <!-- v1.1 amendment begin -->
+> **[v1.1 · D-033]** Legacy object ids: implementation deferred to Phase 6; inferred category defaults may be indistinguishable from recognised ids after migration; provenance is not assumed reconstructable (D-033).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
 > **[v1.1 · D-026]** Post-capture boundary: PvE identity is assigned only after a successful capture (future integration); it never influences the pre-capture hunt; the lab does not change the capture flow; existing monsters need a separately approved, save-compatible strategy; classification revisions must not silently invalidate trained builds.
 <!-- v1.1 amendment end -->
 
@@ -140,6 +144,10 @@ A = current Attack; D = current Defense; H = target max HP unless stated; coeffi
 | Buffs / marks | Strength/Fortification +25% A/D; Precision +15 percentage points accuracy; Focus +15 pp crit; Evasion +20 pp; Vulnerability +20% incoming damage; Exposure +20% status potency. Default duration 200; Hunt/Target 300, owner-attributed, refresh same mark. |
 
 <!-- v1.1 amendment begin -->
+> **[v1.1 · D-034]** Provisional 4A direct-damage formula (exact integer evaluation, round half up once, min 1; hit chance clamp 5–100 %; crit per successful direct hit) in D-034; not permanent balance; reviewed at the 4B gate.
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
 > **[v1.1 · D-005 · D-008 · D-009 · D-010]** Ticking durations = ticks × 100: Burn/Regen/Shock 300, Poison 400, final tick before expiry; non-ticking default 200 (D-005). Incoming multipliers multiply, penetration adds (cap 100 %), crit after accuracy before defense, Strength changes A once, flat additions separate (D-008). Round half up once per packet; largest-remainder allocation (D-009). Weaker Burn keeps stronger source/potency, duration max(remaining,new); new Poison stacks refresh to 400; reapplication never resets the next tick (D-010).
 <!-- v1.1 amendment end -->
 
@@ -171,6 +179,10 @@ The active P0 damage types are Physical, Fire, Frost, Electric, Toxic, Sonic, Ra
 | Detonate / convert | Consume finite remaining raw damage budget; release specified portion or replace with another finite status. No arbitrary Burn stacks. |
 | Advance / Delay / gauge lock | Change existing gauge progress / protect from specified delays; distinct from rate. |
 | Resource transfer / gain / spend / conversion | Conserve transferred units, generate positive actual gain events, spend actual units and apply named conversions. |
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-032]** Attack attempt ≠ successful hit ≠ actual HP damage: an action with a direct offensive damage component is an attack even if it misses or deals no HP damage; each trigger respects its explicitly authored condition (D-032).
+<!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-015 · D-017]** Generic "marked" = any owner's Hunt or Target unless ownership/name restricted (D-015). Attack = chosen or called action with direct-hit enemy damage, basic included; called attack ≠ chosen main action (D-017).
@@ -228,6 +240,10 @@ A normal scheduled turn-start/turn-end event may have its own finite root when i
 <!-- v1.1 amendment end -->
 
 Second Wind release is **reserve bookkeeping**, not an extra paid reaction that requires positive capacity to release. Snapshot distinct eligible living Intelligent owners at root start, including inherited shared passive; multiple distinct owners can reserve +3 each within the ceiling. No new allowance from duplicate/copy/revival/join after root start. Release in stable owner order when own side has exactly zero, only if owner alive; release cannot itself emit a recursively rewarding resource event. If the remaining budget is positive but lower than the next reaction's cost, skip that reaction; do not release reserve early. Consume a discount only on a successfully paid activation where it changes cost. Base cost 2 for called attack/repeat routine/one triggered packet targeting multiple recipients; otherwise 1, minimum 1 after discounts. Do not charge a second time for the called action itself. At cap32, both teams together can execute at most 64 paid activations, not necessarily 64 individual events; lower with cost2. The technical stop remains separate and produces unresolved diagnostic outcome.
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-031]** If released reserves still do not cover the reaction: skip it, keep the released capacity for later eligible reactions in the same root, consume no discount (D-031).
+<!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-018]** **Superseded part:** "when own side has exactly zero" and "do not release reserve early" are replaced: release when the remaining budget is insufficient for an otherwise eligible reaction, cost computed without consuming discounts; fixture 1 remaining, cost 2, reserve 3 → 2 remaining after the activation (D-018).
@@ -316,6 +332,18 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-028 | Milestone order and gates |
 | D-029 | Canonical object ids for PvE identity |
 | D-030 | Village Laboratory paused, not abandoned |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-08: Phase 4.0b acceptance)
+
+| ID | Decision |
+| --- | --- |
+| D-031 | Second Wind: released capacity is kept when the reaction stays unaffordable (clarifies D-018) |
+| D-032 | Attack attempt vs successful hit vs actual damage (clarifies D-017) |
+| D-033 | Legacy object ids: deferred to Phase 6; provenance may be unrecoverable (refines D-029) |
+| D-034 | Provisional direct-damage formula for 4A (not permanent balance) |
 
 <!-- v1.1 amendment end -->
 
@@ -1209,6 +1237,10 @@ Stage gates: tests, explicit report and Git rollback checkpoint; owner approval 
 | Rarity / mirrored builds | Common 3, Uncommon 4, Rare 5, Epic 6, Legendary 7 equipped + basic. Inherited shared actives/passives same strength; both primary traits exclusive. Test all 946 ordered cross-family group pairings. |
 | Status / effects | Verify actual heal vs excess vs Decay; Shield vs Barrier; Shock pulses not direct hits; Bleed wound halves; copy/transfer/detonation source and expiry; no dice-specific state or UI. |
 | Swarm / stress | 2v2, 3v3, 3v1, 3v15, 5v10, reinforcements; bounded fan-out, finite roots, deterministic replay, no memory growth. Test repeated schedules, stalled gauges and resource cycles. |
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-031]** Fixture addition: released reserves that still do not cover the reaction → skip, keep the released capacity for later eligible reactions in the same root, consume no discount; reserve-owner eligibility and no repeated release (D-031).
+<!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-018]** Additional fixture: 1 remaining, cost 2, reserve 3 → release → 2 remaining after the activation (D-018).

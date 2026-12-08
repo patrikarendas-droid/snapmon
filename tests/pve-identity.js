@@ -43,11 +43,12 @@ ok(failed(V.validate({ jsonText: jsonText.replace('"Battery"', '"Battery "'), in
 const shipped = [];
 const walk = d => { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = d + '/' + f; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : /\.(js|html)$/.test(f) && shipped.push(p); } };
 walk('src'); shipped.push('index.html');
-const refs = shipped.filter(p => /content\/pve|PvE_Identity|pve-identity|validate-identity/.test(R(p)));
+const refs = shipped.filter(p => /content\/pve\/identity|PvE_Identity|pve-identity|validate-identity/.test(R(p)));
 ok(refs.length === 0, `no shipped game file (${shipped.length} in src/ + index.html) references the PvE identity data` + (refs.length ? ': ' + refs.join(', ') : ''));
 const bw = R('tools/android/build-web.js');
 ok(!/copyDir\([^)]*['"]content['"]/.test(bw) && !/content\/pve/.test(bw), 'APK packaging (build-web.js) does not copy content/ or content/pve');
-ok(!fs.existsSync(path.join(ROOT, 'src/pve')), 'no PvE engine code exists yet (Phase 4A not started)');
+{ const pveFiles = fs.existsSync(path.join(ROOT, 'src/pve')) ? fs.readdirSync(path.join(ROOT, 'src/pve')) : [];
+  ok(!pveFiles.some(f => /^defs|registry|famil/i.test(f)) && !pveFiles.some(f => /organic|botanical|elemental|mechanical|electronics|artifact/i.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'the 4A engine has no family/group registry and no PvE identity lookup yet (milestones 4C / Phase 6)'); }
 
 console.log(errors.length ? `\n${errors.length} PvE identity check(s) FAILED` : '\nall PvE identity checks passed');
 process.exit(errors.length ? 1 : 0);

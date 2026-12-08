@@ -1,0 +1,20 @@
+{
+  "id": "p0",
+  "version": "0.1.0",
+  "status": "PROVISIONAL P0 test assumptions (spec v1.1 section 4; D-001, D-002, D-005, D-034). Not balance. Integer units only: per-mille (pm) for stat coefficients, basis points (bp) for percentages, time units for durations.",
+  "stats": { "hp": 600, "attack": 100, "defense": 100, "speed": 100 },
+  "time": { "subticks_per_unit": 1000, "gauge_threshold": 100, "recovery_interval": 100 },
+  "energy": { "start": 4, "max": 10, "recovery": 1, "basic_attack_gain": 2 },
+  "costs": { "low": 2, "med": 3, "high": 5, "bonus_low": 1, "free": 0 },
+  "cooldowns": { "low": 0, "med": 0, "high": 200, "bonus_low": 100, "free": 0 },
+  "basic_attack": { "coef_pm": 800, "damage_type": "physical" },
+  "magnitudes_pm": { "minor": 250, "ordinary": 600, "base_attack": 1400, "heavy": 2000 },
+  "hit": { "accuracy_bp": 10000, "evasion_bp": 0, "min_hit_bp": 500, "max_hit_bp": 10000, "crit_chance_bp": 1000, "crit_mult_bp": 15000 },
+  "damage": { "defense_constant": 200, "min_positive_damage": 1, "damage_types": ["physical", "fire", "frost", "electric", "toxic", "sonic", "radiant", "arcane"] },
+  "timeline": { "min_rate_bp": 1000, "advance_gauge": 25, "delay_gauge": 25, "haste_rate_bp": 2500, "chill_rate_bp": -2500, "freeze_duration": 100 },
+  "asymmetric_seeds": {
+    "boss": { "hp_mult_bp": 40000 },
+    "swarm": { "hp_mult_bp": 2500, "attack_mult_bp": 3500 }
+  },
+  "technical": { "max_events_per_root": 10000, "max_roots": 100000, "max_time_units": 50000 }
+}
