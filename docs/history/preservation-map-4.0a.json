@@ -1,0 +1,143 @@
+{
+  "source": {
+    "file": "docs/DEVELOPMENT_JOURNAL.md",
+    "ref": "feature/android-village-lab@aaec121",
+    "blob": "abca9eb634de4ece250d3222bef1d3b9eae3cec7",
+    "lines": 980
+  },
+  "productionVariant": {
+    "ref": "claude/snapmon-game-dev-7o667u@5d9e1af",
+    "blob": "fc4169b1a744f0f5606dccfecdffb2bb67336a79",
+    "target": "docs/history/JOURNAL_VOL1_2026-10-28_to_2026-11-30.md",
+    "onlyLines": [
+      7,
+      18,
+      19,
+      20,
+      56,
+      88,
+      89,
+      90,
+      91,
+      92,
+      138,
+      220,
+      227,
+      240
+    ]
+  },
+  "blocks": [
+    {
+      "name": "header (title, intro, last updated)",
+      "from": 1,
+      "to": 13,
+      "target": "docs/history/JOURNAL_VOL1_2026-10-28_to_2026-11-30.md"
+    },
+    {
+      "name": "1 Project overview + 2 Product decisions",
+      "from": 14,
+      "to": 62,
+      "target": "docs/project/OVERVIEW.md"
+    },
+    {
+      "name": "3 Release history",
+      "from": 63,
+      "to": 90,
+      "target": "docs/project/RELEASE_HISTORY.md"
+    },
+    {
+      "name": "4 Current state and next priorities",
+      "from": 91,
+      "to": 646,
+      "target": "docs/history/JOURNAL_VOL1_2026-10-28_to_2026-11-30.md"
+    },
+    {
+      "name": "5 Open issues + 6 Resolved issues",
+      "from": 647,
+      "to": 712,
+      "target": "docs/project/ISSUES.md"
+    },
+    {
+      "name": "7 Testing and verification",
+      "from": 713,
+      "to": 731,
+      "target": "docs/project/TESTING.md"
+    },
+    {
+      "name": "8 Consequential technical decisions",
+      "from": 732,
+      "to": 794,
+      "target": "docs/project/TECHNICAL_DECISIONS.md"
+    },
+    {
+      "name": "9 How to keep this journal",
+      "from": 795,
+      "to": 802,
+      "target": "docs/DEVELOPMENT_JOURNAL.md"
+    },
+    {
+      "name": "10 History: earlier stages",
+      "from": 803,
+      "to": 980,
+      "target": "docs/history/JOURNAL_VOL1_2026-10-28_to_2026-11-30.md"
+    }
+  ],
+  "claudeMd": [
+    {
+      "name": "CLAUDE.md (Android line, feature/android-village-lab@aaec121)",
+      "blob": "58dfad49b1f6cc789932ef24ed6e52d8ae6774bd",
+      "superseded": [
+        {
+          "sentence": "**Start of every session:** read `docs/DEVELOPMENT_JOURNAL.md` (project overview, non-negotiable requirements, release history, open issues, current priorities), then check `git log --oneline -15` and `git tag`.",
+          "reason": "Superseded in 4.0a by CLAUDE.md \"1. Session start\": read the CURRENT STATE section from the authority instead of the whole journal; `git log --oneline -15` and `git tag` are kept in step 3; the journal topics (overview, requirements, releases, issues, decisions) moved to docs/project/."
+        },
+        {
+          "sentence": "**After meaningful work** (feature, fix, release, important decision): update the journal briefly – release table, open/resolved issues, current state, decisions.",
+          "reason": "Superseded in 4.0a by CLAUDE.md \"3. End of every meaningful work item\": Current state + Log in the journal; release table, open/resolved issues and decisions are now docs/project/RELEASE_HISTORY.md, ISSUES.md, TECHNICAL_DECISIONS.md."
+        },
+        {
+          "sentence": "**Workflow:** work on the Android development branch (currently `ccr-6eaf78d0-vj87lh`) → push → the *Android debug APK* workflow (`.github/workflows/android-apk.yml`) runs the fast suite (`tools/android/run-tests.sh`), builds the signed APK (versionCode = 1000 + run number) and runs the emulator test → the owner installs it as an update.",
+          "reason": "Kept as CLAUDE.md rule 2 with ONE change: the hard-coded branch '(currently ccr-6eaf78d0-vj87lh)' became 'the target branch named in docs/BRANCHES.md' (that branch is now frozen at b4033d2; the active workstream changes over time). The rest of the sentence is unchanged."
+        }
+      ]
+    },
+    {
+      "name": "CLAUDE.md (production/default branch @5d9e1af, older website-era version)",
+      "blob": "10697cf670702a2f38c19c5b74830689b971f231",
+      "superseded": [
+        {
+          "sentence": "**Start of every session:** read `docs/DEVELOPMENT_JOURNAL.md` (project overview, non-negotiable requirements, release history, open issues, current priorities), then check `git log --oneline -15` and `git tag`.",
+          "reason": "Superseded in 4.0a by CLAUDE.md \"1. Session start\": read the CURRENT STATE section from the authority instead of the whole journal; `git log --oneline -15` and `git tag` are kept in step 3; the journal topics (overview, requirements, releases, issues, decisions) moved to docs/project/."
+        },
+        {
+          "sentence": "**After meaningful work** (feature, fix, release, important decision): update the journal briefly – release table, open/resolved issues, current state, decisions.",
+          "reason": "Superseded in 4.0a by CLAUDE.md \"3. End of every meaningful work item\": Current state + Log in the journal; release table, open/resolved issues and decisions are now docs/project/RELEASE_HISTORY.md, ISSUES.md, TECHNICAL_DECISIONS.md."
+        },
+        {
+          "sentence": "**Workflow:** feature branch → tests (`docs/RELEASING.md`) → merge into `claude/snapmon-game-dev-7o667u` → the Pages workflow tests and deploys → tag via `tag-release.yml`.",
+          "reason": "Website-era rule (older CLAUDE.md on the production branch), superseded on 2026-11-24/25 by the Android-only workflow (CLAUDE.md rules 1-2) and the catalogue-only website; kept in Git history (blob 10697cf) and documented in docs/RELEASING.md as legacy."
+        },
+        {
+          "sentence": "Never force-push or rewrite history.",
+          "reason": "Still valid; carried as part of CLAUDE.md rule 2: 'Never force-push or rewrite history; never move tags.'"
+        },
+        {
+          "sentence": "**Do not break:** live-camera-only hunting (no gallery, no typed objects), the single standard Hybrid recogniser, TinyCLIP on single-thread WASM for everyone, manual confirmation (no countdown), save compatibility, game balance (`tests/rules-trace.js`).",
+          "reason": "Older, shorter wording of CLAUDE.md rule 3 (Do not break), which keeps every item and adds the Android ones."
+        },
+        {
+          "sentence": "Android first.",
+          "reason": "Superseded by the stronger rule 1 'Android is the ONLY supported playable platform' (2026-11-24)."
+        },
+        {
+          "sentence": "`README.md`, `docs/RECOGNITION.md`, `docs/RELEASING.md`, `docs/ANDROID.md`.",
+          "reason": "Older, shorter list; CLAUDE.md section 4 lists all of these plus RECOVERY.md and CATALOGUE.md."
+        },
+        {
+          "sentence": "**Developer catalogue** (`catalogue/`, `docs/CATALOGUE.md`): review-only, owner-only Firebase sync at `catalogue/{uid}/reviews/{objectId}`.",
+          "reason": "Older wording of CLAUDE.md rule 7, which keeps every statement (review-only, owner-only Firebase sync at that path) and adds the catalogue-only website facts."
+        }
+      ]
+    }
+  ]
+}
