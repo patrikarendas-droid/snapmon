@@ -28,4 +28,5 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
 - **Phone Combat Laboratory (Phase 4E-1, 2026-12-08):** `tests/combat-lab.js` (fast suite: presets, pacing, chain end
   reasons, export/replay, determinism vs Node, isolation), `tests/e2e-combat-lab.js` (browser suite, 412/360/320 px, real
   touch input), emulator step 6f (determinism in the real Android WebView = Node, real taps, Back). Real phone: the lab's
-  Determinism check — needs phone check.
+  Determinism check — needs phone check. D-046 turn model: `tests/pve-turns.js` (fast suite); browser and emulator
+  tests tap both Main/Quick orders and End Turn.

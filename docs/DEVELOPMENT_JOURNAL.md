@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4B accepted; Phase 4E-1 implemented). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-08 (Phase 4E-1 revised: Quick Action, flexible Main/Quick order). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -24,19 +24,20 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 - **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` (from `aaec121`). The design baseline
   (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Since
   4.0b it is committed: normative `docs/pve/SPEC.md` v1.1 (v1.0 + marked amendments), decision log
-  `docs/pve/DECISIONS.md` (D-001…D-045: Second Wind D-018/D-031, post-capture boundary D-026, provisional damage formula
-  D-034/D-038, neutral tie order D-035, basic-attack Energy D-036, 4B gate D-038–D-044, phone lab D-045), identity data `content/pve/identity/` (verbatim, validated
-  by `tools/pve/validate-identity.js`). **Engine 0.6.0-4E1** in `src/pve/` (developer-only, loaded only by the dev-tools Combat Laboratory, excluded
+  `docs/pve/DECISIONS.md` (D-001…D-046: Second Wind D-018/D-031, post-capture boundary D-026, provisional damage formula
+  D-034/D-038, neutral tie order D-035, basic-attack Energy D-036, 4B gate D-038–D-044, phone lab D-045, Quick Action + flexible turn order D-046), identity data `content/pve/identity/` (verbatim, validated
+  by `tools/pve/validate-identity.js`). **Engine 0.7.0-4E1** in `src/pve/` (developer-only, loaded only by the dev-tools Combat Laboratory, excluded
   from release packages; reference `docs/pve/ENGINE.md`; P0 profile `content/pve/profiles/p0.json` 0.2.0): 4A
   foundation + D-035 tie order + 4B effects/statuses/protection/resources + Chain Capacity, using synthetic `lab.*`
   fixtures only (no family/group registry yet). Existing hunting combat stays mechanically unchanged and separate.
 - **Done (2026-12-08):** 4.0a docs infrastructure (`project-context` authority, version 2026-12-08.2; production/default
   branch deliberately unchanged); 4.0b (legacy object ids → Phase 6, D-033); 4A (tie order D-035); 4B accepted with
   focused effects corrections, reproduced and fixed (D-038–D-044).
-- **Phase 4E-1 — early playable phone Combat Laboratory: implemented, waiting for the owner gate.** Settings → Developer
-  & testing → Combat Laboratory (dev APK only; `docs/pve/LAB.md`): 7 synthetic test presets, manual turns, AI, timeline,
-  inspection, Chain Capacity, log, accelerating playback, replay/export, Determinism check (Node = emulator WebView).
-  Real-phone determinism and responsiveness: needs phone check. Open questions Q8–Q10 (`ENGINE.md` §16).
+- **Phase 4E-1 — phone Combat Laboratory, revised after the owner's build-31 phone test; waiting for the owner gate.**
+  Settings → Developer & testing → Combat Laboratory (dev APK only; `docs/pve/LAB.md`). D-046: *Bonus* → **Quick
+  Action**; a normal turn = one Main Action + at most one Quick Action in either order, End Turn after the Main Action,
+  automatic end when nothing remains. Real-phone determinism (new digest `4f3dda394271d497`) and responsiveness: needs
+  phone check. Open questions Q8–Q11 (`ENGINE.md` §16).
 - **Deferred:** Alchemical Poison/Bleed conversion normalization (4D, owner review first); primaryEffect review before
   Resonant Relic; legacy object IDs (Phase 6); full registry balance diagnostics (after 4C).
 - **Next:** owner phone test + 4E-1 gate → 4C → 4D → 4E-2 → 4F. Each stage ends with tests, journal, checkpoint and an
@@ -138,6 +139,19 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   Node = headless Chromium (digest `0ea272173bc1ec2b`). Local release-configuration build: no `src/pve`,
   `src/combat-lab`, `src/village-lab`; DEV_TOOLS false. CI run 31 (`48125702435`) green: fast suite (Node + Chromium), debug APK build 31 (artifact `SnapMon-Dev-APK-0.6.0-build-31`, NOT a recovery point), full release configuration with the real engine (folder and unsigned release APK pass `check-web`/`check-apk --expect-release`: no `src/pve`, `src/combat-lab`; D-037 release-isolation check done), emulator step 6f: determinism 14/14 in the Android WebView = Node (same digest), real taps, WebView battle replays in Node, hardware Back, save unchanged; emulator timings (not phone): 14 battles 2.4 s, decisions median 0.5 ms. Phone: not tested (needs phone check). Open: Q8–Q10.
   Next: owner phone playtest + 4E-1 gate; 4C only after approval.
+- **2026-12-08 — Phase 4E-1 revision: Quick Action and flexible Main/Quick order** (`feature/android-combat-lab`
+  `45906fd`, test-only follow-ups `3581d74`, `133d354`; engine 0.7.0-4E1). Owner phone test of build 31: being forced to choose/skip the bonus action before the
+  main abilities felt wrong. Owner revision saved verbatim; D-046 + SPEC amendments supersede bonus-before-main. Engine:
+  explicit per-turn slot state, one decision request with Main and Quick options, End Turn only after the Main Action,
+  automatic end when both slots are used or no legal Quick Action remains; separate roots per chosen action; extra turns
+  Main-only and slot-neutral; replay format -2 (build-31 replays refused with an explanation); AI adapted only to the
+  new request. Lab: unified Main/Quick dock with Available / Used this turn / Unavailable · reason, End turn button;
+  Quick fixtures `lab.spark` / `lab.sharpen`. Tests run locally: fast logic suite exit 0 (new `pve-turns` 46 checks,
+  `pve-engine`, `pve-effects`, `pve-chain`, `pve-spec`, `combat-lab`, save compatibility, rules trace, gameplay
+  baseline); diagnostics D4/D5 0 mismatches. Presets without Quick Actions: byte-identical event streams to build 31
+  except the engine version; basics/swarm outcomes unchanged, event counts changed (new Quick fixtures / AI End Turn).
+  Local browser tests not run: the sandbox refused starting a local web server; browser suite run in CI. CI: run 32 failed on a test-design flaw in the new browser tap test (waited for a defeated combatant), run 33 on a wrong Energy expectation in that test (next recovery already counted); both fixed in the test only, behaviour unchanged. Run 34 (`48166655576`) green: fast suite incl. browser tap flows for both orders and End Turn at 412/360/320 px, debug APK build 34 (artifact `SnapMon-Dev-APK-0.6.0-build-34`, NOT a recovery point), release configuration + unsigned release APK without `src/pve`/`src/combat-lab` (check-web/check-apk --expect-release), emulator: determinism 14/14 = Node (digest `4f3dda394271d497`), real taps Quick → Main, Main → End Turn, save unchanged. Phone: not
+  tested (needs phone check). Open: Q8–Q11. Next: owner phone playtest + 4E-1 gate; 4C only after approval.
 
 ## History volumes
 
