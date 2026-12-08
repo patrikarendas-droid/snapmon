@@ -16,7 +16,16 @@
     'hit.accuracy_bp', 'hit.evasion_bp', 'hit.min_hit_bp', 'hit.max_hit_bp', 'hit.crit_chance_bp', 'hit.crit_mult_bp',
     'damage.defense_constant', 'damage.min_positive_damage', 'timeline.min_rate_bp', 'timeline.advance_gauge', 'timeline.delay_gauge',
     'timeline.haste_rate_bp', 'timeline.chill_rate_bp', 'timeline.freeze_duration',
-    'technical.max_events_per_root', 'technical.max_roots', 'technical.max_time_units'];
+    'technical.max_events_per_root', 'technical.max_roots', 'technical.max_time_units',
+    'statuses.tick_interval', 'statuses.default_duration', 'statuses.short_duration', 'statuses.extend_duration', 'statuses.mark_duration',
+    'statuses.burn.coef_pm', 'statuses.burn.ticks', 'statuses.poison.coef_pm', 'statuses.poison.ticks', 'statuses.poison.max_stacks',
+    'statuses.bleed.coef_pm', 'statuses.bleed.max_pool_hp_bp', 'statuses.shock.coef_pm', 'statuses.shock.pulses', 'statuses.shock.ticks', 'statuses.shock.max_pulses',
+    'statuses.regen.coef_pm', 'statuses.regen.ticks', 'statuses.transfer_ratio_bp', 'statuses.spread_targets', 'statuses.convert_ratio_bp', 'statuses.convert_ticks',
+    'buffs.strength_bp', 'buffs.fortification_bp', 'buffs.precision_bp', 'buffs.focus_bp', 'buffs.evasion_bp', 'buffs.guard_bp', 'buffs.reflect_bp', 'buffs.resistance_bp',
+    'buffs.vulnerability_bp', 'buffs.exposure_bp', 'buffs.decay_heal_mult_bp', 'buffs.corrosion_shield_mult_bp', 'buffs.empowerment_pm', 'buffs.empowerment_duration',
+    'controls.freeze_duration', 'controls.silence_duration', 'controls.taunt_duration', 'controls.taunt_charges',
+    'protection.shield_cap_hp_bp', 'protection.shield_lifetime', 'protection.barrier_max_charges', 'protection.barrier_duration', 'protection.guard_duration', 'protection.interception_duration',
+    'resources.cap', 'resources.default_spend', 'chain.base', 'chain.dev_bonus_max', 'chain.ceiling', 'chain.second_wind_reserve', 'chain.cost_default', 'chain.cost_called', 'chain.cost_multi'];
   const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
   function isPlain(o) { return o && typeof o === 'object' && !Array.isArray(o); }
   function merge(base, over, at = '') {
@@ -37,6 +46,8 @@
       if (p.hit.min_hit_bp < 0 || p.hit.max_hit_bp > 10000 || p.hit.min_hit_bp > p.hit.max_hit_bp) errs.push('hit bounds');
       if (p.timeline.min_rate_bp < 1) errs.push('timeline.min_rate_bp must be ≥ 1');
       if (p.damage.defense_constant < 1) errs.push('damage.defense_constant must be ≥ 1');
+      if (p.chain.base < 0 || p.chain.base > p.chain.ceiling || p.chain.cost_default < 1) errs.push('chain: 0 ≤ base ≤ ceiling, costs ≥ 1');
+      if (p.statuses.tick_interval < 1 || p.statuses.shock.pulses > p.statuses.shock.max_pulses) errs.push('statuses: tick_interval ≥ 1, pulses ≤ max_pulses');
     }
     if (errs.length) throw new Error('invalid profile: ' + errs.join('; '));
     return p;

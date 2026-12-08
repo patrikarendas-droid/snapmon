@@ -1,8 +1,17 @@
-/* SnapMon PvE engine — provisional direct damage (D-034; reviewed at the 4B gate; NOT permanent balance).
-     damage = roundHalfUp( coef_pm/1000 × S × (10000 + Σ out_bp)/10000 × Π (in_bp/10000) × crit_bp/10000
-                           × K / (K + D × (10000 − min(10000, Σ pen_bp))/10000) ),  minimum `minPositive` when coef × S > 0
-   S = the scaling stat (A for P0), D = the target's current Defense, K = profile.damage.defense_constant (200).
-   Evaluated as ONE exact rational in BigInt and rounded once, so every runtime (Node, Android WebView) agrees. */
+/* SnapMon PvE engine — damage and healing arithmetic (D-034 provisional formula, D-008 composition, D-009 rounding).
+   Everything is an exact rational in BigInt; each packet is rounded ONCE, half up. Reviewed at the 4B gate; NOT balance.
+
+   DIRECT HIT (one packet per successful hit):
+     packet = Σ_components [ coef_pm/1000 × S × statBp/10000 × Π typeBp/10000 ]          (S = A or D of the attacker)
+              × (10000 + Σ outgoing_bp)/10000 × Π outMult_bp/10000 × crit_bp/10000 × Π incoming_bp/10000
+              × K / (K + D × defBp/10000 × (10000 − min(10000, Σ pen_bp))/10000)
+     statBp = 10000 + Strength (or Fortification for Defense-scaled components); typeBp = per-type multipliers of the
+     target (resistance, thematic weakness); incoming = type-independent target multipliers (Vulnerability, Guard,
+     lab modifiers); defBp = 10000 + target Fortification. Minimum `minPositive` for a positive eligible packet.
+   STATUS / NON-DIRECT PACKET (DoT ticks, pulses, splash, reflection, recoil, detonation):
+     packet = raw_milli/1000 × Π typeBp/10000 × Π incoming_bp/10000 × K / (K + D × defBp/10000)     (no crit, no pen)
+   HEALING:
+     heal = raw_milli/1000 × (10000 + Σ done_bp)/10000 × Π received_bp/10000                          (Decay = 7000) */
 (function (root, factory) {
   'use strict';
   const m = factory();
@@ -11,26 +20,71 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const B = x => { if (!Number.isSafeInteger(x)) throw new Error('damage: non-integer input ' + x); return BigInt(x); };
-  // a/b rounded half up (a, b ≥ 0, b > 0)
   const roundHalfUp = (a, b) => (2n * a + b) / (2n * b);
+  const prod = (list, start) => (list || []).reduce((p, m) => { if (m < 0) throw new Error('damage: negative multiplier'); return p * B(m); }, start);
+  const pow = n => { let r = 1n; for (let i = 0; i < n; i++) r *= 10000n; return r; };
+
+  // exact Σ components as a fraction num/den (den is a common power of 10)
+  function componentsSum(components) {
+    let maxTypes = 0; for (const c of components) maxTypes = Math.max(maxTypes, (c.typeBp || []).length);
+    let num = 0n; const den = 1000n * 10000n * pow(maxTypes);
+    for (const c of components) {
+      const t = (c.typeBp || []).length;
+      num += B(c.coefPm) * B(c.stat) * B(c.statBp == null ? 10000 : c.statBp) * prod(c.typeBp, 1n) * pow(maxTypes - t);
+    }
+    return { num, den };
+  }
   /**
-   * @param {object} q { coefPm, stat, defense, defenseConstant, outgoingBp: [], incomingBp: [], penetrationBp: [], critMultBp, minPositive }
-   * @returns {{ amount:number, rawMilli:number, penBp:number, num:string, den:string }}
+   * Direct-hit packet. q: { components:[{coefPm, stat, statBp?, typeBp?:[]}], outgoingBp?:[], outMultBp?:[], critMultBp?,
+   *   incomingBp?:[], defense, defBp?, defenseConstant, penetrationBp?:[], minPositive? }
    */
-  function directDamage(q) {
+  function directPacket(q) {
+    const c = componentsSum(q.components);
     const out = (q.outgoingBp || []).reduce((s, x) => s + x, 0);
     const pen = Math.min(10000, Math.max(0, (q.penetrationBp || []).reduce((s, x) => s + x, 0)));
-    const ins = q.incomingBp || [];
-    let num = B(q.coefPm) * B(q.stat) * B(10000 + out) * B(q.critMultBp || 10000) * B(q.defenseConstant) * 10000n;
-    let den = 1000n * 10000n * 10000n * (B(q.defenseConstant) * 10000n + B(q.defense) * B(10000 - pen));
-    for (const m of ins) { if (m < 0) throw new Error('damage: negative multiplier'); num *= B(m); den *= 10000n; }
-    if (num < 0n) num = 0n;
+    const K = B(q.defenseConstant), defBp = B(q.defBp == null ? 10000 : q.defBp);
+    let num = c.num * B(Math.max(0, 10000 + out)) * prod(q.outMultBp, 1n) * B(q.critMultBp || 10000) * prod(q.incomingBp, 1n) * K * 100000000n;
+    let den = c.den * 10000n * pow((q.outMultBp || []).length) * 10000n * pow((q.incomingBp || []).length) * (K * 100000000n + B(q.defense) * defBp * B(10000 - pen));
     let amount = Number(roundHalfUp(num, den));
-    const positive = q.coefPm > 0 && q.stat > 0 && 10000 + out > 0 && ins.every(m => m > 0);
+    const positive = c.num > 0n && 10000 + out > 0 && (q.outMultBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0);
     if (positive && amount < (q.minPositive || 0)) amount = q.minPositive;
-    return { amount, rawMilli: q.coefPm * q.stat, penBp: pen, num: num.toString(), den: den.toString() };
+    return { amount, rawMilli: Number(c.num * 1000n / c.den), penBp: pen };
   }
-  // hit chance in bp, clamped (spec §4.2: clamp(accuracy − evasion, 5 %, 100 %))
+  // status / non-direct packet from a raw amount in 1/1000 damage units
+  function statusPacket(q) {
+    const K = B(q.defenseConstant), defBp = B(q.defBp == null ? 10000 : q.defBp);
+    const num = B(q.rawMilli) * prod(q.typeBp, 1n) * prod(q.incomingBp, 1n) * K * 10000n;
+    const den = 1000n * pow((q.typeBp || []).length) * pow((q.incomingBp || []).length) * (K * 10000n + B(q.defense) * defBp);
+    let amount = Number(roundHalfUp(num, den));
+    if (q.rawMilli > 0 && amount < (q.minPositive || 0) && (q.typeBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0)) amount = q.minPositive;
+    return { amount };
+  }
+  function healAmount(q) {
+    const done = (q.doneBp || []).reduce((s, x) => s + x, 0);
+    const num = B(q.rawMilli) * B(Math.max(0, 10000 + done)) * prod(q.receivedBp, 1n);
+    const den = 1000n * 10000n * pow((q.receivedBp || []).length);
+    return { amount: Number(roundHalfUp(num, den)) };
+  }
+  // raw milli = coef_pm × stat × Π bp/10000, rounded half up to whole milli (sub-damage precision; documented)
+  function rawMilli(coefPm, stat, bps) {
+    const num = B(coefPm) * B(stat) * prod(bps, 1n), den = pow((bps || []).length);
+    return Number(roundHalfUp(num, den));
+  }
+  // 4A-compatible single-component wrapper
+  function directDamage(q) {
+    const r = directPacket({ components: [{ coefPm: q.coefPm, stat: q.stat }], outgoingBp: q.outgoingBp, incomingBp: q.incomingBp, penetrationBp: q.penetrationBp,
+      critMultBp: q.critMultBp, defense: q.defense, defenseConstant: q.defenseConstant, minPositive: q.minPositive });
+    return { amount: r.amount, rawMilli: q.coefPm * q.stat, penBp: r.penBp };
+  }
   const hitChanceBp = (accBp, evaBp, minBp, maxBp) => Math.max(minBp, Math.min(maxBp, accBp - evaBp));
-  return { directDamage, hitChanceBp, roundHalfUp };
+  // integer largest-remainder allocation of `total` over weights (ties: earlier entry first) — D-009
+  function largestRemainder(total, weights) {
+    const W = weights.reduce((s, w) => s + w, 0); if (W <= 0) return weights.map(() => 0);
+    const base = weights.map(w => Math.floor(total * w / W)), rem = weights.map((w, i) => total * w - base[i] * W);
+    let left = total - base.reduce((s, x) => s + x, 0);
+    const idx = weights.map((_, i) => i).sort((a, b) => rem[b] - rem[a] || a - b);
+    for (const i of idx) { if (left <= 0) break; base[i]++; left--; }
+    return base;
+  }
+  return { directPacket, statusPacket, healAmount, rawMilli, directDamage, hitChanceBp, roundHalfUp, largestRemainder };
 });

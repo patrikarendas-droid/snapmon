@@ -1,18 +1,18 @@
 # PvE Combat Laboratory — subsystem documents
 
 Branch `feature/android-combat-lab` (registered in `project-context:docs/BRANCHES.md`). Status 2026-12-08: Phase
-**4A** (combat engine foundation) implemented, waiting for the owner gate. The engine (`src/pve/`) is developer-only,
+**4B** (effects, statuses, Chain Capacity; engine 0.5.0) implemented, waiting for the owner gate. The engine (`src/pve/`) is developer-only,
 not loaded by the game and excluded from release packages. The existing hunt is mechanically unchanged and separate
 from PvE (D-026).
 
 | Document | Role |
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
-| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-034; owner text verbatim; new decisions are appended, never rewritten |
-| `docs/pve/reports/` | Measurement reports (e.g. D-035 tie-order side bias before/after) |
-| `docs/pve/ENGINE.md` | 4A engine reference: time/gauge model, ordering, roots, damage (D-034), events, replay, CLI, open questions |
-| `src/pve/` | Engine (4A): core, profile, damage, actions (basic + synthetic `lab.*`), battle, sim (policies/replay), scenarios |
-| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.1.0`); every provisional number the engine uses |
+| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-037; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/reports/` | Measurement reports: D-035 tie-order side bias before/after; 4B diagnostics D1–D5 |
+| `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
+| `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios |
+| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.2.0`); every provisional number the engine uses |
 | `docs/pve/OBJECT_ID_INVESTIGATION.md` | Read-only findings on null/non-canonical `m.obj` + recommendations (nothing implemented) |
 | `docs/pve/sources/` | Verbatim sources (spec v1.0, plan v0.1, owner response v1.2, 4.0b acceptance + 4A brief) + `SOURCES.json` (SHA-256) |
 | `content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json` | Approved primary family/group of all 2,308 objects (verbatim handoff, never edited) |
@@ -28,8 +28,11 @@ Checks (fast suite, `tools/android/run-tests.sh`):
 - `node tools/pve/object-id-probe.js` — reproduces the evidence of the object-id investigation (read-only).
 - `node tests/pve-engine.js` — 4A engine: hand-computed timing, damage, Energy, ordering, decisions, outcomes, replay,
   asymmetric rosters, guards, isolation and packaging (tie order, forecast parity and more; see the file header).
+- `node tests/pve-effects.js` — 4B statuses, healing, protection, buffs, controls, resources (59 hand-computed checks).
+- `node tests/pve-chain.js` — 4B Chain Capacity: budgets, Second Wind, discounts, ceilings 16/32/64, Prism loop, extra turns (45 checks).
 - `node tools/pve/sim.js --list` — headless runner: single battles with event logs, seed batches with CSV, replays.
+- `node tools/pve/bias-report.js`, `node --expose-gc tools/pve/diagnostics.js` — side-bias and D1–D5 measurements.
 
 Rules for changes: a new interpretation or decision = a new dated D-entry + a marked amendment in `SPEC.md`, both
 owner-approved. A new classification revision = a new JSON file + manifest entry, owner-approved; the v1.0 file stays.
-Numbers are P0 test assumptions. Next milestone after the 4A gate: **4B primitives and Chain Capacity** (D-028).
+Numbers are P0 test assumptions. Next milestone after the 4B gate: **4E-1 early playable phone Combat Laboratory** (D-028).

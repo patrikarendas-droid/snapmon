@@ -25,7 +25,9 @@
     // the legal option with the highest total authored coefficient (hits × targets); ties by action id; bonus used if legal and damaging
     'damage-first': (ctx) => (req, view) => {
       const legal = req.options.filter(o => o.legal);
-      const score = o => { const def = ctx.registry[o.action]; const per = def.hits.length; return per * (o.targets[0] ? o.targets[0].length : 0) * (def.hits[0] && def.hits[0].coef.basic ? ctx.profile.basic_attack.coef_pm : def.hits[0] ? ctx.profile.magnitudes_pm[def.hits[0].coef.magnitude] : 0); };
+      const hitsOf = def => def.hits || ((def.ops || []).find(o => o.op === 'attack') || { hits: [] }).hits;
+      const coef = h => h.basic ? ctx.profile.basic_attack.coef_pm : (ctx.profile.magnitudes_pm[h.magnitude] || 0);
+      const score = o => hitsOf(ctx.registry[o.action]).reduce((s, h) => s + coef(h), 0) * (o.targets[0] ? o.targets[0].length : 0);
       const best = legal.slice().sort((x, y) => score(y) - score(x) || (x.action < y.action ? -1 : 1))[0];
       if (!best || (req.slot === 'bonus' && score(best) === 0)) return { action: null };
       return { action: best.action, targets: lowestHp(best.targets, view) };

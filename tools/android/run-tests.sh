@@ -46,6 +46,8 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/pve-identity.js        # PvE identity data (4.0b): approved assignments vs manifest, inventory, registry; mutation tests; isolation
   node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-034 with verbatim owner text
   node tests/pve-engine.js          # PvE engine (4A foundation + D-035 tie order): time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation
+  node tests/pve-effects.js         # PvE engine 4B: statuses, healing, shields/Barrier/Guard/interception/reflection, buffs, controls, resources (hand-computed)
+  node tests/pve-chain.js           # PvE engine 4B: Chain Capacity budgets, Second Wind (D-018/D-031), discounts, ceilings, Prism loop, extra turns, replay
 fi
 if [ "$part" = browser ] || [ "$part" = all ]; then
   mkdir -p shots

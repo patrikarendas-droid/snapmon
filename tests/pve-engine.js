@@ -153,6 +153,22 @@ for (const [name, sc] of [['3v3', { teams: { A: HUGE(3), B: HUGE(3) } }], ['3v1'
   }
 }
 
+{ // D-035 (7): combatants made ready at T during T's batch form a follow-up batch at T with the SAME priority value
+  const REG = Object.assign({}, E.actions.REGISTRY, { 'test.rush': { id: 'test.rush', name: 'advance one slow ally and the lowest enemy by 100', slot: 'main', cost: 'free', cooldown: 'free', target: 'none',
+    ops: [{ op: 'gauge', delta: 100, to: 'first_other_ally' }, { op: 'gauge', delta: 100, to: 'lowest_enemy' }] } });
+  for (const seed of [1, 2]) {
+    const sc = { teams: { A: [{ actions: ['test.rush'], mult_bp: { hp: 1e4 } }, { stats: { speed: 1 } }], B: [{ mult_bp: { hp: 1e4 } }, { stats: { speed: 1, hp: 200 }, hp: 100 }] } }; // B2 at 50 % = the lowest enemy
+    const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, { technical: { max_time_units: 200 }, hit: { crit_chance_bp: 0 } }), seed, registry: REG });
+    let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'A1' && st.request.slot === 'main' ? { action: 'test.rush', targets: [] } : basicFirst(st.request)); st = b.advance(); }
+    const bs = batches(b).filter(x => x.t <= 200000).map(x => [x.t / 1000, x.actors.join(''), x.first]), f = tieFirst(seed), g = f === 'A' ? 'B' : 'A';
+    eq(bs.slice(0, 3), [[100, f === 'A' ? 'A1B1' : 'B1A1', f], [100, f === 'A' ? 'A2B2' : 'B2A2', f], [200, g === 'A' ? 'A1B1' : 'B1A1', g]], `seed ${seed}: follow-up batch at t=100 reuses priority ${f}; the next contested timestamp flips to ${g}`);
+  } }
+{ // a batch member frozen before its slot is skipped; the gauge it already holds is kept for later
+  const sc = { teams: { A: [{ mult_bp: { hp: 1e4 } }, { mult_bp: { hp: 1e4 } }], B: [{ actions: ['lab.freeze'], mult_bp: { hp: 1e4 } }] } };
+  const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, { technical: { max_time_units: 100 } }), seed: 1 });
+  let st = b.advance(); while (st.status === 'decision') { b.decide(st.request.actor === 'B1' && st.request.slot === 'main' ? { action: 'lab.freeze', targets: ['A2'] } : basicFirst(st.request)); st = b.advance(); }
+  ok(b.events().some(e => e.type === 'turn_order_skip' && e.actor === 'A2' && e.reason === 'paused') && !turnsOf(b, 'A2').length, 'B1 freezes A2 before A2\'s slot at t=100 → A2 is skipped (reason paused)'); }
+
 /* ---------- Energy, costs, cooldowns, bonus action ---------- */
 { const sc = { teams: { A: [{ stats: { hp: 10000000 }, actions: ['lab.strike', 'lab.heavy', 'lab.jab', 'lab.focus'] }], B: [{ stats: { hp: 10000000, speed: 1 } }] } };
   const b = battle(sc, { override: Object.assign({ technical: { max_time_units: 1000 } }, NOCRIT) });

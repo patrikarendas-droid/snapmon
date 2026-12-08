@@ -1,22 +1,23 @@
-/* SnapMon PvE engine — battle state, scheduler, decisions, outcomes (Phase 4A foundation).
+/* SnapMon PvE engine — battle state, scheduler, roots, decisions, outcomes (Phase 4A foundation + 4B integration).
    Pure and deterministic: input = scenario + resolved profile + seed + decisions; output = state + event trace.
    No DOM, storage, network, clocks or Math.random. Simulated time never moves while a decision is pending.
 
    Time/gauge (D-002): integer subticks; per subtick an actor gains speed × rate_bp gauge points; threshold =
    gauge_threshold × GAUGE_SCALE. Ready time = now + ceil(remaining / increment); overshoot is retained.
-   Same-timestamp order (spec §4.1): phase 0 timers (global recovery, then lab hooks / later status ticks), phase 1
-   expiries (e.g. pause end), phase 2 ready turns in stable actor order (team A in declaration order, then team B).
-   Roots (D-003/D-004): one per global recovery boundary, per scheduled timer, per turn-start, per chosen bonus action,
-   per chosen main action, per turn-end. Chain Capacity budgets attach to roots in 4B (root.budget is null in 4A). */
+   Same-timestamp order (spec §4.1): phase 0 timers (global recovery, then status ticks / lab hooks in stable effect
+   order), phase 1 expiries, phase 2 ready normal turns in D-035 batches.
+   Roots (D-003/D-004): one per global recovery boundary, per effect tick, per expiry, per timer, per turn-start, per
+   chosen bonus action, per chosen main action, per turn-end. Every root carries two independent Chain Capacity budgets
+   (src/pve/chain.js). A root can pause for a granted extra turn and resume with budgets, queue and RNG untouched. */
 (function (root, factory) {
   'use strict';
   const req = n => (typeof module === 'object' && module.exports) ? require('./' + n + '.js') : root.PVE[n];
-  const m = factory(req('core'), req('damage'), req('actions'));
+  const m = factory(req('core'), req('actions'), req('effects'), req('ops'), req('chain'), req('passives'));
   if (typeof module === 'object' && module.exports) module.exports = m;
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (core, dmg, actions) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.4.1-4A-tie';
+  const ENGINE_VERSION = '0.5.0-4B';
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
 
@@ -26,7 +27,7 @@
     if (!P || !profileRecord) throw new Error('createBattle: pass a resolved profile (profile.resolve)');
     const LOG = opts.log || 'full';
     if (!['full', 'summary', 'counters'].includes(LOG)) throw new Error('log must be full | summary | counters');
-    const REG = opts.registry || actions.REGISTRY;
+    const REG = opts.registry || actions.REGISTRY, PAS = opts.passives || passives.LAB;
     const { SUB, THRESHOLD, GAUGE_SCALE } = core.timeConsts(P);
     const T = P.technical;
     const rng = new core.Rng(seed);
@@ -34,7 +35,7 @@
     const events = [];
     const counters = {}, rootsByKind = {};
     const decisions = [];
-    const S = { now: 0, seq: 0, rootSeq: 0, root: null, rootEvents: 0, outcome: null, turn: null, pending: null, itemSeq: 0, attackSeq: 0, batch: null };
+    const S = { now: 0, seq: 0, rootSeq: 0, root: null, rootEvents: 0, outcome: null, turn: null, pending: null, itemSeq: 0, attackSeq: 0, shieldSeq: 0, batch: null, pkt: [] };
     // D-035: neutral tie order. Initial side priority from the dedicated "tiebreak" stream (never "combat" or "ai:*").
     S.tie = { next: rng.below('tiebreak', 2) === 0 ? 'A' : 'B', usedAt: null, usedValue: null };
     S.tieFirst = S.tie.next;
@@ -55,14 +56,17 @@
       if (st.speed > 1000000) throw new Error(`${side}${i + 1}: speed above 1,000,000 is outside the exact gauge range`);
       const acts = [actions.BASIC_ID, ...(spec.actions || []).filter(a => a !== actions.BASIC_ID)];
       for (const a of acts) if (!REG[a]) throw new Error(`${side}${i + 1}: unknown action ${a}`);
+      const pdefs = (spec.passives || []).map(p => { if (!PAS[p]) throw new Error(`${side}${i + 1}: unknown passive ${p}`); return PAS[p]; });
+      const flags = {}; for (const d of pdefs) if (d.flag) flags[d.flag] = true;
       actors.push({ id: side + (i + 1), side, order: actors.length, name: spec.name || side + (i + 1),
-        maxHp: st.hp, hp: st.hp, atk: st.attack, def: st.defense, spd: st.speed,
+        maxHp: st.hp, hp: spec.hp != null ? spec.hp : st.hp, atk: st.attack, def: st.defense, spd: st.speed,
         energy: spec.energy != null ? spec.energy : P.energy.start, alive: true,
-        actions: acts.map(a => actions.resolve(REG[a], P)),
-        gauge: 0, gaugeAt: 0, rateMods: {}, frozen: false, pausedUntil: null, stunPending: false, ver: 0,
-        incomingMods: {}, outgoingMods: {}, evasionBp: P.hit.evasion_bp, accuracyBp: P.hit.accuracy_bp, critChanceBp: P.hit.crit_chance_bp,
-        cooldowns: {},
-        stats: { turns: 0, lastTurnAt: 0, maxWait: 0, actions: {}, damageDealt: 0, damageTaken: 0, hits: 0, misses: 0, crits: 0, energyGained: 0, energySpent: 0, energyOverflow: 0, skipped: 0 } });
+        actions: acts.map(a => actions.resolve(REG[a], P)), passiveDefs: pdefs, flags, traits: Object.assign({}, spec.traits || {}),
+        gauge: 0, gaugeAt: 0, rateMods: {}, frozen: false, labPaused: false, frozenFx: false, pausedUntil: null, ver: 0,
+        incomingMods: {}, outgoingMods: {}, healDoneMods: {}, evasionBp: P.hit.evasion_bp, accuracyBp: P.hit.accuracy_bp, critChanceBp: P.hit.crit_chance_bp,
+        cooldowns: {}, effects: [], shields: [], res: Object.fromEntries(P.resources.names.map(n => [n, (spec.resources || {})[n] || 0])), ctrl: {},
+        stats: { turns: 0, lastTurnAt: 0, maxWait: 0, actions: {}, attacks: 0, damageDealt: 0, damageTaken: 0, hits: 0, misses: 0, crits: 0,
+          energyGained: 0, energySpent: 0, energyOverflow: 0, skipped: 0, healed: 0, overheal: 0, healingDone: 0, shieldGained: 0, absorbed: 0, resourceOverflow: 0, controlTime: {} } });
     });
     const byId = Object.fromEntries(actors.map(a => [a.id, a]));
     const enemiesOf = a => actors.filter(x => x.side !== a.side && x.alive);
@@ -74,20 +78,23 @@
       fp.update(core.canonical(ev));
       counters[type] = (counters[type] || 0) + 1;
       if (LOG === 'full') events.push(ev);
-      if (S.root && ++S.rootEvents > T.max_events_per_root) throw new GuardStop('max_events_per_root');
+      if (S.root) { S.pkt.push(ev); if (++S.rootEvents > T.max_events_per_root) throw new GuardStop('max_events_per_root'); }
       return ev;
     }
     function openRoot(kind, f) {
       if (S.root) throw new Error('internal: nested root ' + kind);
       if (S.rootSeq >= T.max_roots) throw new GuardStop('max_roots');
-      S.root = Object.assign({ id: 'R' + (++S.rootSeq), kind, t: S.now, budget: null }, f || {}); // budget: Chain Capacity (4B)
-      S.rootEvents = 0; rootsByKind[kind] = (rootsByKind[kind] || 0) + 1;
-      emit('root_open', { kind, actor: S.root.actor || null });
+      S.root = Object.assign({ id: 'R' + (++S.rootSeq), kind, t: S.now }, f || {});
+      S.rootEvents = 0; S.pkt = []; rootsByKind[kind] = (rootsByKind[kind] || 0) + 1;
+      ctx.chain.openBudgets(S.root);
+      emit('root_open', { kind, actor: S.root.actor || null, budget: ctx.chain.budgetView(S.root.budget) });
       return S.root;
     }
+    function runRoot(kind, f, work) { openRoot(kind, f); work(); ctx.chain.flush(); continueRoot(); }
+    function continueRoot() { if (ctx.chain.drain() === 'paused') return; closeRoot(); }
     function closeRoot() {
-      emit('root_close', { kind: S.root.kind });
-      S.root = null;
+      emit('root_close', Object.assign({ kind: S.root.kind }, ctx.chain.rootSummary()));
+      S.root = null; S.pkt = [];
       checkEnd();
     }
     function checkEnd() {
@@ -96,7 +103,7 @@
       if (a && b) return;
       finish(a ? { type: 'win', winner: 'A' } : b ? { type: 'win', winner: 'B' } : { type: 'draw', winner: null, reason: 'mutual_defeat' });
     }
-    function finish(o) { if (S.outcome) return; S.outcome = Object.assign({ t: S.now }, o); S.turn = null; S.pending = null; emit('battle_end', { outcome: o.type, winner: o.winner || null, reason: o.reason || null }); }
+    function finish(o) { if (S.outcome) return; S.outcome = Object.assign({ t: S.now }, o); S.turn = null; S.pending = null; S.batch = null; emit('battle_end', { outcome: o.type, winner: o.winner || null, reason: o.reason || null }); }
 
     /* ---------- gauge and scheduling ---------- */
     const rateBp = a => Math.max(P.timeline.min_rate_bp, 10000 + Object.keys(a.rateMods).sort().reduce((s, k) => s + a.rateMods[k], 0));
@@ -111,28 +118,60 @@
     function schedule(a) {
       a.ver++; a.readyAt = null;
       if (!a.alive) return;
-      if (paused(a)) { if (a.pausedUntil !== Infinity) push({ t: a.pausedUntil, phase: PHASE.EXPIRY, order: a.order, kind: 'unpause', actor: a.id, ver: a.ver }); return; }
+      if (paused(a)) { if (a.labPaused && a.pausedUntil != null && a.pausedUntil !== Infinity) push({ t: a.pausedUntil, phase: PHASE.EXPIRY, order: a.order, kind: 'unpause', actor: a.id, ver: a.ver }); return; }
       const remaining = THRESHOLD - a.gauge;
       const t = remaining <= 0 ? S.now : S.now + core.ceilDiv(remaining, inc(a));
       a.readyAt = t;
       push({ t, phase: PHASE.TURN, order: a.order, kind: 'turn', actor: a.id, ver: a.ver });
     }
-    const valid = it => !it.actor || (byId[it.actor].alive && it.ver === byId[it.actor].ver);
+    const effIndex = new Map();
+    function valid(it) {
+      switch (it.kind) {
+        case 'turn': case 'unpause': { const a = byId[it.actor]; return a.alive && it.ver === a.ver; }
+        case 'effect_tick': { const e = effIndex.get(it.iid); return !!e && !e.removed && e.tickAt === it.t && byId[e.holder].alive; }
+        case 'effect_expire': { const e = effIndex.get(it.iid); return !!e && !e.removed && e.expVer === it.ver; }
+        case 'shield_expire': { const a = byId[it.holder]; return a.alive && a.shields.some(g => g.gid === it.gid); }
+        default: return true; // recovery, timers (lab timers handle defeated actors themselves)
+      }
+    }
+    function recomputeRate(a) { // Haste/Chill effects: strongest of each (no stacking of identical buffs)
+      integrate(a);
+      const h = ctx.effects.strongest(a, 'haste'), c = ctx.effects.strongest(a, 'chill');
+      if (h) a.rateMods['fx:haste'] = h; else delete a.rateMods['fx:haste'];
+      if (c) a.rateMods['fx:chill'] = -c; else delete a.rateMods['fx:chill'];
+      schedule(a); emit('rate_change', { actor: a.id, key: 'effects', bp: (h || 0) - (c || 0), rate_bp: rateBp(a) });
+    }
+    function syncFreeze(a) { // Freeze effect ↔ paused gauge (refresh moves the effect expiry, never adds time — D-007)
+      const f = ctx.effects.find(a, 'freeze')[0];
+      if (f && !a.frozenFx) { integrate(a); a.frozenFx = true; a.frozen = true; schedule(a); emit('gauge_paused', { actor: a.id, until: f.expiresAt }); }
+      else if (!f && a.frozenFx) { a.frozenFx = false; a.frozen = a.labPaused; a.gaugeAt = S.now; schedule(a); emit('gauge_resumed', { actor: a.id }); }
+    }
+    function gainEnergy(a, amount, why) {
+      const room = P.energy.max - a.energy, got = Math.max(0, Math.min(room, amount));
+      a.stats.energyOverflow += amount - got;
+      if (got > 0) { a.energy += got; a.stats.energyGained += got; emit('energy_gain', { actor: a.id, amount: got, energy: a.energy, why }); } // no event for zero gain
+    }
+    const trackControlStart = e => { const a = byId[e.holder]; a.ctrl[e.iid] = { kind: e.kind, from: S.now }; };
+    const trackControlEnd = e => { const a = byId[e.holder], c = a.ctrl[e.iid]; if (!c) return; a.stats.controlTime[c.kind] = (a.stats.controlTime[c.kind] || 0) + (S.now - c.from); delete a.ctrl[e.iid]; };
 
-    /* ---------- hooks for later effects (Haste/Chill/Freeze/Stun/timeline) — used by lab events in 4A ---------- */
+    /* ---------- hooks (scheduler-level; effects and lab events use them) ---------- */
     const hooks = {
       setRateMod(id, key, bp) { const a = byId[id]; integrate(a); if (bp == null) delete a.rateMods[key]; else a.rateMods[key] = bp; schedule(a); emit('rate_change', { actor: id, key, bp: bp == null ? null : bp, rate_bp: rateBp(a) }); },
-      // Freeze-like pause: refresh to now + duration (never adds time, D-007); duration null = indefinite (lab/test only)
-      pause(id, durationUnits) { const a = byId[id]; integrate(a); a.frozen = true; a.pausedUntil = durationUnits == null ? Infinity : S.now + Math.round(durationUnits * SUB); schedule(a); emit('gauge_paused', { actor: id, until: a.pausedUntil === Infinity ? null : a.pausedUntil }); },
-      unpause(id) { const a = byId[id]; a.frozen = false; a.pausedUntil = null; a.gaugeAt = S.now; schedule(a); emit('gauge_resumed', { actor: id }); },
-      stun(id) { const a = byId[id]; if (a.stunPending) { emit('stun_ignored', { actor: id, reason: 'already_pending' }); return; } a.stunPending = true; emit('stun_applied', { actor: id }); },
-      // Advance (+) / Delay (−) in gauge units, clamped to [0, threshold]; no banked turns (spec §4.1)
-      shiftGauge(id, deltaGauge) { const a = byId[id]; integrate(a); const before = a.gauge; a.gauge = Math.max(0, Math.min(THRESHOLD, a.gauge + Math.round(deltaGauge * GAUGE_SCALE))); schedule(a); emit('gauge_shift', { actor: id, before, after: a.gauge }); },
+      // lab-only pause (indefinite when duration is null); the Freeze EFFECT uses syncFreeze
+      pause(id, durationUnits) { const a = byId[id]; integrate(a); a.labPaused = true; a.frozen = true; a.pausedUntil = durationUnits == null ? Infinity : S.now + Math.round(durationUnits * SUB); schedule(a); emit('gauge_paused', { actor: id, until: a.pausedUntil === Infinity ? null : a.pausedUntil }); },
+      unpause(id) { const a = byId[id]; a.labPaused = false; a.pausedUntil = null; a.frozen = a.frozenFx; a.gaugeAt = S.now; schedule(a); emit('gauge_resumed', { actor: id }); },
+      stun(id) { ctx.effects.apply(byId[id], 'stun', { owner: null, source: 'lab' }); },
+      // Advance (+) / Delay (−) in gauge units, clamped to [0, threshold]; no banked turns; gauge lock blocks delays
+      shiftGauge(id, deltaGauge, by) {
+        const a = byId[id]; if (!a.alive) return;
+        if (deltaGauge < 0 && ctx.effects.has(a, 'gauge_lock')) { emit('gauge_shift_blocked', { actor: by || null, target: id, reason: 'gauge_lock' }); return; }
+        if (deltaGauge < 0 && a.traits.delay_taken_bp) deltaGauge = deltaGauge * a.traits.delay_taken_bp / 10000;
+        integrate(a); const before = a.gauge; a.gauge = Math.max(0, Math.min(THRESHOLD, a.gauge + Math.round(deltaGauge * GAUGE_SCALE))); schedule(a);
+        emit('gauge_shift', { actor: by || null, target: id, before, after: a.gauge });
+      },
       setIncomingMod(id, key, bp) { const a = byId[id]; if (bp == null) delete a.incomingMods[key]; else a.incomingMods[key] = bp; emit('modifier_change', { actor: id, dir: 'incoming', key, bp: bp == null ? null : bp }); },
       setOutgoingMod(id, key, bp) { const a = byId[id]; if (bp == null) delete a.outgoingMods[key]; else a.outgoingMods[key] = bp; emit('modifier_change', { actor: id, dir: 'outgoing', key, bp: bp == null ? null : bp }); },
       setEvasion(id, bp) { byId[id].evasionBp = bp; emit('modifier_change', { actor: id, dir: 'evasion', key: 'evasion', bp }); },
-      // generic finite timer for later modules (status ticks, expiries): returns nothing; handler names are registered
-      addTimer(atSub, phase, handler, data) { if (!timerHandlers[handler]) throw new Error('unknown timer handler ' + handler); if (!(Number.isSafeInteger(atSub) && atSub >= S.now)) throw new Error('timer in the past'); push({ t: atSub, phase, order: 0, kind: 'timer', handler, data }); },
     };
     const timerHandlers = {
       lab(it) {
@@ -143,7 +182,7 @@
           case 'rate_mod': return hooks.setRateMod(e.actor, e.key, e.bp);
           case 'haste': return hooks.setRateMod(e.actor, 'haste', e.on === false ? null : P.timeline.haste_rate_bp);
           case 'chill': return hooks.setRateMod(e.actor, 'chill', e.on === false ? null : P.timeline.chill_rate_bp);
-          case 'freeze': return hooks.pause(e.actor, P.timeline.freeze_duration);
+          case 'freeze': ctx.effects.apply(a, 'freeze', { owner: e.owner || null, source: 'lab', duration: P.timeline.freeze_duration }); return;
           case 'pause': return hooks.pause(e.actor, e.duration);
           case 'stun': return hooks.stun(e.actor);
           case 'advance': return hooks.shiftGauge(e.actor, e.gauge != null ? e.gauge : P.timeline.advance_gauge);
@@ -151,28 +190,43 @@
           case 'incoming_mod': return hooks.setIncomingMod(e.actor, e.key, e.bp);
           case 'outgoing_mod': return hooks.setOutgoingMod(e.actor, e.key, e.bp);
           case 'evasion': return hooks.setEvasion(e.actor, e.bp);
+          case 'status': ctx.effects.apply(a, e.kind, Object.assign({ owner: e.owner || null, source: 'lab' }, e.params || {})); return;
+          case 'shield': ctx.ops.shieldGain(e.owner || null, a, e.points, { source: 'lab' }); return;
+          case 'damage': ctx.ops.statusDamage(e.owner || null, a, e.raw_milli, e.type || 'physical', { source: 'lab' }); return;
+          case 'ops': ctx.ops.runOps(e.ops, { actor: a, target: e.target ? byId[e.target] : null, targets: e.target ? [e.target] : [], action: 'lab', source: 'lab' }); return; // fixture: any op list as `actor`
           default: throw new Error('unknown lab op ' + e.op);
         }
       },
     };
 
+    /* ---------- engine context shared with effects / ops / chain ---------- */
+    const ctx = { P, S, SUB, THRESHOLD, actors, byId, rng, scenario, emit, push, schedule, integrate, recomputeRate, syncFreeze, gainEnergy, hooks, trackControlStart, trackControlEnd, SYSTEM: passives.SYSTEM };
+    ctx.effects = effectsMod.install(ctx); ctx.ops = opsMod.install(ctx); ctx.chain = chainMod.install(ctx);
+    ctx.effIndex = effIndex;
+
     /* ---------- actions ---------- */
     function cooldownReady(a, act) { const r = a.cooldowns[act.id]; return r == null || S.now >= r; }
+    function tauntOf(a) { const t = ctx.effects.find(a, 'taunt')[0]; return t && t.data && byId[t.data.taunter] && byId[t.data.taunter].alive && byId[t.data.taunter].side !== a.side ? t : null; }
     function targetOptions(a, act) {
+      let out;
       switch (act.target) {
-        case 'enemy': return enemiesOf(a).map(x => [x.id]);
-        case 'enemy_all': { const e = enemiesOf(a).map(x => x.id); return e.length ? [e] : []; }
-        case 'self': return [[a.id]];
-        case 'ally': return actors.filter(x => x.side === a.side && x.alive && x !== a).map(x => [x.id]);
-        case 'none': return [[]];
+        case 'enemy': out = enemiesOf(a).map(x => [x.id]); break;
+        case 'enemy_all': { const e = enemiesOf(a).map(x => x.id); out = e.length ? [e] : []; break; }
+        case 'self': out = [[a.id]]; break;
+        case 'ally': out = actors.filter(x => x.side === a.side && x.alive && x !== a).map(x => [x.id]); break;
+        case 'team': out = actors.filter(x => x.side === a.side && x.alive).map(x => [x.id]); break;
+        case 'none': out = [[]]; break;
         default: throw new Error('unknown target mode ' + act.target);
       }
+      const tt = act.singleOffensive && tauntOf(a); // Taunt constrains eligible single-target offensive choices, not AoE
+      if (tt) out = out.filter(o => o.length === 1 && o[0] === tt.data.taunter);
+      return out;
     }
     function legal(a, slot) {
-      const out = [];
+      const out = [], silenced = ctx.effects.has(a, 'silence');
       for (const act of a.actions) {
         if (act.slot !== slot) continue;
-        const why = a.energy < act.cost ? 'energy' : !cooldownReady(a, act) ? 'cooldown' : null;
+        const why = silenced && !act.basic ? 'silenced' : a.energy < act.cost ? 'energy' : !cooldownReady(a, act) ? 'cooldown' : null;
         const targets = targetOptions(a, act);
         out.push({ action: act.id, cost: act.cost, cooldownUntil: a.cooldowns[act.id] != null ? a.cooldowns[act.id] : null, targets, legal: !why && targets.length > 0, reason: why || (targets.length ? null : 'no_target') });
       }
@@ -184,52 +238,26 @@
       const act = a.actions.find(x => x.id === d.action);
       if (!act) return `action ${d.action} is not equipped by ${a.id}`;
       if (act.slot !== slot) return `action ${d.action} is a ${act.slot} action, not ${slot}`;
+      if (ctx.effects.has(a, 'silence') && !act.basic) return `${a.id} is silenced`;
       if (a.energy < act.cost) return `not enough Energy (${a.energy} < ${act.cost})`;
       if (!cooldownReady(a, act)) return `${d.action} is on cooldown until t=${core.units(a.cooldowns[act.id], SUB)}`;
       const opts = targetOptions(a, act), want = JSON.stringify(d.targets || null);
       if (!opts.some(o => JSON.stringify(o) === want)) return `illegal targets ${want} for ${d.action}`;
       return null;
     }
-    function execute(a, slot, act, targets) {
-      openRoot(slot, { actor: a.id });
-      emit('action_used', { actor: a.id, action: act.id, slot, targets, cost: act.cost });
+    // resolve one chosen action as a packet inside the current root (normal or extra turn)
+    function executeAction(a, slot, act, targets, extra) {
+      emit('action_used', { actor: a.id, action: act.id, slot, targets, cost: act.cost, extra: !!extra });
       a.stats.actions[act.id] = (a.stats.actions[act.id] || 0) + 1;
       if (act.cost > 0) { a.energy -= act.cost; a.stats.energySpent += act.cost; emit('energy_spend', { actor: a.id, amount: act.cost, energy: a.energy }); }
       if (act.cooldown > 0) a.cooldowns[act.id] = S.now + act.cooldown * SUB;
-      if (act.isAttack) {
-        const attack = 'K' + (++S.attackSeq);
-        emit('attack_initiated', { actor: a.id, action: act.id, attack }); // D-032: an attack even if it misses or deals no damage
-        for (const tid of targets) {
-          act.hits.forEach((h, hi) => {
-            const t = byId[tid];
-            if (!t.alive) { emit('effect_skipped', { actor: a.id, target: tid, attack, hit: hi, reason: 'target_defeated' }); return; }
-            const chance = dmg.hitChanceBp(a.accuracyBp, t.evasionBp, P.hit.min_hit_bp, P.hit.max_hit_bp);
-            if (!rng.chanceBp('combat', chance)) { a.stats.misses++; emit('avoided', { actor: a.id, target: tid, attack, hit: hi, chance_bp: chance }); return; }
-            const crit = rng.chanceBp('combat', a.critChanceBp);
-            a.stats.hits++; if (crit) a.stats.crits++;
-            emit('hit', { actor: a.id, target: tid, attack, hit: hi, crit });
-            if (crit) emit('critical_hit', { actor: a.id, target: tid, attack, hit: hi });
-            const q = dmg.directDamage({ coefPm: h.coefPm, stat: a.atk, defense: t.def, defenseConstant: P.damage.defense_constant,
-              outgoingBp: Object.keys(a.outgoingMods).sort().map(k => a.outgoingMods[k]),
-              incomingBp: Object.keys(t.incomingMods).sort().map(k => t.incomingMods[k]),
-              penetrationBp: [h.penBp], critMultBp: crit ? P.hit.crit_mult_bp : 10000, minPositive: P.damage.min_positive_damage });
-            const actual = Math.min(t.hp, q.amount);
-            if (actual > 0) {
-              t.hp -= actual; a.stats.damageDealt += actual; t.stats.damageTaken += actual;
-              emit('damage', { actor: a.id, target: tid, attack, hit: hi, damage_type: h.type, raw_milli: q.rawMilli, pen_bp: q.penBp, amount: q.amount, actual, overkill: q.amount - actual, hp: t.hp, crit });
-            }
-            if (t.hp === 0 && t.alive) { t.alive = false; t.ver++; emit('defeat', { actor: tid, by: a.id, attack }); }
-          });
-        }
-      }
-      if (act.basic && P.energy.basic_attack_gain > 0) gainEnergy(a, P.energy.basic_attack_gain, 'basic_attack'); // only when CHOSEN (called basics: 4B)
-      emit('action_resolved', { actor: a.id, action: act.id });
-      closeRoot();
-    }
-    function gainEnergy(a, amount, why) {
-      const room = P.energy.max - a.energy, got = Math.max(0, Math.min(room, amount));
-      a.stats.energyOverflow += amount - got;
-      if (got > 0) { a.energy += got; a.stats.energyGained += got; emit('energy_gain', { actor: a.id, amount: got, energy: a.energy, why }); } // no event for zero gain
+      const tt = act.singleOffensive && tauntOf(a);
+      if (tt && targets[0] === tt.data.taunter) { tt.charges--; emit('taunt_consumed', { actor: a.id, taunter: tt.data.taunter, charges: tt.charges }); if (tt.charges <= 0) ctx.effects.remove(tt, 'consume'); }
+      const before = S.attackSeq;
+      ctx.ops.runOps(act.ops, { actor: a, target: targets.length ? byId[targets[0]] : null, targets, action: act.id, source: extra ? 'extra' : 'chosen' });
+      // D-036: a manually chosen basic attack grants its Energy after the attempt resolves (hit, miss or crit)
+      if (act.basic && P.energy.basic_attack_gain > 0 && a.alive) gainEnergy(a, P.energy.basic_attack_gain, 'basic_attack');
+      emit('action_resolved', { actor: a.id, action: act.id, attack_id: S.attackSeq > before ? 'K' + (before + 1) : null });
     }
 
     /* ---------- turn flow ---------- */
@@ -245,10 +273,13 @@
       const a = byId[S.turn.actor];
       switch (S.turn.stage) {
         case 'start':
-          openRoot('turn_start', { actor: a.id }); emit('turn_start', { actor: a.id, gauge: a.gauge, energy: a.energy });
-          if (a.stunPending) { a.stunPending = false; a.stats.skipped++; emit('turn_skipped', { actor: a.id, reason: 'stun' }); S.turn.stage = 'end'; }
-          else S.turn.stage = 'bonus';
-          closeRoot(); return;
+          S.turn.stage = 'bonus';
+          runRoot('turn_start', { actor: a.id }, () => {
+            emit('turn_start', { actor: a.id, gauge: a.gauge, energy: a.energy });
+            const st = ctx.effects.find(a, 'stun')[0];
+            if (st) { ctx.effects.remove(st, 'consume'); a.stats.skipped++; emit('turn_skipped', { actor: a.id, reason: 'stun' }); S.turn.stage = 'end'; }
+          });
+          return;
         case 'bonus':
           if (!a.alive) { S.turn.stage = 'end'; return; }
           if (legal(a, 'bonus').some(x => x.legal)) { S.pending = { actor: a.id, slot: 'bonus' }; return; }
@@ -257,36 +288,24 @@
           if (!a.alive) { S.turn.stage = 'end'; return; }
           S.pending = { actor: a.id, slot: 'main' }; return;
         case 'end':
-          openRoot('turn_end', { actor: a.id }); emit('turn_end', { actor: a.id }); closeRoot();
-          if (S.outcome) return;
+          if (!S.turn.endDone) { S.turn.endDone = true; runRoot('turn_end', { actor: a.id }, () => emit('turn_end', { actor: a.id })); return; }
           S.turn = null;
-          a.gaugeAt = S.now; schedule(a); return;
+          if (a.alive) { integrate(a); schedule(a); }
+          return;
       }
     }
-    function recovery() {
-      openRoot('recovery'); emit('global_recovery', { boundary: S.now / SUB });
-      for (const a of actors) if (a.alive) gainEnergy(a, P.energy.recovery, 'recovery');
-      closeRoot();
-      push({ t: S.now + P.time.recovery_interval * SUB, phase: PHASE.TIMER, order: -1, kind: 'recovery' });
-    }
     function stalemateCheck() {
-      // a future turn or a finite expiry that can restore one must exist; global recovery alone cannot change the outcome
-      return queue.items().some(it => (it.kind === 'turn' || it.kind === 'unpause' || it.kind === 'timer') && valid(it));
+      // a future turn, expiry, tick or timer must exist; global recovery alone cannot change the outcome
+      return queue.items().some(it => it.kind !== 'recovery' && valid(it));
     }
-    /* ---------- D-035 turn batches ----------
-       All combatants ready at timestamp T form a batch when the first normal turn at T is about to begin. A batch is
-       contested when both sides have a member; then the sides interleave from the priority side (stable order within a
-       side, the longer side's remainder appended). Priority is decided once per contested timestamp and alternates.
-       Members no longer ready at T when their slot comes are skipped; combatants that become ready at T during the
-       batch form a follow-up batch at T with the same priority value. Ticks/expiries/timers at T run before turns. */
+    /* ---------- D-035 turn batches ---------- (see ENGINE.md §4) */
     const otherSide = s => (s === 'A' ? 'B' : 'A');
     function interleave(members, first) {
       const by = { A: members.filter(a => a.side === 'A'), B: members.filter(a => a.side === 'B') };
-      const P = by[first], Q = by[otherSide(first)], out = [];
-      for (let i = 0; i < Math.max(P.length, Q.length); i++) { if (P[i]) out.push(P[i]); if (Q[i]) out.push(Q[i]); }
+      const Pl = by[first], Ql = by[otherSide(first)], out = [];
+      for (let i = 0; i < Math.max(Pl.length, Ql.length); i++) { if (Pl[i]) out.push(Pl[i]); if (Ql[i]) out.push(Ql[i]); }
       return out;
     }
-    // order members ready at time t; `tie` is the (possibly simulated) tie state, updated in place
     function batchOrder(members, t, tie) {
       members = members.slice().sort((x, y) => x.order - y.order);
       const contested = members.some(a => a.side === 'A') && members.some(a => a.side === 'B');
@@ -299,9 +318,8 @@
     const readyAtNow = a => a.alive && !a.frozen && a.readyAt === S.now;
     function stepClock() {
       if (S.batch) {
-        // timers, ticks and expiries that fall on the batch timestamp still come first
-        const top = queue.peek();
-        if (top && top.t === S.batch.t && top.phase < PHASE.TURN && valid(top)) { queue.pop(); return runItem(top); }
+        const top = queue.peek(); // timers, ticks and expiries that fall on the batch timestamp still come first
+        if (top && top.t === S.batch.t && top.phase < PHASE.TURN) { queue.pop(); if (valid(top)) return runItem(top); return; }
         while (S.batch.i < S.batch.ids.length) {
           const a = byId[S.batch.ids[S.batch.i++]];
           if (readyAtNow(a)) return beginTurn(a);
@@ -316,51 +334,59 @@
       if (it.t < S.now) throw new Error('internal: time went backwards');
       S.now = it.t;
       if (it.kind === 'turn') {
-        const members = actors.filter(readyAtNow);
-        const b = batchOrder(members, S.now, S.tie);
+        const b = batchOrder(actors.filter(readyAtNow), S.now, S.tie);
         S.batch = { t: S.now, ids: b.order.map(a => a.id), i: 0 };
         emit('turn_batch', { actors: S.batch.ids, contested: b.contested, first: b.first });
-        return; // the next step starts the first member (after any same-time timers)
+        return;
       }
       return runItem(it);
     }
     function runItem(it) {
       S.now = it.t;
-      if (it.kind === 'recovery') return recovery();
-      if (it.kind === 'unpause') { openRoot('expiry', { actor: it.actor }); hooks.unpause(it.actor); closeRoot(); return; }
-      if (it.kind === 'timer') { openRoot('timer', { actor: (it.data && it.data.actor) || null }); timerHandlers[it.handler](it); closeRoot(); return; }
-      throw new Error('unknown queue item ' + it.kind);
+      switch (it.kind) {
+        case 'recovery':
+          push({ t: S.now + P.time.recovery_interval * SUB, phase: PHASE.TIMER, order: -1, kind: 'recovery' });
+          return runRoot('recovery', {}, () => { emit('global_recovery', { boundary: S.now / SUB }); for (const a of actors) if (a.alive) gainEnergy(a, P.energy.recovery, 'recovery'); });
+        case 'effect_tick': { const e = effIndex.get(it.iid); e.tickAt = null; return runRoot('tick', { actor: e.holder, status: e.kind, iid: e.iid }, () => ctx.effects.tick(e)); }
+        case 'effect_expire': { const e = effIndex.get(it.iid); return runRoot('expiry', { actor: e.holder, status: e.kind, iid: e.iid }, () => ctx.effects.expire(e)); }
+        case 'shield_expire': return runRoot('expiry', { actor: it.holder }, () => ctx.ops.shieldExpire(it.holder, it.gid));
+        case 'unpause': return runRoot('expiry', { actor: it.actor }, () => hooks.unpause(it.actor));
+        case 'timer': return runRoot('timer', { actor: (it.data && it.data.actor) || null }, () => timerHandlers[it.handler](it));
+        default: throw new Error('unknown queue item ' + it.kind);
+      }
     }
     /* ---------- public API ---------- */
     function guarded(fn) {
       try { fn(); } catch (e) {
         if (!(e instanceof GuardStop)) throw e;
-        const diag = { reason: e.reason, t: S.now, roots: S.rootSeq, events: S.seq, queue: queue.size, root: S.root ? S.root.kind : null,
-          actors: actors.map(a => ({ id: a.id, hp: a.hp, alive: a.alive, energy: a.energy, gauge: a.gauge })) };
-        S.root = null; S.turn = null; S.pending = null;
+        const diag = { reason: e.reason, t: S.now, roots: S.rootSeq, events: S.seq, queue: queue.size, chainQueue: ctx.chain.queueLength(), root: S.root ? S.root.kind : null,
+          budget: S.root ? ctx.chain.rootSummary() : null, actors: actors.map(a => ({ id: a.id, hp: a.hp, alive: a.alive, energy: a.energy, gauge: a.gauge })) };
+        S.root = null; S.turn = null; S.pending = null; S.batch = null;
         if (!S.outcome) { S.outcome = { type: 'unresolved', winner: null, reason: e.reason, t: S.now, diagnostic: diag }; fp.update('unresolved:' + e.reason); counters.unresolved = 1; }
       }
     }
     function advance() {
-      guarded(() => { while (!S.outcome && !S.pending) { if (S.turn) stepTurn(); else stepClock(); } });
+      guarded(() => { while (!S.outcome && !S.pending) { if (S.root) continueRoot(); else if (S.turn) stepTurn(); else stepClock(); } });
       return status();
     }
     function status() {
       if (S.outcome) return { status: 'ended', outcome: S.outcome };
-      if (S.pending) return { status: 'decision', request: { actor: S.pending.actor, slot: S.pending.slot, t: S.now, options: legal(byId[S.pending.actor], S.pending.slot), canSkip: S.pending.slot === 'bonus' } };
+      if (S.pending) return { status: 'decision', request: { actor: S.pending.actor, slot: S.pending.slot, extra: !!S.pending.extra, t: S.now, options: legal(byId[S.pending.actor], S.pending.slot), canSkip: S.pending.slot === 'bonus' } };
       return { status: 'running' };
     }
     function decide(d) {
       if (!S.pending) return { ok: false, error: 'no decision is pending' };
-      const a = byId[S.pending.actor], slot = S.pending.slot;
+      const a = byId[S.pending.actor], slot = S.pending.slot, extra = !!S.pending.extra;
       const err = validateDecision(a, slot, d);
       if (err) return { ok: false, error: err }; // nothing changed, nothing recorded
-      decisions.push({ actor: a.id, slot, t: S.now, action: d.action == null ? null : d.action, targets: d.action == null ? null : d.targets });
+      decisions.push({ actor: a.id, slot, t: S.now, action: d.action == null ? null : d.action, targets: d.action == null ? null : d.targets, extra });
       S.pending = null;
       if (d.action == null) { emit('bonus_skipped', { actor: a.id }); S.turn.stage = 'main'; return { ok: true }; }
+      const act = a.actions.find(x => x.id === d.action);
       guarded(() => {
-        execute(a, slot, a.actions.find(x => x.id === d.action), d.targets);
-        if (S.turn) S.turn.stage = slot === 'bonus' ? 'main' : 'end';
+        if (extra) { executeAction(a, 'main', act, d.targets, true); emit('extra_turn_end', { actor: a.id }); ctx.chain.flush(); return; } // stays in the paused root
+        S.turn.stage = slot === 'bonus' ? 'main' : 'end';
+        runRoot(slot, { actor: a.id }, () => executeAction(a, slot, act, d.targets, false));
       });
       return { ok: true };
     }
@@ -370,11 +396,11 @@
       const pred = [];
       for (const a of actors) {
         if (!a.alive) continue;
-        // an actor whose turn is in progress has already spent its threshold (gauge integrated to now), so the same
-        // formula gives its next normal turn
         let g = a.gauge, from = S.now;
-        if (paused(a)) { if (a.pausedUntil === Infinity) continue; from = a.pausedUntil; }
-        else g += inc(a) * (S.now - a.gaugeAt);
+        if (paused(a)) {
+          if (a.labPaused) { if (a.pausedUntil === Infinity || a.pausedUntil == null) continue; from = a.pausedUntil; }
+          else { const f = ctx.effects.find(a, 'freeze')[0]; if (!f) continue; from = f.expiresAt; }
+        } else g += inc(a) * (S.now - a.gaugeAt);
         const rate = a.spd * rateBp(a);
         for (let k = 1; k <= n; k++) { const need = k * THRESHOLD - g; pred.push({ a, t: need <= 0 ? from : from + core.ceilDiv(need, rate) }); }
       }
@@ -395,12 +421,16 @@
     function view() {
       return { t: S.now, units: core.units(S.now, SUB), outcome: S.outcome,
         actors: actors.map(a => ({ id: a.id, side: a.side, name: a.name, hp: a.hp, maxHp: a.maxHp, attack: a.atk, defense: a.def, speed: a.spd, energy: a.energy, alive: a.alive,
-          gauge: a.gauge, rate_bp: rateBp(a), paused: paused(a), stunPending: a.stunPending, cooldowns: Object.assign({}, a.cooldowns), actions: a.actions.map(x => x.id) })) };
+          gauge: a.gauge, rate_bp: rateBp(a), paused: paused(a), stunPending: ctx.effects.has(a, 'stun'), cooldowns: Object.assign({}, a.cooldowns), actions: a.actions.map(x => x.id),
+          shield: ctx.ops.shieldTotal(a), shields: a.shields.map(g => ({ gid: g.gid, owner: g.owner, points: g.points, expiresAt: g.expiresAt })),
+          effects: ctx.effects.live(a).map(ctx.effects.snap), resources: Object.assign({}, a.res) })) };
     }
     function summary() {
+      const controls = actors.map(a => { const ct = Object.assign({}, a.stats.controlTime); for (const c of Object.values(a.ctrl)) ct[c.kind] = (ct[c.kind] || 0) + (S.now - c.from); return ct; });
       return { engine: ENGINE_VERSION, profile: profileRecord, scenario: scenario.id || null, seed, outcome: S.outcome, t: S.now, units: core.units(S.now, SUB),
         fingerprint: fp.digest(), events: S.seq, roots: S.rootSeq, rootsByKind: Object.assign({}, rootsByKind), counters: Object.assign({}, counters), rng: rng.state(), rngDraws: rng.draws,
-        actors: actors.map(a => Object.assign({ id: a.id, hp: a.hp, maxHp: a.maxHp, alive: a.alive, energy: a.energy }, JSON.parse(JSON.stringify(a.stats)))) };
+        chain: JSON.parse(JSON.stringify(ctx.chain.stats)),
+        actors: actors.map((a, i) => Object.assign({ id: a.id, hp: a.hp, maxHp: a.maxHp, alive: a.alive, energy: a.energy }, JSON.parse(JSON.stringify(a.stats)), { controlTime: controls[i] })) };
     }
     function record() {
       return { format: 'snapmon-pve-replay-1', engine: ENGINE_VERSION, profile: profileRecord, scenario, seed,
@@ -417,9 +447,10 @@
       push({ t: at, phase: PHASE.TIMER, order: i, kind: 'timer', handler: 'lab', data: e });
     });
     emit('battle_start', { engine: ENGINE_VERSION, profile: profileRecord.id + '@' + profileRecord.version, profile_hash: profileRecord.hash, seed, tie_first: S.tieFirst,
-      actors: actors.map(a => ({ id: a.id, hp: a.hp, atk: a.atk, def: a.def, spd: a.spd, energy: a.energy, actions: a.actions.map(x => x.id) })) });
+      chain_bonus: scenario.chainBonus || null,
+      actors: actors.map(a => ({ id: a.id, hp: a.hp, atk: a.atk, def: a.def, spd: a.spd, energy: a.energy, actions: a.actions.map(x => x.id), passives: a.passiveDefs.map(d => d.id) })) });
 
-    return { advance, decide, status, view, timeline, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE } };
+    return { advance, decide, status, view, timeline, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE }, _ctx: ctx };
   }
   return { createBattle, ENGINE_VERSION, PHASE };
 });
