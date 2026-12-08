@@ -17,7 +17,8 @@ the owner's spec v1.0 recorded on 2026-12-08 (CLAUDE.md `58dfad4…`, journal `a
 
 ## 2. Method: a lossless move, not a rewrite
 
-- **Journal:** the 980 lines were split into 10 blocks along the original section boundaries. Each block was copied
+- **Journal:** the 980 lines were split into 9 blocks along the original section boundaries (the header plus the 10
+  sections; §1+§2 and §5+§6 each form one block). Each block was copied
   **byte-for-byte** (by a script, not retyped) into exactly one new file. New text (file headers, status notes, the new
   `Current state` and `Log`) was added only **between** blocks, never inside one.
 - **Production journal variant:** its 14 non-empty lines that occur nowhere in the Android-line journal are appended
@@ -32,7 +33,7 @@ the owner's spec v1.0 recorded on 2026-12-08 (CLAUDE.md `58dfad4…`, journal `a
 | Check | Result |
 |---|---|
 | Blocks partition the original journal (no gap, no overlap) | ok — lines 1–980 |
-| Each block verbatim and contiguous in its target | ok — 10/10 blocks |
+| Each block verbatim and contiguous in its target | ok — 9/9 blocks |
 | Every non-empty original line present at least as often as in the original | ok — 916 distinct lines |
 | Production-only journal lines kept verbatim | ok — 14/14 |
 | Android-line CLAUDE.md sentences | ok — 37: 34 verbatim, 3 superseded with reason |

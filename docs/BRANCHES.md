@@ -1,30 +1,33 @@
 # SNAPMON – branch directory, authority and recovery points
 
-**Orientation version:** 2026-12-08.1 (must match `CLAUDE.md`) · Verified: 2026-12-08 from `git ls-remote` / `git merge-base`.
-**Authority:** `project-context` — **PENDING, not published.** Interim authority: `feature/android-combat-lab`.
+**Orientation version:** 2026-12-08.2 (must match `CLAUDE.md`) · Verified 2026-12-08 with `git ls-remote` / `git merge-base`.
+**Authority:** `project-context` — **PUBLISHED** (docs-only orphan branch; this file is its branch directory).
 
 ## Active work (read this first)
 
 | | |
 |---|---|
-| **Active workstream** | PvE Combat Laboratory — Phase **4.0a** (documentation infrastructure) done, waiting for owner review |
+| **Active workstream** | PvE Combat Laboratory — Phase **4.0a** (documentation infrastructure) finalized; waiting for owner review |
 | **Target branch** | `feature/android-combat-lab` (created 2026-12-08 from `feature/android-village-lab` @ `aaec121`) |
+| **Documentation authority** | `project-context` (journal, branch directory, project reference, history, doc tools) |
 | **Paused (not abandoned)** | Village Laboratory — `feature/android-village-lab` @ `aaec121` |
 | **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs |
 | **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27) |
-| **Next gate** | Owner reviews 4.0a → approves `project-context` publication → 4.0b (decisions/data intake) |
+| **Next gate** | Owner reviews the published infrastructure and writes the ChatGPT-to-Claude prompt template → 4.0b |
 
 ## Branch directory
 
-| Branch | Role | Status / head | Push triggers | Who may push |
+"Recorded head" is checked by `node docs/tools/check-orientation.js --remote`; `moves` = expected to advance.
+
+| Branch | Role | Recorded head | Push triggers | Who may push |
 |---|---|---|---|---|
-| `project-context` | Proposed docs-only authority (`CLAUDE.md` + `docs/`), orphan, no workflows | **Not created** | nothing (no workflow matches) | only with approval (see below) |
-| `feature/android-combat-lab` | PvE Combat Lab (Phase 4) | active; base `aaec121` | `android-apk.yml` if `src/`, `tools/`, `tests/`, `content/`… change (docs-only: none) | sessions authorized for it |
-| `feature/android-village-lab` | Village Lab experiment (renderers A/B/C) | paused @ `aaec121`; build 26 CI-green, NOT a recovery point | `android-apk.yml` (path filter) | only with approval |
-| `ccr-6eaf78d0-vj87lh` | Former Android development line; build 22 code + recovery docs | frozen @ `b4033d2` (ancestor of both labs) | `android-apk.yml` (path filter) | only with approval |
-| `claude/snapmon-game-dev-7o667u` | Production = **default branch**; Pages serves the catalogue-only site | @ `5d9e1af` (v0.6.0 + catalogue-only site) | `pages.yml` on **any** push = website deploy | only with explicit approval |
-| `ccr-*`, `claude/new-session-*` | Harness session branches | never authoritative; `ccr-cb146870-2azjz7` = old copy of production | depends on name | assigned session only |
-| `feature/v0.*`, `feature/*` (others), `content/*`, `claude/*-v05*/v060` | Historical feature branches | all merged into production (checked 2026-12-08) | `lab.yml` on `feature/**` engine paths | do not use |
+| `project-context` | Documentation authority: `CLAUDE.md` + `docs/` orientation files only; orphan, no `.github/` | moves | nothing (no workflow files; no filter matches) | tasks that authorize `project-context` |
+| `feature/android-combat-lab` | PvE Combat Lab (Phase 4); development target; keeps bootstrap `CLAUDE.md` + subsystem docs, pointers instead of orientation copies | moves | `android-apk.yml` if `src/`, `tools/`, `tests/`, `content/`… change (docs-only: none) | tasks that authorize it |
+| `feature/android-village-lab` | Village Lab experiment (renderers A/B/C); paused; build 26 CI-green, NOT a recovery point | `aaec121` | `android-apk.yml` (path filter) | only with approval |
+| `ccr-6eaf78d0-vj87lh` | Former Android development line; build 22 code + recovery docs; frozen | `b4033d2` | `android-apk.yml` (path filter) | only with approval |
+| `claude/snapmon-game-dev-7o667u` | Production = **default branch**; Pages serves the catalogue-only site; its `CLAUDE.md`/journal are website-era (left unchanged by owner decision 2026-12-08) | `5d9e1af` | `pages.yml` on **any** push = website deploy | only with explicit approval |
+| `ccr-*`, `claude/new-session-*` | Harness session branches | never authoritative (`ccr-cb146870-2azjz7` = old copy of production) | depends on name | assigned session only |
+| `feature/v0.*`, other `feature/*`, `content/*`, `claude/*-v05*`/`*-v060` | Historical feature branches, all merged into production (checked 2026-12-08) | — | `lab.yml` on `feature/**` engine paths | do not use |
 
 Ancestry (2026-12-08): `ccr-6eaf78d0-vj87lh` ⊂ `feature/android-village-lab` ⊂ `feature/android-combat-lab`. Production
 has 2 commits not on the Android line (`49d9004`, `5d9e1af`); their code/workflow files are identical on the Android
@@ -47,37 +50,42 @@ variants on production; the journal variant is preserved in `docs/history/`).
 | `lab.yml` | push to `feature/**` touching recognition/lab files; manual | real-model recognition lab |
 | `android-milestone.yml`, `tag-release.yml` | manual only (run from the default branch) | milestone verify/publish; website tags |
 
-## Subsystem and workstream docs (`ref:path`, read with `git show origin/<ref>:<path>`)
+## Subsystem and workstream docs
 
-| Subsystem | Docs | Ref |
+Read with `git show refs/remotes/origin/<ref>:<path>` after `git fetch origin +refs/heads/<ref>:refs/remotes/origin/<ref>`.
+Every path below is verified by `node docs/tools/check-orientation.js --remote`; rows marked *planned* are not checked yet.
+
+| Subsystem | Ref | Paths |
 |---|---|---|
-| Project reference | `docs/project/*.md` | authority |
-| Android app, recovery | `docs/ANDROID.md`, `docs/RECOVERY.md`, `docs/milestones/` | Android line |
-| Recognition | `docs/RECOGNITION.md` | Android line |
-| Catalogue website | `docs/CATALOGUE.md` | Android line / production |
-| Curated writing | `docs/CONTENT_WRITING_GUIDE.md`, `docs/SNAPMON_WRITING_BIBLE.md`, `docs/review/COVERAGE.md` | Android line |
-| Website releases (legacy) | `docs/RELEASING.md` | production (Android-line copy differs slightly) |
-| Village Lab | `docs/village-lab/TECHNICAL_AUDIT.md`, `docs/village-lab/PROTOTYPE_REPORT.md` | `feature/android-village-lab` |
-| PvE Combat Lab | spec, decisions, identity data: **to be committed in 4.0b** (planned `docs/pve/`, `content/pve/`) | `feature/android-combat-lab` |
+| Project reference | `project-context` | `docs/project/OVERVIEW.md` `docs/project/RELEASE_HISTORY.md` `docs/project/ISSUES.md` `docs/project/TESTING.md` `docs/project/TECHNICAL_DECISIONS.md` |
+| Journal history, migration audit | `project-context` | `docs/history/JOURNAL_VOL1_2026-10-28_to_2026-11-30.md` `docs/history/PRESERVATION_AUDIT_4.0a.md` |
+| Overview for humans | `feature/android-combat-lab` | `README.md` |
+| Android app, recovery | `feature/android-combat-lab` | `docs/ANDROID.md` `docs/RECOVERY.md` `docs/milestones/NEXT-MILESTONE.md` `tools/android/recovery-points.json` |
+| Recognition | `feature/android-combat-lab` | `docs/RECOGNITION.md` |
+| Catalogue website | `feature/android-combat-lab` | `docs/CATALOGUE.md` |
+| Curated writing | `feature/android-combat-lab` | `docs/CONTENT_WRITING_GUIDE.md` `docs/SNAPMON_WRITING_BIBLE.md` `docs/review/COVERAGE.md` |
+| Website releases (legacy) | `claude/snapmon-game-dev-7o667u` | `docs/RELEASING.md` |
+| Village Lab | `feature/android-village-lab` | `docs/village-lab/TECHNICAL_AUDIT.md` `docs/village-lab/PROTOTYPE_REPORT.md` |
+| PvE Combat Lab | `feature/android-combat-lab` | *planned* (4.0b): spec, decision log and identity data under `docs/pve/` and `content/pve/` |
 
 ## Authority and synchronization
 
-- **Proposal (needs owner approval):** create `project-context` as an orphan branch that holds only `CLAUDE.md` and
-  `docs/` orientation files (`docs/BRANCHES.md`, `docs/DEVELOPMENT_JOURNAL.md`, `docs/project/`, `docs/history/`,
-  `docs/tools/`). No `.github/`, so no workflow can ever run on it, and no workflow's branch filter matches its name.
-  Commands, checks and follow-up steps: `docs/history/PRESERVATION_AUDIT_4.0a.md` → "Publication proposal".
-- After publication, code branches keep the bootstrap `CLAUDE.md` and their subsystem docs. Orientation updates are
-  committed to `project-context` (fetch first; append-only journal; one writer at a time). Code commits stay on the
-  workstream branch.
-- **Until then:** these files live on `feature/android-combat-lab` only. Other branches still carry the old
-  `CLAUDE.md` and journal; changing them (including the default branch) needs separate approval.
+- `project-context` holds the only journal and branch directory. Development branches keep the bootstrap `CLAUDE.md`
+  (a byte-identical copy of the authority's) and their subsystem docs. Their `docs/DEVELOPMENT_JOURNAL.md` and
+  `docs/BRANCHES.md` are short pointers to the authority.
+- Writes follow `CLAUDE.md` §3 (authorization model) and §4 (end-of-work procedure): fetch with an explicit refspec,
+  use a detached worktree, run the checks, push with an explicit refspec, verify with `git ls-remote`. One writer at a
+  time. A rejected push → fetch + merge, never force.
+- Published 2026-12-08 as an import commit (files byte-identical to `feature/android-combat-lab` @ `a4ebe41`) plus a
+  finalization commit. Record: `docs/history/PRESERVATION_AUDIT_4.0a.md`.
 
 ## Registering a new branch, workstream or subsystem
 
-1. Owner approves the branch name and base; verify the base with `git ls-remote` and `git merge-base`.
-2. Add a row to "Branch directory" (role, base, push triggers, who may push). If it becomes the active workstream,
-   update "Active work".
-3. Put the subsystem's spec and decision log on its own branch, under `docs/<subsystem>/`, and add a row to
-   "Subsystem and workstream docs". Do not copy long specs into orientation files.
-4. Bump "Orientation version" (here and in `CLAUDE.md`) only when the startup procedure or the authority changes.
-5. Log the change in the journal; publish via "Authority and synchronization".
+1. The owner approves the branch name and base. Verify the base with `git ls-remote` and `git merge-base`.
+2. Add a row to "Branch directory": role, recorded head (`moves` if active), push triggers (check the workflow
+   filters), who may push. If it becomes the active workstream, update "Active work" (target branch, next gate).
+3. Keep the subsystem's spec and decision log on its development branch under `docs/<subsystem>/`. Add a row to
+   "Subsystem and workstream docs" with the exact ref and every path. Do not copy long specs into orientation files.
+4. When a branch is paused, frozen or merged, replace `moves` with its head and update its role.
+5. Run `node docs/tools/check-orientation.js --remote` (all refs and paths resolve, recorded heads match). Bump
+   "Orientation version" only together with a `CLAUDE.md` change. Log the change in the journal.

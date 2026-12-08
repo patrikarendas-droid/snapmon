@@ -1,4 +1,11 @@
 {
+  "baseline": {
+    "commits": [
+      "a4ebe41c1da1303bdcfcbe905c2aac54e4bb312a",
+      "9722e010929e42c4d128d06030dde4752b6f1e00"
+    ],
+    "note": "a4ebe41 = owner-approved checkpoint on feature/android-combat-lab; 9722e01 = project-context import commit with byte-identical files. The verifier reads the new files from the first one available locally."
+  },
   "source": {
     "file": "docs/DEVELOPMENT_JOURNAL.md",
     "ref": "feature/android-village-lab@aaec121",

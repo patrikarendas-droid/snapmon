@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4.0a). Authority `project-context`: PENDING; interim authority `feature/android-combat-lab`.*
+*Updated 2026-12-08 (Phase 4.0a finalized). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -26,14 +26,15 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   plan v0.1 was accepted with the owner's response v1.2, which answers all 25 open questions (including the changed
   Second Wind rule). Those files are not in the repository yet; they are committed in 4.0b. **No engine code exists.**
   Existing hunting combat stays mechanically unchanged and separate from PvE.
-- **Phase 4.0a (this change):** orientation system and lossless documentation reorganization, prepared on
-  `feature/android-combat-lab`; `project-context` publication awaits approval.
-- **Next:** owner reviews 4.0a and writes the ChatGPT-to-Claude prompt template → approve `project-context` →
-  4.0b (record decisions, import spec + identity JSON verbatim, validator, read-only object-ID investigation) → 4A
-  foundation → 4B primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends with tests,
-  journal, checkpoint and an owner gate.
-- **Needs approval:** creating/pushing `project-context`; any change to other branches (incl. the default branch's
-  `CLAUDE.md`); any merge, release, tag, deployment or recovery-point promotion.
+- **Phase 4.0a — documentation infrastructure: done, published.** `project-context` is the authority (orientation
+  version 2026-12-08.2). `feature/android-combat-lab` keeps the bootstrap `CLAUDE.md` + subsystem docs, with pointers
+  instead of orientation copies. The production/default branch is deliberately unchanged (owner decision 2026-12-08).
+- **Next:** owner reviews the published infrastructure and writes the ChatGPT-to-Claude prompt template → 4.0b (record
+  decisions, import spec + identity JSON verbatim, validator, read-only object-ID investigation) → 4A foundation → 4B
+  primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends with tests, journal, checkpoint
+  and an owner gate.
+- **Needs approval:** starting 4.0b; any change to other branches (incl. the default branch's `CLAUDE.md` and
+  `pages.yml`); any merge, release, tag, deployment or recovery-point promotion.
 
 ## Log
 
@@ -56,6 +57,16 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   Docs only; no code, test or workflow changes. Commit `942ec73` pushed; 0 workflow runs (docs-only paths); fast logic
   suite exit 0. Read-only orientation demonstrated from a fresh clone of the stale default branch (audit §3).
   Pending owner approval: `project-context` publication and the follow-ups in audit §5.
+- **2026-12-08 — Phase 4.0a finalized: `project-context` published (owner-approved).** Orphan docs-only branch: an import
+  commit byte-identical to `feature/android-combat-lab` @ `a4ebe41`, then finalization (orientation version
+  2026-12-08.2, status PUBLISHED). New: `docs/tools/orient.sh` (read-only startup; explicit refspecs; detects failed
+  fetches, stale refs, missing files and unpublished status; stops with `ORIENTATION FAILED`); `CLAUDE.md` §3
+  authorization model and §4 end-of-work procedure; `check-orientation.js --remote` (branch heads, every subsystem
+  `ref:path`, CLAUDE.md paths on the target branch, bootstrap copy identical) plus authority path guard and
+  permanent-rules guard (`docs/history/permanent-rules-baseline-2026-12-08.md`, `rule-changes.json`);
+  `verify-preservation.js` now reads the migration from a fixed baseline commit. Correction: the migration moved **9**
+  blocks (header + 10 sections; §1+§2 and §5+§6 each one block), not 10 as first reported. `feature/android-combat-lab`:
+  orientation copies replaced by pointers; `CLAUDE.md` synced. Commits and verification: audit §7.
 
 ## History volumes
 
