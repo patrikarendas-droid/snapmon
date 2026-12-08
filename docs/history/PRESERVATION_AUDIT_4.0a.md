@@ -123,3 +123,42 @@ history on other branches is unaffected.
   there sees no pointer; the prompt template is the fallback until approved bootstrap updates exist.
 - The history volume keeps old "current"/"next" wording as history. Its header says so, and the authoritative current
   state is only `## Current state`.
+
+## 7. Publication and finalization (2026-12-08, owner-approved)
+
+Correction to sections 2–3 above (first written 2026-12-08): the journal was moved as **9 blocks** (header + 10 sections;
+§1+§2 and §5+§6 each one block), not 10. Sections 2–3 were corrected before publication; the mapping file always had 9.
+
+| Step | Ref / commit | Evidence |
+|---|---|---|
+| Import (orphan, files byte-identical to `a4ebe41`) | `project-context` `9722e01` | `git diff a4ebe41 9722e01 -- <13 files>` empty |
+| Publish: version 2026-12-08.2, PUBLISHED, `orient.sh`, authorization model, end-of-work procedure, `--remote` checks, rules guard, fixed baseline | `project-context` `8859118` | §2 permanent rules byte-identical to `a4ebe41` |
+| Pointers on the development branch; bootstrap `CLAUDE.md` synced | `feature/android-combat-lab` `6bc1d43` | `--remote`: CLAUDE.md byte-identical |
+| Tool fixes found by the first `--remote` run (CI table parsed as branch rows; `pipefail`) | `project-context` `1cc5f55` | 30/30 remote checks ok |
+
+- **Permissions/CI:** both pushes accepted by the cloud harness (explicit refspecs; `git ls-remote` = local HEAD each time).
+  GitHub Actions: 0 runs for `project-context` and for `feature/android-combat-lab`; the last runs anywhere are from
+  2026-11-30 (village lab). Untouched: `feature/android-village-lab` `aaec121`, `ccr-6eaf78d0-vj87lh` `b4033d2`,
+  production `5d9e1af`, all 48 tag refs.
+- **`check-orientation.js --remote`:** versions/status consistent; authority tree = 16 orientation files only; 38/38
+  baseline rule sentences present; every branch in the directory fetched exactly and recorded heads equal origin; all
+  subsystem paths resolve on their refs (20 paths, 9 rows; PvE row planned); all 20 code/subsystem paths named in
+  `CLAUDE.md` resolve on the target branch; bootstrap copy identical. Startup reading ≈ 4.6k tokens (chars/4):
+  CLAUDE.md ≈ 3.1k (complete rules + authorization + procedures, by owner decision), BRANCHES slice ≈ 0.8k, current
+  state ≈ 0.7k.
+- **Startup demonstration** (fresh `git clone --depth 1` → default branch `claude/snapmon-game-dev-7o667u` @ `5d9e1af`,
+  website-era CLAUDE.md): the `CLAUDE.md` §1 command printed checkout, authority `1cc5f55` / 2026-12-08.2 PUBLISHED,
+  "local CLAUDE.md: no version line -> STALE", target `feature/android-combat-lab` @ `6bc1d43` with its log, the note
+  that the checkout is not the target, the branch directory slice and current state, then `ORIENTATION OK` (exit 0).
+  The clone was unchanged afterwards.
+- **Failure handling** (exit 1 each): missing authority branch → "does not exist on origin"; origin URL unreachable →
+  "cannot reach origin (git ls-remote failed)"; a branch without orientation files → "authority file missing"; a local
+  fixture repository whose `project-context` is the old PENDING version → "authority status is not PUBLISHED". The
+  stale-ref and failed-fetch branches of the script are code-reviewed, not reproduced (they need a server that answers
+  `ls-remote` but not `fetch`). Observed: with this git version a failed fetch clears `FETCH_HEAD`; the old procedure's
+  real weakness was its `||` fallback to a second branch.
+- **Fixed-baseline audit:** in a clone of `project-context` alone, `verify-preservation.js` first stops with the exact
+  fetch command (exit 2), and after it passes against baseline `9722e01` (a4ebe41 is not in that clone). A simulated
+  edit of a living document does not affect the fixed-baseline check.
+- **Maintenance procedure exercised:** the tool fix (`1cc5f55`) and this record were published with `CLAUDE.md` §4 step 2
+  (explicit-refspec fetch, detached worktree, checks, explicit-refspec push, `ls-remote` verification).

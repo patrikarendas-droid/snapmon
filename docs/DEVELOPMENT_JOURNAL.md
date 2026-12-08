@@ -67,6 +67,12 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   `verify-preservation.js` now reads the migration from a fixed baseline commit. Correction: the migration moved **9**
   blocks (header + 10 sections; §1+§2 and §5+§6 each one block), not 10 as first reported. `feature/android-combat-lab`:
   orientation copies replaced by pointers; `CLAUDE.md` synced. Commits and verification: audit §7.
+- **2026-12-08 — Phase 4.0a verified after publication.** Published: `project-context` (`9722e01` import, `8859118`
+  publish, `1cc5f55` tool fixes), `feature/android-combat-lab` `6bc1d43` (pointers, synced CLAUDE.md). 0 workflow runs;
+  other branches and tags untouched. `check-orientation.js --remote` 30/30 ok; startup demonstrated from a fresh clone
+  of the stale default branch (`ORIENTATION OK`); failure cases stop with `ORIENTATION FAILED`; fixed-baseline audit
+  reproduced from a `project-context`-only clone. Details: `docs/history/PRESERVATION_AUDIT_4.0a.md` §7. Phone: not
+  applicable (docs only). Next: owner review + prompt template; 4.0b not started.
 
 ## History volumes
 
