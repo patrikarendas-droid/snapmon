@@ -160,6 +160,82 @@ const at = e => e.t / 1000;
 { const { ev } = lab([st(50, 'B1', 'burn', 'A1', { coefPm: 250 }), opsAt(350, 'A1', 'B1', [{ op: 'status', kind: 'burn', coef_pm: 250, to: 'target' }])]);
   eq(dmgOn(ev, 'B1').map(at), [150, 250, 350, 450, 550, 650], 're-applying Burn after its final tick (same timestamp, before the expiry) re-arms ticking: 450/550/650'); }
 
+/* ---------- 4B corrections (owner 4B gate; D-039 Poison copy/transfer/cap, D-040 conversion budget, D-043 shields) ---------- */
+const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(e => [at(e), e.actor, e.raw_milli]);
+{ // copy keeps the REMAINING duration: Poison 2 × 10 raw on B1 at 10 (expires 410); A2 copies at 300 → expires 410, one tick (400)
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { coefPm: 100, stacks: 2 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
+  const ap = ev.find(e => e.type === 'status_apply' && e.target === 'B2');
+  ok(ap.expiresAt === U(410) && ap.stacks === 2, 'Poison copy at 300 keeps the remaining 110 units (expires 410), not a fresh 400 (was 700 before the correction)');
+  eq(dmgOn(ev, 'B2').map(e => [at(e), e.actor, e.actual]), [[400, 'A2', vsD(20000)]], 'the copy ticks once at 400 (copier A2 owns it; no free bonus tick before expiry 410)'); }
+{ // copy into an EXISTING pool: the shared expiry becomes max(current, carried) — never a fresh full 400
+  const { ev } = lab([st(0, 'B2', 'poison', 'A3', { coefPm: 100 }), st(250, 'B1', 'poison', 'A1', { coefPm: 100, stacks: 2 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
+  const s2 = ev.find(e => e.type === 'status_stack' && e.target === 'B2');
+  ok(s2.expiresAt === U(650) && s2.added === 2 && s2.stacks === 3, 'existing pool on B2 (expires 400) + copy carrying 350 remaining (to 650) → shared expiry 650 = max(400, 650), not 700');
+  eq(rawOn(ev, 'B2', 300), [[400, 'A3', 10000], [400, 'A2', 20000], [500, 'A3', 10000], [500, 'A2', 20000], [600, 'A3', 10000], [600, 'A2', 20000]], 'ticks continue on the old 100-cadence (400/500/600 ≤ 650), one packet per source'); }
+{ const { ev } = lab([st(200, 'B2', 'poison', 'A3', { coefPm: 100 }), st(30, 'B1', 'poison', 'A1', { coefPm: 100 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
+  ok(ev.find(e => e.type === 'status_stack' && e.target === 'B2').expiresAt === U(600), 'a SHORTER carried duration (B1 expires 430) never shortens the existing pool on B2 (stays 600)'); }
+{ // mixed potencies: B1 carries 10 raw (A1) + 50 raw (A3); A2 copies at 30 with 75 % potency → stacks 7.5 + 37.5 raw, both owned by A2
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 10000 }), st(20, 'B1', 'poison', 'A3', { potency: 50000 }), opsAt(30, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1, potency_bp: 7500 }])]);
+  const ap = ev.find(e => e.type === 'status_apply' && e.target === 'B2');
+  eq(ap.potencies, [7500, 37500], 'mixed-potency copy keeps each stack\'s own potency × 75 % (7.5 / 37.5 raw), not the first stack\'s');
+  eq(dmgOn(ev, 'B2').map(e => [at(e), e.actor, e.raw_milli, e.actual]), [[130, 'A2', 45000, vsD(45000)], [230, 'A2', 45000, vsD(45000)], [330, 'A2', 45000, vsD(45000)]],
+    'copy owned by the copier A2: one packet 45 raw → 30 per tick; remaining duration 420 − 30 = 390 → expires 420 → ticks 130/230/330'); }
+{ // transfer: 75 % potency AND duration, original owners kept per stack; Fluid Motion-style 100 % keeps both exactly
+  const tr = extra => lab([st(10, 'A1', 'poison', 'B1', { potency: 10000 }), st(20, 'A1', 'poison', 'B3', { potency: 30000 }), opsAt(100, 'A1', 'B2', [Object.assign({ op: 'transfer', kind: 'poison', from: 'self', to: 'target' }, extra)])]).ev;
+  let ev = tr({});
+  ok(ev.find(e => e.type === 'status_apply' && e.target === 'B2').expiresAt === U(340), 'transfer ×0.75: remaining 420 − 100 = 320 → 240 → expires 340 (not a fresh 400 → 500)');
+  eq(rawOn(ev, 'B2'), [[200, 'B1', 7500], [200, 'B3', 22500], [300, 'B1', 7500], [300, 'B3', 22500]], 'transferred stacks keep their original owners B1/B3 at 75 % potency (7.5 / 22.5 raw); ticks 200/300');
+  ok(ev.filter(e => e.status === 'poison' && e.target === 'B2' && /status_(apply|stack)/.test(e.type)).length === 1, 'one application event for the whole transferred pool');
+  ev = tr({ ratio_bp: 10000 });
+  eq(rawOn(ev, 'B2'), [[200, 'B1', 10000], [200, 'B3', 30000], [300, 'B1', 10000], [300, 'B3', 30000], [400, 'B1', 10000], [400, 'B3', 30000]], 'transfer at 100 % (future Fluid Motion exception): potency and remaining duration (to 420) unchanged'); }
+{ const { ev } = lab([st(0, 'A1', 'bleed', 'B1', { potency: 5000 }), opsAt(50, 'A1', 'B2', [{ op: 'transfer', kind: 'bleed', from: 'self', to: 'target' }])]);
+  eq(rawOn(ev, 'B2'), [[150, 'B1', 3000], [250, 'B1', 1000]], 'Bleed transfer: pool 5 × 75 % = 3.75 → 3 whole units (floor, never rounded up), owner kept; 3 → 1 → 0'); }
+{ // zero-added capped reapplication: no refresh, no stack event (D-010/D-011)
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { coefPm: 100, stacks: 20 }), st(300, 'B1', 'poison', 'A1', { coefPm: 100 })]);
+  const ig = ev.find(e => e.type === 'status_ignored');
+  ok(ig && ig.reason === 'capped' && at(ig) === 300 && !ev.some(e => e.type === 'status_stack'), 'capped Poison re-applied at 300: status_ignored (capped), no stack event');
+  eq(dmgOn(ev, 'B1').map(at), [110, 210, 310, 410], 'the shared duration is NOT refreshed (still expires 410; was 700 before the correction)'); }
+{ // a paid reaction that would only add capped Poison is a no-op: skipped, not charged (D-011)
+  const sc = actorsP => lab([st(5, 'B1', 'poison', 'A2', { coefPm: 100, stacks: 20 }), basicAt(20, 'A1', 'B1'), basicAt(30, 'A1', 'B2')], { actors: { A1: { stats: { speed: 1, hp: 100000 }, passives: ['lab.p.toxic_touch'] } } });
+  const { ev, b } = sc();
+  ok(ev.some(e => e.type === 'reaction_skip' && e.def === 'lab.p.toxic_touch' && e.reason === 'no_effect' && at(e) === 20), 'hit on the capped target: the Poison reaction is skipped as no_effect');
+  ok(ev.some(e => e.type === 'status_apply' && e.status === 'poison' && e.target === 'B2' && at(e) === 30) && b.summary().chain.paid.A === 1, 'hit on B2 (room): the reaction applies 1 stack; team A paid exactly 1 activation in total'); }
+{ // conversion keeps the finite raw budget exactly: tiny budget → nothing
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 1 }), opsAt(350, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  const cv = ev.find(e => e.type === 'status_convert');
+  ok(cv.budget === 1 && cv.total === 0 && !ev.some(e => e.status === 'burn') && dmgOn(ev, 'B1').every(e => at(e) < 350), 'convert a 1-milli budget (1 tick left): 60 % → 0 → no Burn, no packets (was 3 × 1 milli before)'); }
+{ const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 8 }), opsAt(150, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  const cv = ev.find(e => e.type === 'status_convert');
+  ok(cv.budget === 24 && cv.total === 14, 'Poison 8 milli × 3 remaining ticks = 24 → 60 % = 14.4 → 14 milli (floor)');
+  eq(rawOn(ev, 'B1', 150), [[250, 'A1', 5], [350, 'A1', 5], [450, 'A1', 4]], 'uneven split by largest remainder, residual to the EARLIEST ticks: 5 + 5 + 4 = 14 exactly (round(14/3) = 5 × 3 = 15 before)');
+  ok(dmgOn(ev, 'B1').filter(e => at(e) > 150).every(e => e.actual === 1), 'final mitigated rounding is separate: each positive packet still deals the minimum 1 HP (D-034 rule, not part of the raw budget)'); }
+{ const { ev } = lab([st(50, 'B1', 'burn', 'A1', { potency: 11001 }), opsAt(100, 'A1', 'B1', [{ op: 'convert', kind: 'burn', into: 'shock', to: 'target' }])]);
+  const cv = ev.find(e => e.type === 'status_convert'), p = rawOn(ev, 'B1', 100);
+  ok(cv.budget === 33003 && cv.total === 19801, 'Burn 11.001 raw × 3 = 33.003 → 60 % = 19.801 raw');
+  eq(p.map(x => x[2]), [2201, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200], 'Shock: 9 pulse packets, residual 1 milli on the first pulse; sum 19,801 exactly');
+  eq([...new Set(p.map(x => x[0]))], [200, 300, 400], 'three ticks of three pulses at 200/300/400'); }
+{ const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 8 }), opsAt(150, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]), opsAt(260, 'A2', 'B1', [{ op: 'copy', kind: 'burn', from: 'target', to: 'all_enemies', count: 1 }])]);
+  eq(rawOn(ev, 'B2'), [[360, 'A2', 5]], 'copying a converted Burn after its first tick carries the remaining schedule (5, 4) and duration (to 450): one tick of 5 at 360'); }
+{ // mixed-type direct hit (physical basic + fire Empowerment component) → ONE packet typed by the hit's authored type → ONE reflection
+  const { ev } = lab([st(5, 'B1', 'reflect', 'B1'), st(6, 'A1', 'empowerment', 'A1', { type: 'fire' }), basicAt(20, 'A1', 'B1')]);
+  const hitD = dmgOn(ev, 'B1'), refl = ev.filter(e => e.type === 'damage' && e.source === 'reflected');
+  ok(hitD.length === 1 && hitD[0].actual === rhu(110 * 200, 300) && hitD[0].damage_type === 'physical', 'mixed hit: raw 80 + 30 = 110 → 73, one damage event typed physical (the hit\'s authored type)');
+  ok(refl.length === 1 && refl[0].target === 'A1' && refl[0].damage_type === 'physical' && refl[0].raw_milli === 18250 && refl[0].actual === vsD(18250), 'exactly one reflection packet: 25 % of 73 = 18.25 raw, physical, ordinary Defense → 12'); }
+{ // shields: zero-capacity grant under Corrosion (1 point × 1/1.25 = 0.8 → 0)
+  const { ev } = lab([st(5, 'B1', 'corrosion', 'A1'), { at: 10, op: 'shield', actor: 'B1', owner: 'B2', points: 1 }, basicAt(20, 'A1', 'B1')]);
+  const br = ev.find(e => e.type === 'shield_break'), d = dmgOn(ev, 'B1');
+  ok(!ev.some(e => e.type === 'shield_absorb') && br && br.actor === 'A1' && br.owner === 'B2' && br.absorbed === 0, '1-point shield under Corrosion: capacity 0 → exhausted by the hit with NO absorb event; break attributed to the attacker A1 (owner B2, absorbed 0)');
+  ok(d[0].actual === 53 && d[0].absorbed === 0, 'the full 53 reaches HP'); }
+{ const { ev } = lab([st(5, 'B1', 'corrosion', 'A1'), { at: 10, op: 'shield', actor: 'B1', owner: 'B2', points: 70 }, basicAt(20, 'A1', 'B1'), basicAt(30, 'A1', 'B1')]);
+  const ab = ev.filter(e => e.type === 'shield_absorb');
+  eq(ab.map(e => [e.absorbed, e.grants.map(g => [g.owner, g.absorbed, g.consumed]), e.remaining]), [[53, [['B2', 53, 67]], 3], [2, [['B2', 2, 3]], 0]],
+    'Corrosion 1.25: 53 absorbed costs ceil(66.25) = 67 of 70 points; the 3 left absorb floor(2.4) = 2 and break');
+  ok(dmgOn(ev, 'B1').map(e => e.actual).join() === '51' && ev.filter(e => e.type === 'shield_break').length === 1, 'second hit: 51 HP damage, one break'); }
+{ const { ev } = lab([{ at: 10, op: 'shield', actor: 'B1', owner: 'B2', points: 7, eff_bp: 11500 }, { at: 20, op: 'damage', actor: 'B1', owner: 'A1', raw_milli: 10500 }]);
+  const ab = ev.find(e => e.type === 'shield_absorb'), br = ev.find(e => e.type === 'shield_break');
+  ok(ab && ab.absorbed === 7 && ab.grants[0].consumed === 7 && br && br.actor === 'A1' && br.absorbed === 7 && !dmgOn(ev, 'B1').length,
+    'efficiency 115 %: a 7-point grant (capacity 8) absorbing 7 uses ceil(7 × 0.8696) = 7 points → that partial absorption empties it and now emits a break (was removed silently)'); }
+
 /* ---------- controls and timeline effects; control uptime (D3) ---------- */
 { const { b } = lab([st(0, 'B1', 'haste', 'B1')], { until: 300 }); const rc = b.events().filter(e => e.type === 'rate_change' && e.actor === 'B1').map(e => [at(e), e.rate_bp]);
   eq(rc, [[0, 12500], [200, 10000]], 'Haste effect: rate 125 % for 200 units, then back to 100 %'); }

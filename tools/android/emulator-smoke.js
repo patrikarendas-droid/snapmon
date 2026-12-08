@@ -17,6 +17,7 @@
        code saves; the current code (FORWARD_APK, higher again) gets everything back; a lower versionCode is refused
        and the save survives that; after uninstall + clean install the Settings backup code restores everything
      → Village Laboratory (dev-only experiment, step 6e): A/B/C + all interiors, real tap/swipe/Back key, memory, benchmark
+     → Combat Laboratory (dev-only, Phase 4E-1, step 6f): determinism = Node, real taps, replay in Node, Back, timing
    Usage: node tools/android/emulator-smoke.js <apk> [<newer-apk>] <screenshot-dir>
           (env RECOVERY_APK, FORWARD_APK, RECOVERY_COMMIT for the recovery drill)
    Writes <screenshot-dir>/emulator-report.md (every check with its result). */
@@ -384,6 +385,64 @@ const READ_RICH = `want => { ${PAGE_CANON}
     note(`process memory (PSS): ${mem0} MB before the lab, ${JSON.stringify(memDuring)} MB inside, ${mem1} MB after leaving; recognition ${rec0.ms} ms before, ${rec1.ms} ms after`);
     ok(!rec1.error && rec1.decision, `recognition still works after the lab in the real WebView (${rec1.ms} ms; before ${rec0.ms} ms)`);
     ok(fp1 === fp0, 'the save is unchanged by the lab (everything but the time-based HP and timestamp)');
+    await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devOpen = false; persist(true); });
+  }
+
+  // 6f. Combat Laboratory (developer-only, Phase 4E-1) in the real Android WebView: Settings → Developer & testing →
+  //     Combat Laboratory; the determinism check (fixed recorded battles) must give EXACTLY the fingerprints Node computes
+  //     now with the same engine; a recorded lab battle replays to the same fingerprint in Node; one turn by REAL taps
+  //     (action, target card, Confirm); playback; the hardware Back key goes target choice → battle → presets → Settings;
+  //     engine time per decision measured in the WebView; the save is untouched. Emulator ≠ phone.
+  {
+    const LM = require('../../src/combat-lab/model.js'), PE = require('../../src/pve/index.js');
+    const nodeDet = LM.determinism(require('../../src/combat-lab/expected.js'));
+    await page.evaluate(() => { document.querySelector('#overlay').innerHTML = ''; closeSheet(); const S = window.__snapmon.S; S.settings.devUnlocked = true; S.settings.devOpen = true; persist(true); });
+    const fpSave = () => page.evaluate(() => { const c = JSON.parse(JSON.stringify(window.__snapmon.S)); delete c.lastTick; delete c.hp; return JSON.stringify(c); });
+    const fp0 = await fpSave();
+    await page.evaluate(() => window.__snapmon.actions.settings());
+    await page.click('#combatLabCard [data-act="combatLab"]');
+    await page.waitForFunction(() => window.CombatLab && window.CombatLab.isOpen(), null, { timeout: 30000 }).catch(() => {});
+    ok(await page.evaluate(() => !!(window.CombatLab && window.CombatLab.isOpen())), 'Combat Laboratory opens from Settings → Developer & testing in the real app');
+    shot('emulator-combat-lab-chooser');
+    const t0 = Date.now(), wv = await page.evaluate(() => { const t = performance.now(), r = window.CombatLab.debug.determinism(); r.ms = performance.now() - t; return r; });
+    await anrCheck('combat lab determinism', false);
+    ok(wv.matches === wv.total && wv.replayOk && wv.digest === nodeDet.digest && wv.rows.every((r, i) => r.fingerprint === nodeDet.rows[i].fingerprint && r.events === nodeDet.rows[i].events),
+      `determinism: ${wv.matches}/${wv.total} recorded battles in the Android WebView give exactly the Node fingerprints and event counts (digest ${wv.digest} = Node ${nodeDet.digest})`);
+    note(`combat lab determinism check in the emulator WebView: ${wv.ms.toFixed(0)} ms for ${wv.total} full battles + replays (wall ${Date.now() - t0} ms; emulator, NOT a phone)`);
+    // a battle with real taps
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await sleep(1500);
+    await page.evaluate(() => window.CombatLab.debug.skip()); await sleep(300);
+    if ((await page.evaluate(() => window.CombatLab.debug.state().request.slot)) === 'bonus') { await page.evaluate(() => document.querySelector('#clab [data-c="skipBonus"]').click()); await sleep(1500); await page.evaluate(() => window.CombatLab.debug.skip()); }
+    tryAdb('shell uiautomator dump /sdcard/ui.xml');
+    const wvb = (tryAdb('shell cat /sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]/) || [0, 0, 0]).slice(1).map(Number);
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const realTap = async sel => { const r = await page.evaluate(sel => { const e = document.querySelector(sel); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, sel); adb(`shell input tap ${Math.round(wvb[0] + r.x * dpr)} ${Math.round(wvb[1] + r.y * dpr)}`); await sleep(700); };
+    await realTap('#clab .clab-act[data-k="basic"]');
+    const tg = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id));
+    if (tg.length) await realTap('#clab-' + tg[tg.length - 1]);
+    const sel = await page.evaluate(() => window.CombatLab.debug.state().sel);
+    ok(tg.length >= 1 && sel && sel.action === 'basic' && sel.targets && sel.targets[0] === tg[tg.length - 1], `a REAL tap chooses Basic attack and a REAL tap on a highlighted combatant card selects the target (${tg})`);
+    shot('emulator-combat-lab-target');
+    await realTap('#clab [data-c="confirm"]');
+    const played = await page.evaluate(() => window.CombatLab.debug.state());
+    ok(played.log > 2 || played.playing, 'a REAL tap on Confirm resolves the turn and plays it back');
+    await sleep(1500); shot('emulator-combat-lab-playback');
+    // the rest of the battle on auto, then the record replays in Node to the same fingerprint
+    await page.evaluate(() => { const D = window.CombatLab.debug; document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });
+    for (let i = 0; i < 60; i++) { const x = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (x.status === 'ended' && !x.playing) break; await sleep(250); }
+    const fpW = await page.evaluate(() => window.CombatLab.debug.fingerprint()), recW = await page.evaluate(() => window.CombatLab.debug.record());
+    const nodeRep = PE.sim.replay(recW, LM.profile());
+    ok(nodeRep.ok && nodeRep.fingerprint === fpW, `the battle played in the WebView replays in Node to the same fingerprint (${fpW})`);
+    const meas = await page.evaluate(() => window.CombatLab.debug.measures());
+    const ms = meas.map(m => m.engineMs).sort((a, b) => a - b);
+    note(`combat lab engine time per decision in the emulator WebView: median ${ms[ms.length >> 1].toFixed(1)} ms, max ${ms[ms.length - 1].toFixed(1)} ms over ${ms.length} decisions (the auto-played remainder is one long decision; emulator, NOT a phone)`);
+    fs.writeFileSync(path.join(outDir, 'combat-lab-emulator.json'), JSON.stringify({ note: 'Android emulator WebView — NOT phone measurements', determinism: { ms: wv.ms, digest: wv.digest, matches: wv.matches, total: wv.total }, decisions: meas }, null, 1));
+    shot('emulator-combat-lab-outcome');
+    const b1 = await pressBack(page, 900), s1 = await page.evaluate(() => window.CombatLab.debug.state());
+    const b2 = await pressBack(page, 900);
+    ok(b1 === 'handled' && s1 && s1.screen === 'chooser' && b2 === 'handled' && await page.evaluate(() => !window.CombatLab.isOpen() && !document.getElementById('clab') && /Settings/.test(document.querySelector('#sheet').textContent)), 'the hardware Back key goes battle → presets → Settings (never leaves the app)');
+    await page.evaluate(() => closeSheet()); await sleep(500);
+    ok(await fpSave() === fp0, 'the save is unchanged by the Combat Laboratory');
     await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devOpen = false; persist(true); });
   }
 

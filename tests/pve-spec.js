@@ -1,5 +1,5 @@
 // PvE specification and decision log (Phase 4.0b): verbatim sources unchanged; SPEC.md v1.1 = spec v1.0 plus ONLY the
-// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-037 once each,
+// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-045 once each,
 // with the owner's 25 answers verbatim; every amendment cites existing decisions; D-018 (Second Wind) is the changed rule.
 // Usage: node tests/pve-spec.js
 'use strict';
@@ -33,7 +33,7 @@ ok(kept.join('\n') === v10, 'SPEC.md without its amendment blocks (and with the 
 // DECISIONS.md
 const dec = R('docs/pve/DECISIONS.md'), resp = R('docs/pve/sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt');
 const ids = [...dec.matchAll(/^### (D-\d{3}) · /mg)].map(m => m[1]);
-const want = Array.from({ length: 37 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
+const want = Array.from({ length: 45 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
 ok(JSON.stringify(ids) === JSON.stringify(want), `decision log has ${want[0]}…${want[want.length - 1]} exactly once each, in order`);
 const secC = resp.slice(resp.indexOf('C. ANSWERS TO ALL 25 QUESTIONS'), resp.indexOf('D. TECHNICAL / TEST REQUIREMENTS'));
 const answers = secC.split('\n').map(l => l.trim().match(/^(\d+)\. (.*)$/)).filter(Boolean);
@@ -51,6 +51,10 @@ ok(/### D-031 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*released capacity stays availabl
   const part = (x, y) => b4.slice(b4.indexOf(x), b4.indexOf(y, b4.indexOf(x))).trim();
   ok([part('Turn-order ties', 'Basic attack Energy recovery'), part('Basic attack Energy recovery', 'Other findings'), part('Other findings', 'Record the approved clarifications')].every(q => dec.includes('```text\n' + q + '\n```')), 'the 4A-acceptance decisions appear verbatim in D-035…D-037');
   ok(/### D-035 · Neutral turn-order tie-breaking[\s\S]*Event-order contract/.test(dec) && /\*\*Tie order changed:\*\*/.test(R('docs/pve/SPEC.md')), 'D-035 records the event-order contract; SPEC.md marks the changed tie order'); }
+{ const b5 = R('docs/pve/sources/Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt').split('\n'), L = (x, y) => b5.slice(x - 1, y).join('\n');
+  const quotes = [L(5, 17), L(58, 59), L(61, 62), b5[28], b5[18], b5[20], L(23, 27), L(31, 52), b5[62], L(115, 124), L(152, 158)];
+  ok(quotes.every(q => dec.includes('```text\n' + q + '\n```')), 'the 4B-acceptance decisions and deferred items appear verbatim in D-038…D-045');
+  ok(/### D-040 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*largest remainder[^\n]*no minimum potency/.test(dec) && /### D-045 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*primaryEffect review[^\n]*Phase 6/.test(dec), 'D-040 (exact conversion budget) and D-045 (deferred items) recorded'); }
 ok(/### D-026 · Post-capture PvE identity boundary/.test(dec) && /never influence the existing pre-capture hunt/.test(dec), 'post-capture PvE identity boundary recorded (D-026)');
 
 console.log(errors.length ? `\n${errors.length} PvE spec check(s) FAILED` : '\nall PvE spec checks passed');

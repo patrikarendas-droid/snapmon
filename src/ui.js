@@ -1222,6 +1222,7 @@ function developerHTML() {
     ${perfHTML()}
     ${devToolsHTML()}
     ${villageLabHTML()}
+    ${combatLabHTML()}
     ${ftSummaryHTML()}
     <div class="row wrap"><button class="btn small grow" data-act="ftExport" data-arg="new">Copy new results (${ftNew().length})</button><button class="btn small" data-act="ftExport" data-arg="all">Copy whole log</button><button class="btn small danger" data-act="ftClear">Clear log</button></div>
     <div class="row wrap"><button class="btn small" data-act="engineRedownload">Delete saved engine files</button><span class="small muted grow" id="devLoadMs">${loadTimesText()}</span></div>
@@ -1257,6 +1258,35 @@ function openVillageLab() {
     if (villageLabBusy()) return;
     window.VillageLab.open({ devOn: () => DEV_TOOLS === true && devOn(), busy: villageLabBusy, toast, onExit: () => settingsSheet() });
   }, () => toast('The Village Laboratory is not part of this build.', 'bad'));
+}
+
+/* ---------- Combat Laboratory (EXPERIMENTAL, developer-only; feature/android-combat-lab, Phase 4E-1) ----------
+   The PvE engine (src/pve/) with synthetic test presets (src/combat-lab/). Loaded lazily, only when DEV_TOOLS is true
+   and the developer tools are unlocked; a release build does not contain the files (tools/android/build-web.js).
+   Memory only: it never reads or writes the save. It cannot open during a hunt, a scan, an encounter or a battle. */
+function combatLabHTML() {
+  return `<div class="card stack dev-tool" id="combatLabCard"><b>Combat Laboratory (EXPERIMENTAL)</b>
+      <p class="small muted" style="margin:0">The new PvE combat engine with synthetic test presets: manual turns, timeline, statuses, Chain Capacity, replay and a determinism check. Nothing there is saved or affects your game.</p>
+      <button class="btn small ecto" data-act="combatLab">Open Combat Laboratory</button></div>`;
+}
+const CLAB_FILES = ['pve/core.js', 'pve/profile.js', 'pve/damage.js', 'pve/actions.js', 'pve/effects.js', 'pve/ops.js', 'pve/chain.js', 'pve/passives.js', 'pve/battle.js', 'pve/sim.js', 'pve/scenarios.js', 'pve/profile-p0.js',
+  'combat-lab/model.js', 'combat-lab/expected.js', 'combat-lab/host.js'];
+let clabLoading = null;
+function loadCombatLab() {
+  if (!clabLoading) clabLoading = CLAB_FILES.reduce((p, f) => p.then(() => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'src/' + f; s.async = false;
+    s.onload = res; s.onerror = () => { clabLoading = null; rej(new Error('missing ' + f)); }; document.head.appendChild(s);
+  })), Promise.resolve());
+  return clabLoading;
+}
+function openCombatLab() {
+  if (DEV_TOOLS !== true || !devOn()) return;
+  if (villageLabBusy()) { toast('Finish the current hunt or battle first.', 'bad'); return; }
+  closeSheet();
+  loadCombatLab().then(() => {
+    if (villageLabBusy()) return;
+    window.CombatLab.open({ devOn: () => DEV_TOOLS === true && devOn(), busy: villageLabBusy, toast, onExit: () => settingsSheet() });
+  }, () => toast('The Combat Laboratory is not part of this build.', 'bad'));
 }
 
 /* ---------- developer tools: custom encounter, give items, God Mode (2026-11-26) ----------
@@ -1398,6 +1428,7 @@ const actions = {
   devSpawn() { devSpawnAction(); },
   devGrant() { devGrantAction(); },
   villageLab() { openVillageLab(); },
+  combatLab() { openCombatLab(); },
   toggleForceCPU(_, el) { S.settings.forceCPU = !S.settings.forceCPU; persist(); setSwitch(el, S.settings.forceCPU); Engine.setForceCPU(S.settings.forceCPU); Engine.load(); },
   toggleClipGPU(_, el) { if (!Platform.assets.webgpu && !S.settings.clipGPU) { toast('Not available in the Android app (the WebGPU runtime is not packaged).'); return; } S.settings.clipGPU = !S.settings.clipGPU; persist(); setSwitch(el, S.settings.clipGPU); Engine.setClipGPU(S.settings.clipGPU); Engine.load(); },
   perfExport() {
@@ -1527,6 +1558,7 @@ const Nav = (() => {
   // returns 'handled' (something was closed), 'armed' (exit toast shown) or 'exit'
   function back() {
     if (window.VillageLab && window.VillageLab.isOpen()) return window.VillageLab.back(); // developer lab: it handles its own levels, never 'exit'
+    if (window.CombatLab && window.CombatLab.isOpen()) return window.CombatLab.back();   // developer lab (PvE): its own levels, never 'exit'
     if ($('#sheet').innerHTML) { closeSheet(); return 'handled'; }
     if ($('#overlay').innerHTML) {
       if (Platform.camera.isOpen() || $('#camVideo')) { closeCamera(); return 'handled'; }

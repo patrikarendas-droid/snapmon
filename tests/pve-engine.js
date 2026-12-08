@@ -290,11 +290,18 @@ for (const name of ['3v1-boss', '3v15-swarm', '5v10', '2v2']) {
   const bad = files.filter(f => /Math\.random|Date\.|new Date|performance\.|localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|document\.|window\.|process\.|require\((?!'\.\/)/.test(code(f)));
   ok(files.length >= 7 && bad.length === 0, `engine files (${files.length}) use no Math.random, clocks, storage, network, DOM or external modules` + (bad.length ? ': ' + bad.join(', ') : ''));
   const game = ['index.html', ...fs.readdirSync(path.join(ROOT, 'src')).filter(f => f.endsWith('.js')).map(f => 'src/' + f)];
-  const refs = game.filter(f => /src\/pve|PVE\.|\bPVE\b/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
-  ok(refs.length === 0, `no game file (${game.length}, incl. index.html and the hunting combat in src/game.js) loads or references the PvE engine`);
+  // 4E-1: the ONLY reference allowed is the developer-only, lazily loaded Combat Laboratory block in src/ui.js (gated by
+  // DEV_TOOLS and the unlocked developer tools) plus its Back hook and action; everything else must stay free of it
+  const strip = (f, t) => f !== 'src/ui.js' ? t : t.replace(/\/\* ---------- Combat Laboratory \(EXPERIMENTAL[\s\S]*?(?=\/\* ---------- developer tools)/, '')
+    .replace(/\n\s*if \(window\.CombatLab && window\.CombatLab\.isOpen\(\)\) return window\.CombatLab\.back\(\);[^\n]*/, '').replace(/\n\s*combatLab\(\) \{ openCombatLab\(\); \},/, '');
+  const refs = game.filter(f => /src\/pve|pve\/|PVE\.|\bPVE\b|CombatLab|combat-lab/.test(strip(f, fs.readFileSync(path.join(ROOT, f), 'utf8'))));
+  ok(refs.length === 0, `no game file (${game.length}, incl. index.html and the hunting combat in src/game.js) loads or references the PvE engine outside the dev-only Combat Laboratory loader` + (refs.length ? ': ' + refs.join(', ') : ''));
+  const ui = fs.readFileSync(path.join(ROOT, 'src/ui.js'), 'utf8'), blk = (ui.match(/function openCombatLab\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  ok(/^function openCombatLab\(\) \{\n  if \(DEV_TOOLS !== true \|\| !devOn\(\)\) return;/.test(blk) && /loadCombatLab\(\)/.test(blk) && !/<script[^>]+(pve|combat-lab)/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')),
+    'the engine is loaded only lazily by openCombatLab(), which returns first unless DEV_TOOLS is true and the tools are unlocked; index.html loads none of it');
   const bw = fs.readFileSync(path.join(ROOT, 'tools/android/build-web.js'), 'utf8'), cw = fs.readFileSync(path.join(ROOT, 'tools/android/check-web.js'), 'utf8');
-  ok(/const PVE_DIR = path\.join\(ROOT, 'src', 'pve'\);/.test(bw) && bw.includes("f => !DEV && (f === LAB_DIR || f.startsWith(LAB_DIR + path.sep) || f === PVE_DIR || f.startsWith(PVE_DIR + path.sep))"), 'build-web.js leaves src/pve/ out of a package built without --dev-tools (verified locally: release copy 0 files, dev copy 8)');
-  ok(/walk\('src\/pve'\)/.test(cw) && /dev !== 'true' && pve\.length/.test(cw), 'check-web.js fails a DEV_TOOLS=false package that contains src/pve/'); }
+  ok(/const PVE_DIR = path\.join\(ROOT, 'src', 'pve'\);/.test(bw) && bw.includes("f => !DEV && (f === LAB_DIR || f.startsWith(LAB_DIR + path.sep) || f === PVE_DIR || f.startsWith(PVE_DIR + path.sep) || f === CLAB_DIR || f.startsWith(CLAB_DIR + path.sep))") && /const CLAB_DIR = path\.join\(ROOT, 'src', 'combat-lab'\);/.test(bw), 'build-web.js leaves src/pve/ and src/combat-lab/ out of a package built without --dev-tools');
+  ok(/walk\('src\/pve'\)/.test(cw) && /dev !== 'true' && pve\.length/.test(cw) && /walk\('src\/combat-lab'\)/.test(cw) && /dev !== 'true' && clab\.length/.test(cw), 'check-web.js fails a DEV_TOOLS=false package that contains src/pve/ or src/combat-lab/'); }
 
 console.log(errors.length ? `\n${errors.length} PvE engine check(s) FAILED` : '\nall PvE engine checks passed');
 process.exit(errors.length ? 1 : 0);

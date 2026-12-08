@@ -49,11 +49,13 @@ fs.mkdirSync(OUT, { recursive: true });
 
 /* ---- game code (same files as the website) ----
    The developer-only Village Laboratory (src/village-lab/, an experiment: three village renderers + Three.js) is
-   packaged ONLY with --dev-tools; a release-safe build leaves the whole folder out (check-web.js verifies it).
+   packaged ONLY with --dev-tools; a release-safe build leaves the whole folder out (check-web.js verifies it). The same
+   holds for the PvE engine (src/pve/) and the phone Combat Laboratory (src/combat-lab/, Phase 4E-1).
    The developer-only PvE Combat Laboratory engine (src/pve/, Phase 4, not used by the game) follows the same rule. */
 const LAB_DIR = path.join(ROOT, 'src', 'village-lab');
 const PVE_DIR = path.join(ROOT, 'src', 'pve');
-copyDir(path.join(ROOT, 'src'), path.join(OUT, 'src'), f => !DEV && (f === LAB_DIR || f.startsWith(LAB_DIR + path.sep) || f === PVE_DIR || f.startsWith(PVE_DIR + path.sep)));
+const CLAB_DIR = path.join(ROOT, 'src', 'combat-lab');
+copyDir(path.join(ROOT, 'src'), path.join(OUT, 'src'), f => !DEV && (f === LAB_DIR || f.startsWith(LAB_DIR + path.sep) || f === PVE_DIR || f.startsWith(PVE_DIR + path.sep) || f === CLAB_DIR || f.startsWith(CLAB_DIR + path.sep)));
 copy(path.join(ROOT, 'icon.svg'), path.join(OUT, 'icon.svg'));
 
 // DEV_TOOLS: one exact line in src/game.js; a release-safe build flips it to false

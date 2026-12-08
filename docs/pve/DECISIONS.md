@@ -301,3 +301,169 @@ Other findings
 - Keep full release-package isolation verification and actual Android runtime determinism as outstanding verification requirements.
 - All P0 numerical values remain provisional.
 ```
+
+### D-038 · P0 damage formula and modifier composition approved (provisional) [4B gate]
+
+- **Rule:** The exact P0 formula of `docs/pve/ENGINE.md` §7 is approved as the provisional working rule: Strength modifies Attack once; outgoing bonuses add, incoming modifiers multiply; penetration adds, capped at 100 %; one final half-up rounding per packet; each Shock pulse is its own packet; Poison is aggregated per source per tick; Bleed packets are source-attributed with largest-remainder allocation. Not final release balance.
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+1. Owner decisions at the 4B gate
+
+Approve the P0 damage formula and modifier composition documented in ENGINE.md §7, including:
+
+- Strength modifying Attack once.
+- Additive outgoing bonuses and multiplicative incoming modifiers.
+- Additive penetration capped at 100%.
+- One final half-up rounding per damage packet.
+- Individual Shock pulses as separate packets.
+- Poison aggregated per source per tick.
+- Source-attributed Bleed packets and deterministic largest-remainder allocation.
+
+These remain provisional working rules, not final release balance.
+```
+
+### D-039 · Poison copy/transfer carry the remaining duration and the individual stacks; capped reapplication adds nothing [4B correction (engine 0.6.0)]
+
+- **Rule:** Ordinary Poison application: added stacks refresh the shared duration to max(current expiry, now + 400) (never shortens). Copy/transfer carry the REMAINING duration (× durationBp / × 75 % for transfer, floor, min 1 unit) instead of a fresh 400; joining an existing pool, the shared expiry becomes max(current, carried) — never longer than either. Each copied/transferred stack keeps its own potency × ratio (floor, min 1 milli); copy assigns every stack to the copier, transfer keeps each stack's original owner; one application event per operation. A share of stacks (stacks_bp) takes the oldest stacks first. Bleed copy/transfer carry whole units × ratio (floor, min 1), never rounded up. Transfer ratio (default 75 %, spec §4.5) scales potency and duration; `potency_bp`/`duration_bp` (e.g. 10000 for the future Fluid Motion exception) override each. A Poison application that adds 0 stacks (cap 20) does not refresh and emits only `status_ignored` (reason capped); reactions can check `effects.poisonRoom` so a Poison-only reaction on a capped target is skipped as `no_effect` and not charged (D-011). An authored extend/refresh remains a separate op. Tests: `tests/pve-effects.js` "4B corrections".
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+- Poison transfer and copy must not inadvertently reset the copied/transferred effect to a fresh full 400-unit duration when the operation specifies reduced remaining duration. Preserve the approved ordinary new-stack refresh behavior separately. Define and test interaction with an existing Poison pool without silently inventing extra duration.
+- Copying mixed-potency Poison stacks must not assign every copied stack the first stack's potency. Preserve or correctly scale the selected individual stack potencies. Copy ownership belongs to the copier; transfer preserves original source attribution.
+```
+
+```text
+- Verify transfer potency and duration scaling against the authored rules, including the future 100% Fluid Motion exception.
+- Check zero-added capped Poison reapplication against D-010/D-011. Ordinary new-stack refresh requires actual added stacks; a separately authored extension or refresh may still apply. Avoid meaningless paid activations.
+```
+
+```text
+8. Approve copy/transfer semantics subject to the corrections in section 3.
+```
+
+### D-040 · Conversion keeps its finite raw budget exactly; conversion into Poison/Bleed deferred to Alchemical (4D) [4B correction (engine 0.6.0) / 4D]
+
+- **Rule:** Conversion into Burn or Shock: total = floor(remaining raw budget × 60 %); the total is split over the 3 ticks (Shock: 3 × 3 pulse packets) by largest remainder with equal weights, residual milli to the EARLIEST packets; no minimum potency, so the scheduled raw sum equals the total exactly (a zero total applies nothing; a zero-raw packet deals nothing). Final mitigated rounding (one half-up rounding, minimum 1 HP per positive packet, D-034/D-038) is a separate, later step and is not part of the raw budget. A `status_convert` event records budget, total and schedule. Copy/transfer of a converted status carry its remaining schedule scaled entry by entry (floor). Merging into an existing same-kind status follows ordinary D-010 reapplication with the floor mean per tick (residual not carried; flagged in ENGINE.md §16). Conversion into Poison/Bleed stays unimplemented until the Alchemical specialization (4D): initial raw budget 60 % of the actual remaining raw damage over three ticks, Poison keeps stack identity, Bleed keeps diminishing damage; the exact normalization and expiry policy goes to the owner before implementation; no free ticks, no silent budget increase.
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+Conversion into Poison and Bleed is deferred until the Alchemical specialization in 4D. The intended initial raw converted budget remains 60% of the consumed status's actual remaining raw damage, distributed over three ticks. Poison should retain its stack identity; Bleed should retain diminishing damage. Prepare the exact normalization and expiry policy for review before implementation. Do not introduce free additional ticks or silently increase the converted budget.
+```
+
+```text
+- Burn/Shock conversion must not increase the initial finite raw budget through rounding or minimum-potency enforcement. Allocate residual raw units deterministically. Explicitly distinguish this from final mitigated damage rounding. Test very small budgets and uneven allocations.
+```
+
+```text
+10. Accept current Burn/Shock conversion coverage temporarily.
+```
+
+### D-041 · Reflection keeps the received damage type, ordinary Defense; mixed-type hits reflect once [4B gate]
+
+- **Rule:** Reflection is a non-direct packet against the attacker with ordinary Defense mitigation and the received damage type. A direct hit is always ONE packet (D-038) whose `damage` event carries the hit's authored damage type, even when an extra component (e.g. typed Empowerment) has another type; reflection uses that type and produces exactly one reflection packet per HP-loss event (no per-component duplication). Tested.
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+Reflection retains the received damage type and uses ordinary Defense mitigation. For mixed-type direct hits, explicitly document the reflected type selection without duplicating reflection packets.
+```
+
+```text
+6. Approve reflection as above.
+```
+
+### D-042 · Empowerment retained after a full miss; consumed on the first successful eligible direct hit [4B gate]
+
+- **Rule:** An attack whose every hit misses keeps Empowerment (normal expiry 200 still applies); the first landed eligible direct hit consumes it. A hit blocked by Barrier or absorbed by Shield is a landed hit (consumes it).
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+Empowerment is retained after an entirely missed attack, subject to normal expiry, and consumed on the first successful eligible direct hit. Barrier or Shield preventing HP damage does not make that landed hit a miss.
+```
+
+```text
+7. Approve Empowerment as above.
+```
+
+### D-043 · Newest Taunt replaces; same-timestamp follow-up batch approved; explicit recovery/expiry roots retained [4B gate]
+
+- **Rule:** Taunt: newest replaces the previous one; only chosen single-target offensive actions are constrained. D-035 point 7 (follow-up batch at the same timestamp keeps T's priority; extra actions cannot manipulate it) is approved. Every recovery boundary and expiry keeps its own explicit root; an empty-root optimization is deferred until measurements warrant it and must then preserve semantics, capacity, replay and diagnostics.
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+The newest Taunt replaces the previous one. Retain the approved chosen-action targeting restrictions.
+
+Approve the same-timestamp follow-up turn-group rule, preserving priority and preventing extra actions from manipulating it.
+
+Retain explicit recovery and expiry roots for now. Defer empty-root optimization until measured performance warrants it. Any future optimization must preserve simulation semantics, capacity, replay and diagnostic consistency.
+```
+
+```text
+11. Approve newest Taunt replacing previous, with chosen-action restrictions.
+```
+
+```text
+17. Retain explicit roots.
+```
+
+### D-044 · ENGINE.md §15 interpretations reviewed (4B) [4B gate]
+
+- **Rule:** All 18 interpretations of ENGINE.md §15 are approved or accepted as listed, with these conditions: Regenerative's additive timed healing stays an authored exception to strongest-wins Regeneration (4C); copy/transfer only with the D-039 corrections; Burn/Shock conversion accepted temporarily (D-040); defeat snapshots all marks and status provenance later authored triggers need; first-living-ally called attacks are a synthetic fixture only (real abilities define eligibility). Shield edge cases verified (D-039 test block): fractional consumption under Corrosion, zero-capacity grants exhausted without an absorb event, break attributed to the packet's actor; `shield_absorb` lists only grants with positive absorption; a partial absorption that empties a grant (efficiency > 100 %) now emits `shield_break` (was removed silently — corrected).
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+2. Review of ENGINE.md §15 interpretations
+
+1. Approve ordinary strongest-wins Regeneration. Explicitly preserve authored exceptions, particularly Regenerative's additive timed healing.
+2. Approve integer Bleed pool and source attribution.
+3. Approve Poison per source and Shock per pulse.
+4. Approve ordinary mitigation for status damage, bypassing Guard and Barrier but not Shield.
+5. Approve shield consumption rounding and overflow behavior; test fractional consumption and positive absorption attribution.
+6. Approve reflection as above.
+7. Approve Empowerment as above.
+8. Approve copy/transfer semantics subject to the corrections in section 3.
+9. Approve detonation attribution to the detonating actor.
+10. Accept current Burn/Shock conversion coverage temporarily.
+11. Approve newest Taunt replacing previous, with chosen-action restrictions.
+12. Approve Stun until consumed and cleansable Freeze.
+13. Approve interception of eligible single-target direct hits only.
+14. Approve effect clearing on defeat; snapshot all relevant marks and status provenance needed by later authored triggers.
+15. Accept first living ally selection as a synthetic fixture only. Real called-attack abilities define eligibility and choice.
+16. Approve living-owner reaction matching for the current authored rules.
+17. Retain explicit roots.
+18. Approve Safety Net's teammate definition including self.
+
+Record these decisions and deferred requirements in new dated decision entries and corresponding spec amendments. Preserve source history.
+```
+
+```text
+- Verify fractional shield-consumption edge cases, zero actual absorption and break attribution.
+```
+
+### D-045 · Phase 4E-1 early playable phone Combat Laboratory; presentation rules; deferred items [4E-1]
+
+- **Rule:** Scope as quoted: a developer-only, lazy-loaded, memory-only Combat Laboratory in the Android debug APK (Settings → Developer & testing), running the same engine as Node; synthetic presets; manual decisions; AI through the legal decision interface; timeline; inspection; Chain Capacity display; log; seed/restart/replay; clipboard export; accelerating chain playback (P0 seed: faster after 3 and after 10 reactions) that never changes outcomes, time, RNG or fingerprints. Deferred (recorded, not implemented): Alchemical Poison/Bleed conversion normalization (4D); explicit primaryEffect review before Resonant Relic; legacy object IDs (Phase 6); full registry balance diagnostics (after 4C); release-package isolation and real-phone determinism until verified.
+- **Owner decision (verbatim, Owner_Phase_4B_Acceptance_and_4E1_Brief_2026-12-08.txt):**
+
+```text
+6. Combat presentation and enjoyment
+
+Implement a minimal but readable event playback system, including our approved accelerating chain presentation:
+
+- Early chain events remain individually understandable.
+- Longer repeated chains progressively accelerate or compress their presentation.
+- Provide a faster playback option and a way to skip lengthy playback to its resolved summary.
+- Retain the full event log and important outcome information.
+- Clearly show when a chain terminates and why.
+- Presentation speed, skipping and animations must never alter engine outcomes, simulated time, RNG or replay fingerprints.
+```
+
+```text
+Record all deferred items, including:
+
+- Alchemical Poison/Bleed conversion normalization in 4D.
+- Explicit primaryEffect review before Resonant Relic implementation.
+- Legacy object ID integration in Phase 6.
+- Full registry balance diagnostics.
+- Release isolation or real-phone verification still outstanding.
+```

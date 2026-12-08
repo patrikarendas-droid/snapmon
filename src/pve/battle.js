@@ -17,7 +17,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.5.0-4B';
+  const ENGINE_VERSION = '0.6.0-4E1';
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
 
@@ -191,7 +191,7 @@
           case 'outgoing_mod': return hooks.setOutgoingMod(e.actor, e.key, e.bp);
           case 'evasion': return hooks.setEvasion(e.actor, e.bp);
           case 'status': ctx.effects.apply(a, e.kind, Object.assign({ owner: e.owner || null, source: 'lab' }, e.params || {})); return;
-          case 'shield': ctx.ops.shieldGain(e.owner || null, a, e.points, { source: 'lab' }); return;
+          case 'shield': ctx.ops.shieldGain(e.owner || null, a, e.points, { source: 'lab', effBp: e.eff_bp }); return;
           case 'damage': ctx.ops.statusDamage(e.owner || null, a, e.raw_milli, e.type || 'physical', { source: 'lab' }); return;
           case 'ops': ctx.ops.runOps(e.ops, { actor: a, target: e.target ? byId[e.target] : null, targets: e.target ? [e.target] : [], action: 'lab', source: 'lab' }); return; // fixture: any op list as `actor`
           default: throw new Error('unknown lab op ' + e.op);

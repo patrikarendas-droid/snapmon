@@ -1,0 +1,172 @@
+We have reviewed Phase 4B and accept the combat architecture, effects implementation, Chain Capacity foundation, turn-order correction and reported diagnostic results, subject to the focused corrections below.
+
+The mirror-match improvements are satisfactory. Do not introduce further artificial balancing restrictions.
+
+1. Owner decisions at the 4B gate
+
+Approve the P0 damage formula and modifier composition documented in ENGINE.md §7, including:
+
+- Strength modifying Attack once.
+- Additive outgoing bonuses and multiplicative incoming modifiers.
+- Additive penetration capped at 100%.
+- One final half-up rounding per damage packet.
+- Individual Shock pulses as separate packets.
+- Poison aggregated per source per tick.
+- Source-attributed Bleed packets and deterministic largest-remainder allocation.
+
+These remain provisional working rules, not final release balance.
+
+Reflection retains the received damage type and uses ordinary Defense mitigation. For mixed-type direct hits, explicitly document the reflected type selection without duplicating reflection packets.
+
+Empowerment is retained after an entirely missed attack, subject to normal expiry, and consumed on the first successful eligible direct hit. Barrier or Shield preventing HP damage does not make that landed hit a miss.
+
+The newest Taunt replaces the previous one. Retain the approved chosen-action targeting restrictions.
+
+Approve the same-timestamp follow-up turn-group rule, preserving priority and preventing extra actions from manipulating it.
+
+Retain explicit recovery and expiry roots for now. Defer empty-root optimization until measured performance warrants it. Any future optimization must preserve simulation semantics, capacity, replay and diagnostic consistency.
+
+Conversion into Poison and Bleed is deferred until the Alchemical specialization in 4D. The intended initial raw converted budget remains 60% of the consumed status's actual remaining raw damage, distributed over three ticks. Poison should retain its stack identity; Bleed should retain diminishing damage. Prepare the exact normalization and expiry policy for review before implementation. Do not introduce free additional ticks or silently increase the converted budget.
+
+2. Review of ENGINE.md §15 interpretations
+
+1. Approve ordinary strongest-wins Regeneration. Explicitly preserve authored exceptions, particularly Regenerative's additive timed healing.
+2. Approve integer Bleed pool and source attribution.
+3. Approve Poison per source and Shock per pulse.
+4. Approve ordinary mitigation for status damage, bypassing Guard and Barrier but not Shield.
+5. Approve shield consumption rounding and overflow behavior; test fractional consumption and positive absorption attribution.
+6. Approve reflection as above.
+7. Approve Empowerment as above.
+8. Approve copy/transfer semantics subject to the corrections in section 3.
+9. Approve detonation attribution to the detonating actor.
+10. Accept current Burn/Shock conversion coverage temporarily.
+11. Approve newest Taunt replacing previous, with chosen-action restrictions.
+12. Approve Stun until consumed and cleansable Freeze.
+13. Approve interception of eligible single-target direct hits only.
+14. Approve effect clearing on defeat; snapshot all relevant marks and status provenance needed by later authored triggers.
+15. Accept first living ally selection as a synthetic fixture only. Real called-attack abilities define eligibility and choice.
+16. Approve living-owner reaction matching for the current authored rules.
+17. Retain explicit roots.
+18. Approve Safety Net's teammate definition including self.
+
+Record these decisions and deferred requirements in new dated decision entries and corresponding spec amendments. Preserve source history.
+
+3. Focused corrections before phone-lab work
+
+Our independent inspection of effects.js identified these potential implementation inconsistencies. Verify them with focused reproductions and correct any confirmed defects:
+
+- Poison transfer and copy must not inadvertently reset the copied/transferred effect to a fresh full 400-unit duration when the operation specifies reduced remaining duration. Preserve the approved ordinary new-stack refresh behavior separately. Define and test interaction with an existing Poison pool without silently inventing extra duration.
+- Copying mixed-potency Poison stacks must not assign every copied stack the first stack's potency. Preserve or correctly scale the selected individual stack potencies. Copy ownership belongs to the copier; transfer preserves original source attribution.
+- Burn/Shock conversion must not increase the initial finite raw budget through rounding or minimum-potency enforcement. Allocate residual raw units deterministically. Explicitly distinguish this from final mitigated damage rounding. Test very small budgets and uneven allocations.
+- Verify transfer potency and duration scaling against the authored rules, including the future 100% Fluid Motion exception.
+- Check zero-added capped Poison reapplication against D-010/D-011. Ordinary new-stack refresh requires actual added stacks; a separately authored extension or refresh may still apply. Avoid meaningless paid activations.
+- Verify fractional shield-consumption edge cases, zero actual absorption and break attribution.
+
+Keep corrections narrowly scoped. Do not implement the full registry or specializations to resolve them.
+
+4. Session orientation and authorization
+
+Recheck the repository, authoritative documentation, branch, HEAD and worktree using the established project-context orientation procedure. Require successful orientation and follow the current authoritative CLAUDE.md.
+
+WRITE ACCESS:
+
+- Development branch "feature/android-combat-lab", strictly within the approved 4B corrections and Phase 4E-1 scope.
+- Documentation authority "project-context", orientation documents only.
+
+Edits, commits, pushes and normal automated CI within the authorized scope are permitted. No unrelated branch changes, cross-branch merges, tags, releases, deployments, workflow dispatches or recovery-point promotions.
+
+5. Task — Phase 4E-1: Early Playable Phone Combat Laboratory
+
+Implement the previously approved minimal dev-only Combat Laboratory accessible through Settings in the Android debug APK.
+
+The purpose is to let the owner experience the actual combat engine on a phone before implementing the full ability registry.
+
+Include:
+
+- Scenario selection using abstract combatants and clearly labeled synthetic abilities.
+- Manual player action and target selection, with legal choices, Energy costs, cooldowns and short effect explanations.
+- Enemy AI using the existing legal decision interface.
+- Continuously updated upcoming-turn timeline.
+- Readable HP, Shield, Energy, relevant optional resources and status information.
+- Inspectable effects, remaining durations and source information.
+- Both teams' Chain Capacity, remaining budgets and chain length displayed during reactions.
+- Scrollable combat log distinguishing attacks, hits, misses, damage, healing, overhealing, shields, statuses and reactions.
+- Seed display, restart with the same seed, new-seed restart, and replay using the existing deterministic engine.
+- Clipboard export of compact diagnostics and replay records.
+- Safe exit and restart behavior, without modifying persistent game state.
+
+Use the same engine as Node. Do not implement a separate phone combat simulator.
+
+Scenario coverage
+
+Provide a manageable set of selectable presets that collectively allow the owner to experience:
+
+- Ordinary basic combat and Energy management.
+- Different Speed values and timeline manipulation.
+- Damage-over-time and control.
+- Healing, shielding and defensive interactions.
+- A powerful finite reaction chain, including the synthetic Prism Circuit.
+- Asymmetric encounters, including a boss or swarm.
+
+These are test presets, not approved final monster builds. Make their synthetic nature clear.
+
+Do not build the full build editor or large simulation UI yet; those belong to 4E-2.
+
+6. Combat presentation and enjoyment
+
+Implement a minimal but readable event playback system, including our approved accelerating chain presentation:
+
+- Early chain events remain individually understandable.
+- Longer repeated chains progressively accelerate or compress their presentation.
+- Provide a faster playback option and a way to skip lengthy playback to its resolved summary.
+- Retain the full event log and important outcome information.
+- Clearly show when a chain terminates and why.
+- Presentation speed, skipping and animations must never alter engine outcomes, simulated time, RNG or replay fingerprints.
+
+Prefer clean, responsive phone-first interaction over polished final game art. Reuse existing project conventions where appropriate without coupling the lab to live hunting combat.
+
+Account for smaller screens and large rosters. Inspect actual rendered layout and test overflow, scrolling, target selection and Back/Close behavior.
+
+7. Isolation and verification
+
+The laboratory must remain developer-only, lazy-loaded and memory-only.
+
+Do not change live hunting, recognition, capture mechanics, saved monsters, village functionality, permissions, signing or production gameplay.
+
+No new dependencies without approval.
+
+Run relevant engine, UI, replay, packaging and existing regression tests. Include independent expected outcomes for corrected mechanics.
+
+Address the outstanding complete release-package isolation verification if the environment supports it. Otherwise report the precise blocker.
+
+Verify the same recorded battle produces the same result and fingerprint in Node and the Android WebView/emulator. Provide an accessible deterministic comparison test for the owner's real phone, since emulator evidence is not real-phone verification.
+
+Measure phone/emulator responsiveness where possible, distinguishing measured results from estimates. Do not claim real-device verification before the owner performs it.
+
+8. Documentation maintenance
+
+Follow the current authoritative CLAUDE.md end-of-work workflow.
+
+Update the PvE specification, decision log, engine/laboratory documentation, central development journal, current state and subsystem directory where applicable.
+
+Record all deferred items, including:
+
+- Alchemical Poison/Bleed conversion normalization in 4D.
+- Explicit primaryEffect review before Resonant Relic implementation.
+- Legacy object ID integration in Phase 6.
+- Full registry balance diagnostics.
+- Release isolation or real-phone verification still outstanding.
+
+Run both authority documentation verification tools successfully before committing or pushing. Use fail-closed sequencing and verify actual remote branch heads.
+
+9. Report and stopping point
+
+Provide the completed implementation report, corrected mechanics and test evidence, scenario descriptions, UI limitations, regression and CI results, documentation publication status and outstanding decisions.
+
+Provide the exact debug APK artifact and download link, installation/update instructions preserving existing progress, instructions for entering the Combat Laboratory, and a practical real-phone playtest checklist.
+
+Stop at the Phase 4E-1 approval gate.
+
+Do not begin Phase 4C or promote the build to a recovery point without owner approval.
+
+Player enjoyment, creative experimentation and earned power fantasy remain the highest design priorities.

@@ -1,0 +1,8 @@
+/* GENERATED in Node by tools/pve/lab-expected.js — do not edit by hand. Expected results of the Combat Laboratory
+   determinism check (engine 0.6.0-4E1, profile hash f89cf5f78998d677); the phone recomputes and compares. */
+(function (root) {
+  'use strict';
+  const X = {"engine":"0.6.0-4E1","profile_hash":"f89cf5f78998d677","digest":"0ea272173bc1ec2b","cases":[{"id":"basics#1","fingerprint":"809c74d34368e84f","outcome":"win:A","events":474},{"id":"basics#2","fingerprint":"1c0de5a79500eaa1","outcome":"win:A","events":515},{"id":"speed#1","fingerprint":"b8e6f5b0da186b4e","outcome":"win:A","events":436},{"id":"speed#2","fingerprint":"ace60976271d6bf8","outcome":"win:A","events":776},{"id":"dot#1","fingerprint":"6b18908244a35da6","outcome":"win:B","events":431},{"id":"dot#2","fingerprint":"7604ce8dd43acbfa","outcome":"win:B","events":663},{"id":"defense#1","fingerprint":"d56d85b1a827d9e4","outcome":"win:A","events":433},{"id":"defense#2","fingerprint":"2e4ae48478b31495","outcome":"win:A","events":687},{"id":"prism#1","fingerprint":"2439cd96b80a6b58","outcome":"win:A","events":895},{"id":"prism#2","fingerprint":"401845910d60f68a","outcome":"win:A","events":1495},{"id":"boss#1","fingerprint":"932d7073913eda5f","outcome":"win:A","events":751},{"id":"boss#2","fingerprint":"6d7bcdd45c6ea3f0","outcome":"win:A","events":2191},{"id":"swarm#1","fingerprint":"474ce6f7a434cb72","outcome":"win:A","events":1714},{"id":"swarm#2","fingerprint":"4e7758f7641e4d43","outcome":"win:B","events":1878}]};
+  if (typeof module === 'object' && module.exports) module.exports = X;
+  else root.CombatLabExpected = X;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

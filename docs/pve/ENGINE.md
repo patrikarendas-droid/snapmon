@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-08: **engine 0.5.0-4B; Phase 4B implemented, waiting for the owner gate.**
+Status 2026-12-08: **engine 0.6.0-4E1; Phase 4B accepted (D-038–D-044) with the corrections below; Phase 4E-1 phone lab implemented, waiting for the owner gate.**
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -38,10 +38,13 @@ Status 2026-12-08: **engine 0.5.0-4B; Phase 4B implemented, waiting for the owne
 | `sim.js` | policies, runner, replay |
 | `scenarios.js` | built-in scenarios |
 | `index.js` | Node entry |
+| `profile-p0.js` | GENERATED copy of `content/pve/profiles/p0.json` for the WebView (`tools/pve/build-profile-js.js`) |
 
 - **Loading:** each file is UMD, so it loads with `require()` in Node and as a classic script in the WebView (`globalThis.PVE`).
-- **Isolation:** no game file loads it. `build-web.js` copies `src/pve/` only with `--dev-tools`, and `check-web.js`
-  rejects it in a `DEV_TOOLS=false` package. Full release-package verification is still outstanding (D-037).
+- **Isolation:** only the developer-only Combat Laboratory loader in `src/ui.js` loads it, lazily, when `DEV_TOOLS` is
+  true and the tools are unlocked (`docs/pve/LAB.md`). `build-web.js` copies `src/pve/` and `src/combat-lab/` only with
+  `--dev-tools`; `check-web.js` rejects them in a `DEV_TOOLS=false` package, and CI runs it on the full release
+  configuration and (via `check-apk.js`) on the unsigned release APK every run (D-037, D-045).
 
 ## 3. Determinism
 
@@ -185,7 +188,7 @@ magnitude, type, charges.
 |---|---|---|
 | strongest | Burn, Regeneration | one instance; a stronger potency replaces potency **and owner**; duration = max(remaining, new); the next tick is unchanged (D-010) |
 | pulses | Shock | one instance; the stronger packet (pulses × potency) wins; duration max |
-| stacks | Poison | per-stack owner and potency; new stacks refresh the shared duration to full (400); cap 20 (newest excess dropped) |
+| stacks | Poison | per-stack owner and potency; added stacks refresh the shared duration to max(current, now + 400) — or, for copy/transfer, max(current, now + carried remaining); cap 20 (newest excess dropped); 0 added → no refresh, `status_ignored` (D-039) |
 | pool | Bleed | whole-unit pool (raw rounded half up, min 1, cap 3 × max HP) with owner shares; no duration; removed at 0 (`depleted`) |
 | owner | Strength, Fortification, Precision, Focus, Evasion, Guard, Haste, Reflect, Resistance (per type), Vulnerability, Exposure, Chill, Hunt, Target | one instance per owner; same owner refreshes; the strongest live instance applies |
 | single | Decay, Corrosion, Freeze, Silence, Barrier, gauge lock, Stun · replace: Taunt, interception, Empowerment, Predictive Routing | one instance; refresh never shortens (Barrier: charges add up to 2) · newest replaces |
@@ -199,12 +202,18 @@ magnitude, type, charges.
   - cleanse: oldest harmful first, marks excluded, Poison as a whole pool;
   - dispel: oldest beneficial first;
   - consume (with remaining budget); extend;
-  - copy / spread: the copier owns the copy; potency and remaining duration × ratio, min 1 unit / 1 stack; ordinary
-    reapplication rules at the recipient; first tick one interval later;
-  - transfer: removes the original and re-applies it with the same owner, potency and remaining duration × 75 %;
+  - copy / spread: the copier owns every copied stack/share; each stack keeps its own potency × ratio (floor, min 1
+    milli), Bleed whole units × ratio (floor, min 1); remaining duration × ratio (floor, min 1 unit); `stacks_bp` takes
+    the oldest stacks first; joins an existing instance by the ordinary rules; first tick one interval later (D-039);
+  - transfer: removes the original and re-applies it with each stack's/share's ORIGINAL owner; potency and remaining
+    duration × 75 % (`ratio_bp`; `potency_bp` / `duration_bp` override each, 10000 = the future Fluid Motion rule);
+    one application event; no free tick (it may expire before its first tick) (D-039);
   - detonate: removes it; releases budget × ratio as one non-direct packet of its damage type, by the detonating actor;
-  - convert: budget × 60 % spread over 3 ticks of Burn or Shock.
-- **Remaining budget:** Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
+  - convert (Burn / Shock only): total = floor(budget × 60 %), split over 3 ticks (Shock 9 pulse packets) by largest
+    remainder, residual to the earliest packets, no minimum potency → the raw sum equals the total; `status_convert`
+    event; total 0 applies nothing. Merging into an existing same-kind status = ordinary D-010 reapplication with the
+    floor mean (D-040). Final mitigated rounding (min 1 HP per positive packet) is separate.
+- **Remaining budget:** a converted (scheduled) Burn/Shock = Σ of its remaining scheduled packets; Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
   Bleed = Σ of its decay sequence.
 - **Removal reasons:** expiry (`status_expire`), cleanse, dispel, consume, transfer, replacement, depleted, convert,
   defeat (`effects_cleared` with a snapshot).
@@ -216,7 +225,11 @@ magnitude, type, charges.
   - total capped at 100 % max HP: the excess is reported as `overflow`, and a gain at the cap is only `shield_overflow`;
   - oldest grant first. Capacity of a grant = floor(points × 10000 / consumption_bp), with Corrosion consumption
     ×1.25 and an optional trait replacement. If the remaining damage ≥ capacity the grant is exhausted (all points,
-    `shield_break`); otherwise it uses ceil(block × consumption / 10000) points;
+    `shield_break`); otherwise it uses ceil(block × consumption / 10000) points. A grant whose capacity is 0 (e.g. 1
+    point under Corrosion) is exhausted by any positive packet without absorbing (`shield_break` with `absorbed: 0`, no
+    absorb event). A partial absorption that uses the last point (efficiency > 100 %) is a break too (D-044);
+  - break and absorb events carry the packet's actor (attacker / status owner); `shield_absorb.grants` lists only grants
+    with positive absorption;
   - ONE `shield_absorb` per recipient per packet, with a per-grant breakdown (D-013); expiry is not a break.
 - **Barrier:** one charge prevents a whole eligible direct hit, after the hit is recorded and before the Shield. It
   emits `barrier_block` with no absorb event. Max 2 charges; duration 200.
@@ -224,7 +237,8 @@ magnitude, type, charges.
 - **Interception:** only a single-target direct hit; the protector must be alive and be neither attacker nor target;
   once per hit; finite charge; free redirect (D-012).
 - **Reflection** (`sys.reflect`): a paid reaction of the holder's side. It returns 25 % of the actual direct HP loss
-  as a non-direct packet of the same damage type against the attacker's defense (§16 Q3). Reflected damage is never
+  as a non-direct packet of the same damage type against the attacker's defense (D-041). A mixed-type direct hit is
+  one packet typed by the hit's authored type, so it reflects once, with that type. Reflected damage is never
   reflected again.
 - **Recoil:** a self-packet with ordinary mitigation that can be absorbed by Shield. Mutual defeat in one root → draw
   (tested).
@@ -276,7 +290,7 @@ magnitude, type, charges.
 | Attacks | `attack_initiated` (attempt; `called`), `hit` (chance_bp, crit), `avoided`, `critical_hit` |
 | Protection | `intercept`, `barrier_block`, `shield_absorb` (grants), `shield_break`, `shield_gain` / `shield_overflow` / `shield_expire` |
 | Damage and healing | `damage` (only positive HP loss: amount, absorbed, actual, overkill, direct, source, damage_type, marked), `heal`, `overheal`, `defeat` (+ marks), `effects_cleared` |
-| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `detonate` |
+| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty), `detonate` |
 | Resources and timeline | `resource_gain` / `resource_spend` / `resource_transfer`, `energy_gain` / `energy_spend` / `energy_transfer`, `rate_change`, `gauge_shift`, `gauge_shift_blocked`, `gauge_paused` / `gauge_resumed` |
 | Chain | `reaction`, `reaction_skip`, `reserve_release`, `called_attack`, `extra_turn_start` / `extra_turn_end` |
 | Turns and roots | `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
@@ -302,9 +316,10 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 - **Tools:**
   - `tools/pve/sim.js`: single runs, event logs, batches, replays;
   - `tools/pve/bias-report.js`: side bias;
-  - `tools/pve/diagnostics.js`: D1–D5 (`node --expose-gc`).
+  - `tools/pve/diagnostics.js`: D1–D5 (`node --expose-gc`);
+  - the phone Combat Laboratory (`src/combat-lab/`, `docs/pve/LAB.md`) drives the same engine in the WebView.
 
-## 15. Interpretations made in 4B (flagged for review; none is an approved rule yet)
+## 15. Interpretations made in 4B — reviewed by the owner (D-044; conditions there; item 8 with the D-039 corrections, item 10 temporarily)
 
 1. Regeneration follows the Burn rule (one strongest instance).
 2. Bleed pool in whole raw units; a separate packet per owner share.
@@ -328,14 +343,16 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 17. Every recovery boundary and expiry opens a root even if nothing reacts (D-003 / D-004 empty-root note).
 18. `lab.p.safety_net` treats the owner as a teammate (fixture only; 4C defines each ability).
 
-## 16. Questions for the owner (4B gate)
+## 16. Questions for the owner
 
-- **Q1** Review the exact formula, composition and rounding of §7. In particular: per-pulse rounding for Shock (3 × 5
-  vs 16) and per-owner packets for Poison and Bleed.
-- **Q2** How should conversion into Poison or Bleed be normalised to a finite budget (stack count / pool size)?
-- **Q3** Reflection: should it keep the received damage type, and should the attacker's Defense apply?
-- **Q4** Empowerment when the next attack misses completely: keep it (current) or consume it?
-- **Q5** Taunt from several sources: newest replaces (current), or keep a queue / the strongest?
-- **Q6** D-035 point 7 (follow-up batch at the same timestamp, same priority) is implemented and tested. Please confirm.
-- **Q7** Should empty recovery / expiry roots be skipped when no listener exists (performance only; no rule change)?
-- **Outstanding verifications (D-037):** a complete release build checked by `check-web.js`; determinism on the phone.
+Answered at the 4B gate: Q1 → D-038, Q2 → D-040 (deferred to 4D), Q3 → D-041, Q4 → D-042, Q5–Q7 → D-043.
+
+Open (4E-1 gate):
+- **Q8** Converting into a status the holder already has (e.g. Poison → Burn while a Burn exists) uses ordinary D-010
+  reapplication with the floor mean per tick (D-040). A weaker converted Burn can therefore extend an existing stronger
+  Burn's duration at the stronger potency (the ordinary D-010 effect). Keep, or should conversion never extend?
+- **Q9** A copy/transfer joining an existing Poison pool sets the shared expiry to max(current, carried) (D-039), so the
+  existing stacks can gain duration up to the carried remaining. Keep, or keep the pool's own expiry?
+- **Q10** A Poison `stacks_bp` share copies the OLDEST stacks first. Keep, or newest / strongest first?
+- **Outstanding verifications (D-037, D-045):** a complete release build checked by `check-web.js`; determinism on the
+  real phone (the lab's determinism check provides the comparison).

@@ -229,6 +229,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 > **[v1.1 · D-037]** Draw (mutual defeat) retained and tested through recoil in 4B; outstanding: full release-package isolation check and on-device determinism (D-037).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-038 · D-039 · D-040 · D-041 · D-042 · D-043 · D-044]** 4B gate: the ENGINE.md §7 P0 formula is approved as provisional (D-038). Poison copy/transfer carry the remaining duration and each stack's own potency (copy → copier owns, transfer → owners kept); joining a pool uses max(current, carried) expiry; zero added stacks = no refresh (D-039). Conversion splits floor(60 % of the remaining raw budget) exactly by largest remainder, no minimum potency; Poison/Bleed conversion waits for Alchemical in 4D (D-040). Reflection keeps the hit's authored type, ordinary Defense, one packet per HP-loss event (D-041). Empowerment survives a full miss (D-042). Newest Taunt replaces; follow-up batch and explicit roots retained (D-043). ENGINE.md §15 approved with conditions; shield edge cases verified (D-044).
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -367,6 +371,22 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-035 | Neutral turn-order tie-breaking (replaces permanent team-A priority) |
 | D-036 | Basic attack Energy timing approved |
 | D-037 | Draw retained; integer arithmetic and RNG streams retained; outstanding verifications |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-08: Phase 4B acceptance)
+
+| ID | Decision |
+| --- | --- |
+| D-038 | P0 damage formula and modifier composition approved (provisional) |
+| D-039 | Poison copy/transfer carry the remaining duration and the individual stacks; capped reapplication adds nothing |
+| D-040 | Conversion keeps its finite raw budget exactly; conversion into Poison/Bleed deferred to Alchemical (4D) |
+| D-041 | Reflection keeps the received damage type, ordinary Defense; mixed-type hits reflect once |
+| D-042 | Empowerment retained after a full miss; consumed on the first successful eligible direct hit |
+| D-043 | Newest Taunt replaces; same-timestamp follow-up batch approved; explicit recovery/expiry roots retained |
+| D-044 | ENGINE.md §15 interpretations reviewed (4B) |
+| D-045 | Phase 4E-1 early playable phone Combat Laboratory; presentation rules; deferred items |
 
 <!-- v1.1 amendment end -->
 

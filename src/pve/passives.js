@@ -55,6 +55,9 @@
       ready: (p, o, ctx) => ctx.ops.enemiesOf(o).length > 0, run: run([{ op: 'damage', magnitude: 'minor', type: 'arcane', to: 'all_enemies', source: 'reaction' }]) },
     // fixture for "defeated owners never activate pending reactions": when hit, the owner hurts itself first (priority 2)
     'lab.p.martyr': { on: ['damage'], priority: 2, when: (ev, o) => ev.target === o.id && ev.source !== 'recoil' ? { ev } : null, ready: (p, o) => o.alive, run: run([{ op: 'recoil', magnitude: 'heavy' }]) },
+    // a paid Poison reaction: the owner's landed direct hit adds 1 Poison stack; a capped target makes it a no-op (D-011)
+    'lab.p.toxic_touch': { on: ['damage'], when: (ev, o, ctx) => ev.actor === o.id && ev.direct && ev.actual > 0 && enemyOf(ctx, o, ev.target) ? { ev, target: ctx.byId[ev.target] } : null,
+      ready: (p, o, ctx) => p.target.alive && ctx.effects.poisonRoom(p.target) > 0, run: run([{ op: 'status', kind: 'poison', stacks: 1, to: 'target' }]) },
     'lab.p.second_wind': { flag: 'second_wind' }, 'lab.p.neural': { flag: 'neural' }, 'lab.p.optimized': { flag: 'optimized' },
   };
   for (const [k, v] of Object.entries(LAB)) v.id = k;

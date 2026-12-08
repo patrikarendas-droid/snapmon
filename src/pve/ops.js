@@ -55,12 +55,15 @@
         let block, used;
         if (left >= capacity) { block = capacity; used = g.points; broken.push(g); } else { block = left; used = core.ceilDiv(block * effCons, 10000); }
         g.points -= used; left -= block; grants.push({ gid: g.gid, owner: g.owner, absorbed: block, consumed: used });
+        if (g.points <= 0 && !broken.includes(g)) broken.push(g); // a partial absorption that uses the last point (efficiency > 100 %) is a break too
       }
       target.shields = target.shields.filter(g => g.points > 0 && !broken.includes(g));
       const absorbed = amount - left;
       target.stats.absorbed += absorbed;
-      if (absorbed > 0) ctx.emit('shield_absorb', { actor: attackerId, target: target.id, absorbed, grants, remaining: shieldTotal(target) });
-      for (const g of broken) ctx.emit('shield_break', { actor: attackerId, target: target.id, gid: g.gid, owner: g.owner });
+      // positive absorption only: the event lists the grants that actually absorbed (attribution); a grant whose capacity
+      // under the current consumption is 0 (e.g. 1 point under Corrosion) is exhausted by the packet without absorbing
+      if (absorbed > 0) ctx.emit('shield_absorb', { actor: attackerId, target: target.id, absorbed, grants: grants.filter(x => x.absorbed > 0), remaining: shieldTotal(target) });
+      for (const g of broken) ctx.emit('shield_break', { actor: attackerId, target: target.id, gid: g.gid, owner: g.owner, absorbed: grants.find(x => x.gid === g.gid).absorbed });
       return { left, absorbed };
     }
     /* ---------- damage application (after mitigation) ---------- */
@@ -194,8 +197,8 @@
           case 'extend': for (const t of to()) for (const e of FX().find(t, o.kind)) FX().extend(e, o.units || P.statuses.extend_duration); break;
           case 'copy': { const src = select(o.from || 'target', env)[0]; if (!src) break; const e = FX().find(src, o.kind)[0]; if (!e) break;
             const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
-            for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
-          case 'transfer': { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp }); break; }
+            for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); break; }
+          case 'transfer': { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
           case 'detonate': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (!e) continue; const s = FX().consume(e, 'consume');
             const raw = Math.floor(s.budget * (o.bp || 10000) / 10000); ctx.emit('detonate', { actor: a.id, target: t.id, status: s.kind, iid: s.iid, budget: s.budget, released: raw });
             statusDamage(a.id, t, raw, e.type || (P.statuses[e.kind] && P.statuses[e.kind].type) || 'physical', { source: 'detonation', status: s.kind, iid: s.iid }); } break;

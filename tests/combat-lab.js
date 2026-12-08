@@ -1,0 +1,127 @@
+// Combat Laboratory (Phase 4E-1, developer-only) — model tests in Node: generated profile/expectation files in sync,
+// synthetic presets, AI on the legal decision interface, playback pacing (D-045: normal → faster after 3 → compressed
+// after 10 reactions), chain tracking and termination reason, log coverage, export + replay, the determinism check, and
+// that presentation can never change the engine (same fingerprints with and without playback, frozen events).
+// Usage: node tests/combat-lab.js
+'use strict';
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const E = require('../src/pve/index.js'), M = require('../src/combat-lab/model.js'), X = require('../src/combat-lab/expected.js');
+const errors = [];
+const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
+const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
+
+/* ---------- generated files ---------- */
+ok(JSON.stringify(require('../src/pve/profile-p0.js')) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'content/pve/profiles/p0.json'), 'utf8'))), 'src/pve/profile-p0.js carries exactly content/pve/profiles/p0.json');
+for (const t of ['build-profile-js.js', 'lab-expected.js']) {
+  let ok1 = true; try { execFileSync(process.execPath, [path.join(ROOT, 'tools/pve', t), '--check'], { stdio: 'pipe' }); } catch (e) { ok1 = false; }
+  ok(ok1, `tools/pve/${t} --check: the generated file is up to date`);
+}
+ok(M.profile().record.hash === E.profile.resolve(JSON.parse(fs.readFileSync(path.join(ROOT, 'content/pve/profiles/p0.json'), 'utf8'))).record.hash, 'the lab resolves the same profile hash as Node tools');
+
+/* ---------- presets: synthetic, finite, AI-legal ---------- */
+const REG = E.actions.REGISTRY, PAS = E.passives.LAB;
+ok(M.PRESETS.length >= 6 && M.PRESETS.length <= 8, `a manageable preset set (${M.PRESETS.length})`);
+const allSpecs = M.PRESETS.flatMap(p => [...p.scenario.teams.A, ...p.scenario.teams.B]);
+ok(allSpecs.every(s => (s.actions || []).every(a => REG[a] && REG[a].lab) && (s.passives || []).every(p => PAS[p])), 'every preset uses only synthetic lab.* fixture actions and lab.p.* passives (no registry abilities, no monsters)');
+ok(M.PRESETS.every(p => p.scenario.id === 'lab-' + p.id && p.goal && p.title), 'every preset has an id, a title and a goal text');
+const cover = { speed: allSpecs.some(s => s.mult_bp && s.mult_bp.speed), dot: ['lab.ember', 'lab.venom', 'lab.rend', 'lab.zap'].every(a => allSpecs.some(s => (s.actions || []).includes(a))),
+  control: ['lab.stun', 'lab.freeze', 'lab.silence', 'lab.taunt'].every(a => allSpecs.some(s => (s.actions || []).includes(a))),
+  defense: ['lab.mend', 'lab.ward', 'lab.barrier', 'lab.prism', 'lab.bodyguard'].every(a => allSpecs.some(s => (s.actions || []).includes(a))),
+  prism: ['lab.p.predatory', 'lab.p.safety_net', 'lab.p.gleam'].every(p => allSpecs.some(s => (s.passives || []).includes(p))),
+  boss: allSpecs.some(s => s.preset === 'boss'), swarm: M.presetById('swarm').scenario.teams.B.length >= 12, timeline: ['lab.haste', 'lab.chill', 'lab.push', 'lab.anchor'].every(a => allSpecs.some(s => (s.actions || []).includes(a))) };
+ok(Object.values(cover).every(Boolean), 'presets cover basics, Speed + timeline manipulation, DoT + control, healing/shields/defence, the Prism Circuit chain, a boss and a swarm ' + JSON.stringify(cover));
+for (const p of M.PRESETS) {
+  let fine = true;
+  for (const seed of [11, 12, 13]) { const s = M.createSession({ preset: p.id, seed, autoA: true }); const r = M.runAuto(s); if (r.error || s.st.status !== 'ended' || !['win', 'draw'].includes(s.st.outcome.type)) fine = false; }
+  ok(fine, `${p.id}: AI vs AI (existing damage-first policy, legal decisions only) ends in a win/draw for seeds 11–13`);
+}
+{ const s = M.createSession({ preset: 'basics', seed: 3 });
+  ok(s.st.status === 'decision' && s.st.request.actor[0] === 'A' && M.autoDecision(s) === null, 'team A waits for the player (no automatic decision); team B is decided by the AI');
+  const bad = M.decide(s, { action: 'lab.heavy', targets: ['B1'] });
+  ok(!bad.ok && s.st.status === 'decision', 'an illegal choice is refused by the engine and changes nothing'); }
+
+/* ---------- presentation never changes the engine ---------- */
+{ // the same decisions with the full presentation path (plan, tracker, log text on frozen events) vs a bare engine run
+  const play = (present) => { const s = M.createSession({ preset: 'prism', seed: 4, autoA: true }); const fp = []; const ch = M.chainTracker();
+    let k = 0; while (s.st.status === 'decision' && k++ < 10000) { M.decide(s, M.autoDecision(s)); const ev = M.takeNew(s); if (present) { deepFreeze(ev); const nm = M.namer(s.battle.view()); M.plan(ev, nm).forEach(b => b.events.forEach(e => { ch.feed(e); M.logLine(e, nm); })); } fp.push(s.battle.fingerprint()); }
+    return { fp, events: s.battle.events().length, out: JSON.stringify(s.battle.summary().outcome) }; };
+  const a = play(true), b = play(false);
+  ok(JSON.stringify(a) === JSON.stringify(b), `presentation (planning, chain tracking, log text) reads frozen events only: identical per-decision fingerprints (${a.fp.length}), event counts and outcome`);
+  const r = E.sim.run({ scenario: JSON.parse(JSON.stringify(M.presetById('prism').scenario)), profile: M.profile(), seed: 4, policies: { A: 'damage-first', B: 'damage-first' } });
+  ok(r.summary.fingerprint === a.fp[a.fp.length - 1], 'the lab session gives exactly the fingerprint of tools/pve sim.run with the same policies and seed (same engine as Node)'); }
+
+/* ---------- pacing ---------- */
+{ const ev = [{ type: 'root_open', root: 'R1', t: 0, budget: { ceiling: 32, A: { base: 8, reserves: [] }, B: { base: 8, reserves: [] } } }];
+  for (let i = 1; i <= 25; i++) ev.push({ type: 'reaction', root: 'R1', t: 0, actor: 'A1', def: 'lab.p.x', cost: 1, remaining: 8 - i }, { type: 'damage', root: 'R1', t: 0, actor: 'A1', target: 'B1', actual: 1, hp: 100 - i, damage_type: 'physical', direct: false, source: 'reaction' });
+  ev.push({ type: 'reaction_skip', root: 'R1', t: 0, actor: 'A1', def: 'lab.p.x', reason: 'capacity', cost: 1, remaining: 0 }, { type: 'root_close', root: 'R1', t: 0, spentA: 25, spentB: 0, leftA: 0, leftB: 8 });
+  deepFreeze(ev);
+  const beats = M.plan(ev, id => id), P = M.PACE;
+  const flat = beats.flatMap(b => b.events);
+  ok(flat.length === ev.length && flat.every((e, i) => e === ev[i]), 'every event is in exactly one beat, in engine order');
+  const reacBeat = beats.filter(b => b.lines && b.lines.some(l => l.cls === 'reaction'));
+  ok(reacBeat.slice(0, 3).every(b => b.delay === P.base) && reacBeat.slice(3, 10).every(b => b.delay === P.fast), 'reactions 1–3 at normal pace, 4–10 faster');
+  const comp = beats.filter(b => b.compressed);
+  ok(comp.length === 2 && comp[0].compressed === 10 && comp[1].compressed === 5 && comp.every(b => b.delay === P.fast), 'beyond 10 reactions the chain is compressed: 10 per beat, remainder 5 (15 reactions after the 10th)');
+  const ch = M.chainTracker(); for (const e of ev) ch.feed(e);
+  ok(ch.ended && ch.ended.length === 25 && /team A ran out of Chain Capacity \(needed 1, had 0\)/.test(ch.ended.why), 'the chain tracker reports length 25 and why it ended (team A out of capacity)'); }
+{ // real Prism chain in the engine: tracker length = reaction events of that root; termination reason from the engine's skip
+  const s = M.createSession({ preset: 'prism', seed: 1 }); s.auto = { A: false, B: true };
+  let best = null, n = 0; const ch = M.chainTracker();
+  while (s.st.status === 'decision' && n++ < 400) {
+    const r = s.st.request, v = s.battle.view(), me = v.actors.find(a => a.id === r.actor); let d;
+    if (r.slot === 'bonus') d = { action: null };
+    else if (r.actor === 'A1') { const mk = v.actors.find(a => a.side === 'B' && a.alive && a.effects.some(e => e.kind === 'hunt')); const act = me.hp < me.maxHp ? 'lab.mend' : !mk ? 'lab.hunt' : 'lab.strike'; const o = r.options.find(x => x.action === act && x.legal) || r.options[0]; d = { action: o.action, targets: act === 'lab.mend' ? ['A1'] : act === 'lab.strike' ? [mk.id] : o.targets[0] }; }
+    else d = M.autoDecision(Object.assign(s, { auto: { A: r.actor[0] === 'A', B: true } }));
+    s.auto = { A: false, B: true };
+    M.decide(s, d);
+    const ev = M.takeNew(s); let root = [];
+    for (const e of ev) { ch.feed(e); if (e.type === 'root_open') root = []; root.push(e); if (e.type === 'root_close' && ch.ended && (!best || ch.ended.length > best.len)) best = { len: ch.ended.length, why: ch.ended.why, count: root.filter(x => x.type === 'reaction' || x.type === 'called_attack').length, skip: root.filter(x => x.type === 'reaction_skip').pop() }; }
+  }
+  ok(best && best.len >= 15 && best.len === best.count, `Prism Circuit preset (player marks, heals to full, strikes): a long finite chain of ${best && best.len} reactions; tracker length = engine reaction events`);
+  ok(best && best.skip && best.skip.reason === 'capacity' && best.why.includes('ran out of Chain Capacity'), 'that chain ends because a team ran out of Chain Capacity, and the lab says so'); }
+
+/* ---------- log text covers what the presets emit ---------- */
+{ const BOOK = new Set(['battle_start', 'root_open', 'root_close', 'turn_batch', 'turn_order_skip', 'turn_end', 'action_resolved', 'status_tick', 'energy_gain', 'energy_spend', 'global_recovery', 'effects_cleared', 'critical_hit', 'lab_event', 'lab_event_skipped', 'extra_turn_end', 'gauge_resumed', 'effect_skipped', 'energy_transfer', 'resource_spend', 'resource_transfer']);
+  const seen = new Set(), missing = new Set();
+  for (const p of M.PRESETS) for (const seed of [1, 2, 3]) { const s = M.createSession({ preset: p.id, seed, autoA: true }); M.runAuto(s); const nm = M.namer(s.battle.view()); for (const e of s.battle.events()) { seen.add(e.type); if (!BOOK.has(e.type) && !M.logLine(e, nm)) missing.add(e.type); } }
+  ok(missing.size === 0, `every non-bookkeeping event type the presets produce has a log line (${seen.size} types seen)` + (missing.size ? ': missing ' + [...missing].join(', ') : ''));
+  const nm = id => id, L = e => M.logLine(e, nm).cls;
+  ok(L({ type: 'attack_initiated', actor: 'A1' }) === 'attack' && L({ type: 'hit', target: 'B1', chance_bp: 9000 }) === 'hit' && L({ type: 'hit', target: 'B1', chance_bp: 9000, crit: true }) === 'crit' && L({ type: 'avoided', target: 'B1', chance_bp: 9000 }) === 'miss'
+    && L({ type: 'damage', target: 'B1', actual: 3, hp: 1, damage_type: 'fire' }) === 'damage' && L({ type: 'heal', target: 'A1', actual: 2, hp: 5 }) === 'heal' && L({ type: 'overheal', target: 'A1', excess: 4 }) === 'overheal'
+    && L({ type: 'shield_gain', target: 'A1', actual: 5, total: 5 }) === 'shield' && L({ type: 'status_apply', target: 'B1', status: 'burn' }) === 'status' && L({ type: 'reaction', actor: 'A1', def: 'x', cost: 1, remaining: 3 }) === 'reaction',
+    'the log distinguishes attacks, hits, critical hits, misses, damage, healing, overheal, shields, statuses and reactions'); }
+
+/* ---------- export, replay ---------- */
+{ const s = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s);
+  const x = JSON.parse(M.exportText(s));
+  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-1', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
+  ok(M.verifyReplay(x.replay).ok, 'the exported replay reproduces in the existing engine replay (sim.replay)');
+  const r = M.replaySession(x.replay); M.runAuto(r);
+  ok(r.st.status === 'ended' && r.battle.fingerprint() === x.replay.fingerprint, '“Watch replay” re-runs the recorded decisions to the same fingerprint');
+  const s2 = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s2);
+  ok(s2.battle.fingerprint() === s.battle.fingerprint(), 'restart with the same seed and the same decisions gives the same battle'); }
+
+/* ---------- determinism check ---------- */
+{ const r = M.determinism(X);
+  ok(r.sameBuild && r.matches === r.total && r.total === M.DETERMINISM_CASES.length && r.replayOk && r.digest === X.digest, `determinism check in Node: ${r.matches}/${r.total} match, replays reproduce, digest ${r.digest}`);
+  const bad = JSON.parse(JSON.stringify(X)); bad.cases[3].fingerprint = '0000000000000000';
+  const rb = M.determinism(bad);
+  ok(rb.matches === r.total - 1 && !rb.rows[3].match, 'a wrong expected fingerprint is reported as a mismatch for that battle only'); }
+
+/* ---------- isolation ---------- */
+{ // every class the lab styles is lab-prefixed and unknown to the game's stylesheet (no style leaks either way)
+  const host = fs.readFileSync(path.join(ROOT, 'src/combat-lab/host.js'), 'utf8'), css = host.slice(host.indexOf('const CSS = `'), host.indexOf('`;', host.indexOf('const CSS = `')));
+  const cls = [...new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(m => m[1]))].filter(c => !/^\d/.test(c));
+  const game = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const clash = cls.filter(c => !/^(clab|cbl)-/.test(c) && c !== 'clab' || new RegExp('\\.' + c.replace(/-/g, '\\-') + '(?![\\w-])').test(game));
+  ok(cls.length > 30 && clash.length === 0, `all ${cls.length} lab CSS classes are prefixed clab-/cbl- and none is styled by the game` + (clash.length ? ': ' + clash.join(', ') : '')); }
+{ const files = fs.readdirSync(path.join(ROOT, 'src/combat-lab')).map(f => 'src/combat-lab/' + f);
+  const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const bad = files.filter(f => /localStorage|sessionStorage|indexedDB|SaveStore|saveState|persist\(|__snapmon|SNAPMON_NATIVE|Capacitor|fetch\(|XMLHttpRequest|\bS\.(monsters|coins|items|settings)/.test(src(f)));
+  ok(files.length === 3 && bad.length === 0, `the lab files (${files.length}) never touch storage, the save, native bridges or the network` + (bad.length ? ': ' + bad.join(', ') : ''));
+  ok(!/Math\.random|Date\.now|performance\./.test(src('src/combat-lab/model.js')), 'the model uses no Math.random or clocks (only the host UI picks a fresh seed and times the engine)');
+  ok(/if \(typeof DEV_TOOLS === 'undefined' \|\| DEV_TOOLS !== true\) return false;\s*\n\s*if \(!api \|\| typeof api\.devOn !== 'function' \|\| api\.devOn\(\) !== true\) return false;/.test(fs.readFileSync(path.join(ROOT, 'src/combat-lab/host.js'), 'utf8')), 'the host refuses to open unless DEV_TOOLS is true and the developer tools are unlocked'); }
+
+console.log(errors.length ? `\n${errors.length} Combat Laboratory check(s) FAILED` : '\nall Combat Laboratory checks passed');
+process.exit(errors.length ? 1 : 0);
