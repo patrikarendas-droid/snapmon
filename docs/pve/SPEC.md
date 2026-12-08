@@ -123,6 +123,10 @@ Base stat growth, training prices, rarity promotion economy, enemy AI difficulty
 | Cooldowns | Low and medium 0; high 200 time units from use; bonus 100. Basic never locked by cooldown. Invalid action/target does not spend. Show cooldown in time units/tick equivalents. |
 
 <!-- v1.1 amendment begin -->
+> **[v1.1 · D-035]** **Tie order changed:** ready normal turns at the same timestamp are no longer ordered by actor ID across sides. Initial side priority from the seed ("tiebreak" stream), alternating per contested timestamp; contested batches interleave the sides (A1 → B1 → A2 → B2, next time B1 → A1 → B2 → A2); stable order within each side; timers/ticks/expiries still first; gauges and turn frequency unchanged (D-035).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
 > **[v1.1 · D-001 · D-002 · D-007]** Energy starts at 4, max 10 (D-001). Time = integers in 1/1000 units, integer gauge, overshoot retained, ready times rounded up (D-002). Stun non-stacking; Freeze refreshes to 100, never adds (D-007).
 <!-- v1.1 amendment end -->
 
@@ -221,6 +225,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 | Effect stacking | Independent shield grants have expiry; named buffs use strongest live instance, same owner refreshes, distinct owners remain tracked. Poison stack count caps 20, drop newest excess; Bleed wound pool cap 3H; Shock max pulses 12. Marks on same target can coexist by owner; any Hunt/Target satisfies marked condition. |
 | Defeat & recovery | HP zero marks defeated immediately; queued actor cannot activate, target excluded. At root end if a side has no living actors, end battle (mutual defeat = draw). Revival only if explicitly granted; no baseline revival active. Restore HP after battle for P0; reset combat resources and timed effects. |
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-037]** Draw (mutual defeat) retained and tested through recoil in 4B; outstanding: full release-package isolation check and on-device determinism (D-037).
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -234,6 +242,10 @@ Use stable battle-instance actor IDs (not object IDs; duplicate monsters are leg
 Use a common event set: battle start/end; normal turn start/end; chosen/forced action used/resolved; attack initiated/resolved; hit, critical hit, avoided attack; positive HP damage; actual heal and overheal; shield gain/absorb/break/expiry; status apply/stack/activate/remove/expire; actual resource gain/spend/transfer; HP threshold crossing; defeat; roster/gauge changes; scheduled tick. Add events only as required. A reaction observes one event once per eligible owner/definition unless explicitly aggregated or limited. Both teams may react to the same event. One triggering packet resolves fully before FIFO reactions; stable event order, then explicit priority, actor ID and definition ID. Default priority equal. Log deterministic ordering rather than using JavaScript object iteration accidentally. The full queue and RNG state must be replayable.
 
 A normal scheduled turn-start/turn-end event may have its own finite root when independent of a chosen action; each separately chosen bonus/main action has its own root. Any granted action inside an existing root retains it (even if player input is required). A granted extra turn is main-only and does not subtract the normal gauge or grant another ordinary bonus or normal-turn recovery. Called basic does not grant 2 Energy. A Stun-skipped normal turn consumes gauge and neither bonus nor main; proposed P0 turn-start event still occurs, but no chosen action. No time passes while resolving immediate roots. Schedule only explicit finite future activations; preserve causal provenance even when a declared later scheduled activation starts a new root. No resetting capacity by enqueueing immediate work as a new independent tick. Same-time events are processed one root at a time; invalidate stale queued events after deaths, expiry refreshes or gauge changes. Exact/fixed-point timing or another deterministic numerical representation must be specified and tested by Claude.
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-036]** Basic attack Energy: +2 after the chosen basic attack resolves (hit, miss or crit), capped; called basics and Stun-skipped turns grant none; the gain belongs to the action root (D-036).
+<!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-004]** Approved: independent roots for turn-start, chosen bonus, chosen main and turn-end; Stun skips chosen actions, not turn-start/end passives; granted attacks/actions/extra turns and all their descendants (incl. phase events) stay in the originating root; paused roots keep budgets, queue and RNG state (D-004).
@@ -344,6 +356,17 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-032 | Attack attempt vs successful hit vs actual damage (clarifies D-017) |
 | D-033 | Legacy object ids: deferred to Phase 6; provenance may be unrecoverable (refines D-029) |
 | D-034 | Provisional direct-damage formula for 4A (not permanent balance) |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-08: Phase 4A acceptance)
+
+| ID | Decision |
+| --- | --- |
+| D-035 | Neutral turn-order tie-breaking (replaces permanent team-A priority) |
+| D-036 | Basic attack Energy timing approved |
+| D-037 | Draw retained; integer arithmetic and RNG streams retained; outstanding verifications |
 
 <!-- v1.1 amendment end -->
 

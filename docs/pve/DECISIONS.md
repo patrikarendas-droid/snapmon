@@ -241,3 +241,63 @@ Source (verbatim): `sources/Owner_Phase_4.0b_Acceptance_and_4A_Brief_2026-12-08.
 
 - **Rule:** Provisional formula used and tested in 4A: damage = roundHalfUp( coef × A × (10000 + Σ outgoing bonus bp)/10000 × Π (incoming multiplier bp/10000) × crit × K / (K + D × (10000 − min(10000, Σ penetration bp))/10000) ), with coef in per-mille of the scaling stat (basic attack 800 = 0.8A), K = the profile defense constant (200), crit = profile crit multiplier (15000 bp = 1.5) on a critical direct hit, otherwise 1; minimum 1 for a positive eligible packet. Evaluated exactly with integer (BigInt) arithmetic and rounded once (half up), so every runtime gets the same result. Hit chance = clamp(accuracy − evasion, 5 %, 100 %) in basis points; a random roll is drawn only when the chance is strictly between 0 and 100 %. Crit chance (profile, 10 %) is rolled once per successful direct hit. In 4A the only modifier sources are lab fixtures; Guard, resistance, Vulnerability and family weakness will be incoming multipliers (D-008); Barrier, Shield and interception come in 4B. The exact formula and the multi-source rounding policy remain subject to the agreed 4B review.
 - **Owner clarification (verbatim):** The exact damage formula and multi-source rounding policy remain subject to the agreed 4B review. Document and test the provisional direct-damage formula needed for 4A without treating it as permanent balance.
+
+## 2026-12-08 — Phase 4A acceptance and Phase 4B brief (approved by the owner)
+
+Source (verbatim): `sources/Owner_Phase_4A_Acceptance_and_4B_Brief_2026-12-08.txt` (section 1).
+
+### D-035 · Neutral turn-order tie-breaking (replaces permanent team-A priority) [4B (pre-4B correction)]
+
+- **Rule:** Event-order contract (implemented in 4B-pre, `docs/pve/ENGINE.md` §4): (1) when simulated time reaches timestamp T and the first normal turn at T is about to begin, every combatant with a valid ready turn at T forms the batch for T; (2) a batch is contested when both sides have at least one ready combatant; (3) the initial side priority is drawn once at battle creation from the dedicated RNG stream "tiebreak" (independent of "combat" and "ai:*"); (4) a contested batch is interleaved P1, Q1, P2, Q2, … (P = priority side, stable actor order within each side, the longer side's remainder appended in order); an uncontested batch uses stable actor order; (5) after a contested timestamp the priority alternates; it changes at most once per timestamp; (6) a batch member that is defeated, paused, delayed or otherwise no longer ready at T before its slot is skipped without reordering the others; (7) combatants that become ready at T while the batch is running (e.g. advanced to a full gauge) form a follow-up batch at T that uses the same priority value as T (if T's first batch was uncontested, the follow-up's use counts as T's single change) — FLAGGED for owner review; (8) timers, status ticks and expiries at T still run before any turn at T; granted extra turns, called attacks and reactions are not normal turns and never use or change the tie priority; gauge accumulation, overshoot and turn frequency are untouched; (9) the turn forecast applies the same rules to predicted ready times (including the remainder of a running batch) without changing any state or drawing random numbers.
+- **Owner decision (verbatim):**
+
+```text
+Turn-order ties
+
+Replace the current permanent Team A priority with a neutral, deterministic tie-breaking mechanism:
+
+- Determine the initial side priority using the battle seed and a dedicated RNG stream, independent of combat and AI randomness.
+- Alternate which side receives priority at successive simulated timestamps where both sides have combatants ready to act.
+- Within a shared timestamp, interleave eligible combatants from opposing sides where possible, retaining stable actor order within each side. For example, A1 → B1 → A2 → B2, followed at the next contested timestamp by B1 → A1 → B2 → A2.
+- Preserve the earned Speed advantage of faster combatants. Tie-breaking must not alter gauge accumulation, retained overshoot or actual turn frequency.
+- Handle asymmetric rosters, defeated actors, newly ready actors, rescheduling and timeline manipulation consistently.
+- Change side priority at most once per contested timestamp. Automatically granted attacks, reactions and extra turns must not manipulate tie priority.
+- Ensure the upcoming-turn forecast uses the same ordering rules as the actual scheduler and does not mutate simulation state.
+
+Define the precise event-order contract before implementation. Flag any consequential ambiguity rather than inventing additional gameplay rules.
+
+Rerun the original mirror-match simulations using comparable scenarios and seeds, and report before/after results. Include side-swapped tests, asymmetric teams and deterministic replay verification. Measure remaining bias rather than artificially enforcing a 50% win rate.
+
+Implement this correction before expanding the engine with Phase 4B mechanics.
+```
+
+### D-036 · Basic attack Energy timing approved [4A (as implemented)]
+
+- **Rule:** A manually chosen basic attack grants the profile gain (+2) after its attack attempt resolves, whether it hits, misses or crits; capped; automatically called basic attacks grant none by default; a Stun-skipped turn grants none; the gain is part of the originating action root and never opens a new Chain Capacity budget.
+- **Owner decision (verbatim):**
+
+```text
+Basic attack Energy recovery
+
+Approve the current implementation:
+
+- A manually chosen basic attack grants +2 Energy after resolving the attack attempt, regardless of whether it hits, misses or critically hits.
+- The gain is subject to the Energy cap.
+- Automatically called basic attacks grant no Energy by default.
+- A turn skipped through Stun does not grant basic attack Energy.
+- The Energy gain belongs to the originating action root and must not generate a fresh Chain Capacity budget.
+```
+
+### D-037 · Draw retained; integer arithmetic and RNG streams retained; outstanding verifications [4B / later]
+
+- **Rule:** The draw (mutual defeat) outcome stays and is tested in 4B through recoil. Integer arithmetic and independent RNG streams stay. Outstanding verification requirements (not yet met): full release-package isolation verification (a complete release build checked by check-web.js) and actual Android runtime determinism (same fingerprints in the WebView on the phone). All P0 numbers remain provisional.
+- **Owner decision (verbatim):**
+
+```text
+Other findings
+
+- Retain the current draw outcome. Test mutual defeat through recoil or other applicable effects in 4B.
+- Retain integer arithmetic and independent RNG streams.
+- Keep full release-package isolation verification and actual Android runtime determinism as outstanding verification requirements.
+- All P0 numerical values remain provisional.
+```

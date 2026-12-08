@@ -16,7 +16,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, dmg, actions) {
   'use strict';
-  const ENGINE_VERSION = '0.4.0-4A';
+  const ENGINE_VERSION = '0.4.1-4A-tie';
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
 
@@ -34,7 +34,10 @@
     const events = [];
     const counters = {}, rootsByKind = {};
     const decisions = [];
-    const S = { now: 0, seq: 0, rootSeq: 0, root: null, rootEvents: 0, outcome: null, turn: null, pending: null, itemSeq: 0, attackSeq: 0 };
+    const S = { now: 0, seq: 0, rootSeq: 0, root: null, rootEvents: 0, outcome: null, turn: null, pending: null, itemSeq: 0, attackSeq: 0, batch: null };
+    // D-035: neutral tie order. Initial side priority from the dedicated "tiebreak" stream (never "combat" or "ai:*").
+    S.tie = { next: rng.below('tiebreak', 2) === 0 ? 'A' : 'B', usedAt: null, usedValue: null };
+    S.tieFirst = S.tie.next;
     const queue = new core.Heap((a, b) => a.t - b.t || a.phase - b.phase || a.order - b.order || a.seq - b.seq);
 
     /* ---------- actors ---------- */
@@ -106,11 +109,13 @@
     }
     function push(item) { item.seq = ++S.itemSeq; queue.push(item); }
     function schedule(a) {
-      a.ver++;
+      a.ver++; a.readyAt = null;
       if (!a.alive) return;
       if (paused(a)) { if (a.pausedUntil !== Infinity) push({ t: a.pausedUntil, phase: PHASE.EXPIRY, order: a.order, kind: 'unpause', actor: a.id, ver: a.ver }); return; }
       const remaining = THRESHOLD - a.gauge;
-      push({ t: remaining <= 0 ? S.now : S.now + core.ceilDiv(remaining, inc(a)), phase: PHASE.TURN, order: a.order, kind: 'turn', actor: a.id, ver: a.ver });
+      const t = remaining <= 0 ? S.now : S.now + core.ceilDiv(remaining, inc(a));
+      a.readyAt = t;
+      push({ t, phase: PHASE.TURN, order: a.order, kind: 'turn', actor: a.id, ver: a.ver });
     }
     const valid = it => !it.actor || (byId[it.actor].alive && it.ver === byId[it.actor].ver);
 
@@ -231,7 +236,7 @@
     function beginTurn(a) {
       integrate(a);
       a.gauge -= THRESHOLD; // retain overshoot
-      a.ver++; // the consumed turn item is no longer valid
+      a.ver++; a.readyAt = null; // the consumed turn item is no longer valid
       const wait = S.now - a.stats.lastTurnAt; if (wait > a.stats.maxWait) a.stats.maxWait = wait;
       a.stats.lastTurnAt = S.now; a.stats.turns++;
       S.turn = { actor: a.id, stage: 'start' };
@@ -268,20 +273,64 @@
       // a future turn or a finite expiry that can restore one must exist; global recovery alone cannot change the outcome
       return queue.items().some(it => (it.kind === 'turn' || it.kind === 'unpause' || it.kind === 'timer') && valid(it));
     }
+    /* ---------- D-035 turn batches ----------
+       All combatants ready at timestamp T form a batch when the first normal turn at T is about to begin. A batch is
+       contested when both sides have a member; then the sides interleave from the priority side (stable order within a
+       side, the longer side's remainder appended). Priority is decided once per contested timestamp and alternates.
+       Members no longer ready at T when their slot comes are skipped; combatants that become ready at T during the
+       batch form a follow-up batch at T with the same priority value. Ticks/expiries/timers at T run before turns. */
+    const otherSide = s => (s === 'A' ? 'B' : 'A');
+    function interleave(members, first) {
+      const by = { A: members.filter(a => a.side === 'A'), B: members.filter(a => a.side === 'B') };
+      const P = by[first], Q = by[otherSide(first)], out = [];
+      for (let i = 0; i < Math.max(P.length, Q.length); i++) { if (P[i]) out.push(P[i]); if (Q[i]) out.push(Q[i]); }
+      return out;
+    }
+    // order members ready at time t; `tie` is the (possibly simulated) tie state, updated in place
+    function batchOrder(members, t, tie) {
+      members = members.slice().sort((x, y) => x.order - y.order);
+      const contested = members.some(a => a.side === 'A') && members.some(a => a.side === 'B');
+      if (!contested) return { order: members, contested: false, first: null };
+      let first;
+      if (tie.usedAt === t) first = tie.usedValue;
+      else { first = tie.next; tie.usedAt = t; tie.usedValue = first; tie.next = otherSide(first); }
+      return { order: interleave(members, first), contested: true, first };
+    }
+    const readyAtNow = a => a.alive && !a.frozen && a.readyAt === S.now;
     function stepClock() {
+      if (S.batch) {
+        // timers, ticks and expiries that fall on the batch timestamp still come first
+        const top = queue.peek();
+        if (top && top.t === S.batch.t && top.phase < PHASE.TURN && valid(top)) { queue.pop(); return runItem(top); }
+        while (S.batch.i < S.batch.ids.length) {
+          const a = byId[S.batch.ids[S.batch.i++]];
+          if (readyAtNow(a)) return beginTurn(a);
+          emit('turn_order_skip', { actor: a.id, reason: !a.alive ? 'defeated' : a.frozen ? 'paused' : 'not_ready' });
+        }
+        S.batch = null;
+      }
       if (!stalemateCheck()) { finish({ type: 'stalemate', winner: null, reason: 'no_future_turn' }); return; }
       let it; do { it = queue.pop(); } while (it && !valid(it));
       if (!it) { finish({ type: 'stalemate', winner: null, reason: 'empty_queue' }); return; }
       if (it.t > T.max_time_units * SUB) throw new GuardStop('max_time_units');
       if (it.t < S.now) throw new Error('internal: time went backwards');
       S.now = it.t;
+      if (it.kind === 'turn') {
+        const members = actors.filter(readyAtNow);
+        const b = batchOrder(members, S.now, S.tie);
+        S.batch = { t: S.now, ids: b.order.map(a => a.id), i: 0 };
+        emit('turn_batch', { actors: S.batch.ids, contested: b.contested, first: b.first });
+        return; // the next step starts the first member (after any same-time timers)
+      }
+      return runItem(it);
+    }
+    function runItem(it) {
+      S.now = it.t;
       if (it.kind === 'recovery') return recovery();
       if (it.kind === 'unpause') { openRoot('expiry', { actor: it.actor }); hooks.unpause(it.actor); closeRoot(); return; }
       if (it.kind === 'timer') { openRoot('timer', { actor: (it.data && it.data.actor) || null }); timerHandlers[it.handler](it); closeRoot(); return; }
-      if (it.kind === 'turn') return beginTurn(byId[it.actor]);
       throw new Error('unknown queue item ' + it.kind);
     }
-
     /* ---------- public API ---------- */
     function guarded(fn) {
       try { fn(); } catch (e) {
@@ -315,19 +364,33 @@
       });
       return { ok: true };
     }
-    // predicted upcoming normal turns, assuming no further changes (no RNG, no state change)
+    // predicted upcoming normal turns, assuming no further changes; same ordering rules as the scheduler (D-035);
+    // works on copies: no state change, no random numbers
     function timeline(n = 8) {
-      const out = [];
+      const pred = [];
       for (const a of actors) {
         if (!a.alive) continue;
+        // an actor whose turn is in progress has already spent its threshold (gauge integrated to now), so the same
+        // formula gives its next normal turn
         let g = a.gauge, from = S.now;
-        if (S.turn && S.turn.actor === a.id) continue; // currently acting; its next turn is scheduled at turn end
         if (paused(a)) { if (a.pausedUntil === Infinity) continue; from = a.pausedUntil; }
         else g += inc(a) * (S.now - a.gaugeAt);
         const rate = a.spd * rateBp(a);
-        for (let k = 1; k <= n; k++) { const need = k * THRESHOLD - g; out.push({ actor: a.id, order: a.order, t: need <= 0 ? from : from + core.ceilDiv(need, rate) }); }
+        for (let k = 1; k <= n; k++) { const need = k * THRESHOLD - g; pred.push({ a, t: need <= 0 ? from : from + core.ceilDiv(need, rate) }); }
       }
-      return out.sort((x, y) => x.t - y.t || x.order - y.order).slice(0, n).map(x => ({ actor: x.actor, t: x.t, units: core.units(x.t, SUB) }));
+      const tie = Object.assign({}, S.tie), times = [...new Set(pred.map(x => x.t))].sort((x, y) => x - y), out = [];
+      for (const t of times) {
+        const at = pred.filter(x => x.t === t).map(x => x.a);
+        let order;
+        if (S.batch && t === S.batch.t) {
+          const rest = S.batch.ids.slice(S.batch.i).map(id => byId[id]).filter(a => at.includes(a));
+          const extra = at.filter(a => !rest.includes(a));
+          order = rest.concat(extra.length ? batchOrder(extra, t, tie).order : []);
+        } else order = batchOrder(at, t, tie).order;
+        for (const a of order) out.push({ actor: a.id, t, units: core.units(t, SUB) });
+        if (out.length >= n) break;
+      }
+      return out.slice(0, n);
     }
     function view() {
       return { t: S.now, units: core.units(S.now, SUB), outcome: S.outcome,
@@ -353,7 +416,7 @@
       if (e.actor && !byId[e.actor]) throw new Error(`labEvents[${i}]: unknown actor ${e.actor}`);
       push({ t: at, phase: PHASE.TIMER, order: i, kind: 'timer', handler: 'lab', data: e });
     });
-    emit('battle_start', { engine: ENGINE_VERSION, profile: profileRecord.id + '@' + profileRecord.version, profile_hash: profileRecord.hash, seed,
+    emit('battle_start', { engine: ENGINE_VERSION, profile: profileRecord.id + '@' + profileRecord.version, profile_hash: profileRecord.hash, seed, tie_first: S.tieFirst,
       actors: actors.map(a => ({ id: a.id, hp: a.hp, atk: a.atk, def: a.def, spd: a.spd, energy: a.energy, actions: a.actions.map(x => x.id) })) });
 
     return { advance, decide, status, view, timeline, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE } };

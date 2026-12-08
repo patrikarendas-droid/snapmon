@@ -1,6 +1,6 @@
 # PvE engine — Phase 4A foundation (technical reference)
 
-Status 2026-12-08: **4A implemented, waiting for the owner gate.** Normative design: `docs/pve/SPEC.md` (v1.1) and
+Status 2026-12-08: **4A accepted; D-035 tie order implemented (engine 0.4.1).** Normative design: `docs/pve/SPEC.md` (v1.1) and
 `docs/pve/DECISIONS.md` (D-001…D-034). This file documents how the engine realises them and which choices are
 implementation decisions open to review (§11). All numbers are **P0 test assumptions** from
 `content/pve/profiles/p0.json`; none is written into the engine code.
@@ -64,7 +64,25 @@ scenarios) · `index.js` (Node entry). Each file is UMD: `require()` in Node, a 
 - **Same-timestamp order:**
   1. phase 0 timers: global recovery, then lab hooks (later: status ticks);
   2. phase 1 expiries (end of a pause);
-  3. phase 2 ready turns in stable actor order: team A in declaration order, then team B (see §11.1).
+  3. phase 2 ready normal turns, ordered by the D-035 tie-break below.
+- **Tie-break (D-035, since engine 0.4.1):**
+  - **Batch:** when time reaches a timestamp T and the first normal turn at T is about to begin, every combatant ready
+    at T forms the batch.
+  - **Contested** (both sides present): sides interleave P1, Q1, P2, Q2, … from the priority side; stable declaration
+    order within each side; the longer side's remainder is appended.
+  - **Priority:** the first side comes from the seed's `tiebreak` stream (one draw at battle start, recorded as
+    `tie_first` in `battle_start`). It alternates after every contested timestamp, at most once per timestamp.
+    Uncontested timestamps neither use nor flip it.
+  - **Members that change:** one that is defeated, paused or no longer ready at T when its slot comes is skipped
+    (`turn_order_skip`); the others keep their slots.
+  - **Newly ready at T** during the batch: they form a follow-up batch at T with the same priority value (flagged
+    interpretation; see §12).
+  - Timers, ticks and expiries at T still run before turns. Extra turns, called attacks and reactions never use or
+    change the priority.
+  - `turn_batch` events record each batch: members, contested, first side.
+  - The forecast (`timeline(n)`) applies the same rules to copies, including the remainder of a running batch; it
+    changes no state and draws no random number.
+  - Before/after evidence: `docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md`.
 - **Global recovery** happens at t = 100, 200, … (+1 Energy to every living actor). There is no recovery at t = 0.
 - **Pause (Freeze hook)** sets an explicit frozen flag until its expiry runs, so a timer at the exact end timestamp
   (phase 0) still sees the actor frozen. Re-applying refreshes the end time and never adds to it (D-007).
@@ -184,10 +202,9 @@ damage = roundHalfUp( coef_pm/1000 × A × (10000 + Σ outgoing_bp)/10000 × Π 
 
 ## 11. Implementation decisions open to owner review
 
-1. **Tie order at equal timestamps** (spec §4.1 "stable actor ID order"): team A acts before team B whenever both are
-   ready at the same time. In mirror matches this is a large first-mover advantage. Random policies, 300 seeds: duel
-   A 237 – B 63; 3v3 A 209 – B 91. Balance simulations must swap sides, or the tie rule needs a decision (§12 Q1).
-2. The basic attack's +2 Energy is granted after its hit resolves; the spec gives no timing.
+1. **Tie order** — resolved by D-035 (owner, 2026-12-08). Before: team A always first; mirror duels 79 % A. After:
+   mirror rows 48–53 % (within ±5.7 %). See §4 and the bias report.
+2. The basic attack's +2 Energy after the attempt resolves (hit, miss or crit) — approved as D-036.
 3. No random number is drawn for a certain (100 %) or impossible (0 %) roll. The accuracy roll precedes the crit roll.
 4. Speed and all stats must be integers; Speed is limited to 1…1,000,000 for exact gauge arithmetic.
 5. A global-recovery root is opened at every boundary, even when nobody gains Energy (D-003 defines one root per
@@ -195,9 +212,9 @@ damage = roundHalfUp( coef_pm/1000 × A × (10000 + Σ outgoing_bp)/10000 × Π 
 6. The engine is packaged in the debug APK (unused until 4E-1) and excluded from release packages.
 7. Battles start with every gauge at 0, so at equal Speed everyone's first turn is at t = 100 (spec "gauge starts at 0").
 
-## 12. Questions for the owner (4A gate)
+## 12. Questions for the owner
 
-- **Q1 (tie order):** keep strict A-before-B at equal timestamps, or prefer a neutral rule, e.g. alternating the
-  first side per timestamp, a per-battle seeded side order, or ordering by gauge overshoot? This affects every
-  equal-Speed result.
-- **Q2:** confirm the timing of the basic attack's Energy gain (after the hit).
+- 4A gate Q1 (tie order) → D-035; Q2 (basic attack Energy timing) → D-036. Both answered 2026-12-08.
+- **Open (D-035 point 7):** combatants that become ready at a timestamp T while T's batch is running form a follow-up
+  batch at T with the same priority value. The alternative would be to merge them into the running batch's
+  interleave. Please confirm.

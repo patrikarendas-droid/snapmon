@@ -25,6 +25,7 @@ const battle = (scenario, o = {}) => E.battle.createBattle({ scenario, profile: 
 const runAll = (b, choose) => { let st = b.advance(); while (st.status === 'decision') { const r = b.decide(choose(st.request, b)); if (!r.ok) throw new Error(r.error); st = b.advance(); } return st; };
 const basicFirst = req => req.slot === 'bonus' ? { action: null } : { action: 'basic', targets: req.options.find(o => o.action === 'basic').targets[0] };
 const turnsOf = (b, id) => b.events().filter(e => e.type === 'turn_start' && e.actor === id);
+const tieFirst = seed => (new E.core.Rng(seed).below('tiebreak', 2) === 0 ? 'A' : 'B'); // D-035 contract, computed independently
 
 /* ---------- core ---------- */
 eq(E.core.canonical({ b: 1, a: [2, { d: 3, c: 4 }] }), '{"a":[2,{"c":4,"d":3}],"b":1}', 'canonical JSON sorts keys recursively');
@@ -104,13 +105,53 @@ eq(aTurns([{ at: 50, op: 'advance', actor: 'A1', gauge: 100 }, { at: 50, op: 'ad
 
 /* ---------- ordering, roots, timeline ---------- */
 { const b = battle({ teams: { A: [{}, {}], B: [{}] } }, { override: NOCRIT });
-  eq(b.timeline(5).map(x => x.actor + '@' + x.units), ['A1@100', 'A2@100', 'B1@100', 'A1@200', 'A2@200'], 'timeline preview: stable actor order at equal times');
+  // D-035: first side = "tiebreak" draw; contested batch interleaves P1, Q1, P2 …; the next contested timestamp flips
+  const f = tieFirst(1), o100 = f === 'A' ? ['A1', 'B1', 'A2'] : ['B1', 'A1', 'A2'], o200 = f === 'A' ? ['B1', 'A1', 'A2'] : ['A1', 'B1', 'A2'];
+  eq(b.timeline(5).map(x => x.actor + '@' + x.units), [...o100.map(a => a + '@100'), ...o200.slice(0, 2).map(a => a + '@200')], `timeline preview follows the D-035 order (first side ${f}, then alternating)`);
   runAll(b, basicFirst);
   const at100 = b.events().filter(e => e.t === 100000 && ['global_recovery', 'turn_start'].includes(e.type)).map(e => e.type + (e.actor ? ':' + e.actor : ''));
-  eq(at100, ['global_recovery', 'turn_start:A1', 'turn_start:A2', 'turn_start:B1'], 'same timestamp: global recovery first, then turns in stable actor order (A1, A2, B1)');
+  eq(at100, ['global_recovery', ...o100.map(a => 'turn_start:' + a)], 'same timestamp: global recovery first, then the interleaved contested batch');
   const ev = b.events(), opens = ev.filter(e => e.type === 'root_open'), closes = ev.filter(e => e.type === 'root_close');
-  ok(opens.length === closes.length && ev.every(e => ['battle_start', 'battle_end', 'bonus_skipped'].includes(e.type) || e.root), 'every event belongs to a root (except battle start/end); every root is closed');
+  ok(opens.length === closes.length && ev.every(e => ['battle_start', 'battle_end', 'bonus_skipped', 'turn_batch', 'turn_order_skip'].includes(e.type) || e.root), 'every event belongs to a root (except battle start/end and scheduler bookkeeping); every root is closed');
   const kinds = new Set(opens.map(e => e.kind)); ok(['recovery', 'turn_start', 'main', 'turn_end'].every(k => kinds.has(k)), 'roots per recovery boundary, turn-start, chosen main action and turn-end (D-003/D-004)'); }
+
+/* ---------- D-035 neutral tie order ---------- */
+{ const firsts = Array.from({ length: 40 }, (_, i) => battle(E.scenarios.BUILTIN.duel, { seed: i + 1 }).events()[0].tie_first);
+  ok(firsts.every((f, i) => f === tieFirst(i + 1)) && firsts.includes('A') && firsts.includes('B'), `initial side priority = the seed's "tiebreak" draw (40 seeds: ${firsts.filter(f => f === 'A').length}× A first)`); }
+const batches = b => b.events().filter(e => e.type === 'turn_batch');
+const HUGE = n => Array.from({ length: n }, () => ({ mult_bp: { hp: 10000000 } }));
+{ const b = battle({ teams: { A: HUGE(3), B: HUGE(3) } }, { seed: 5, override: Object.assign({ technical: { max_time_units: 600 } }, NOCRIT) }); runAll(b, basicFirst);
+  const bs = batches(b), f = tieFirst(5), g = f === 'A' ? 'B' : 'A';
+  eq(bs.map(x => x.first), [f, g, f, g, f, g], 'mirror 3v3: side priority alternates at every contested timestamp (100…600)');
+  eq(bs[0].actors, f === 'A' ? ['A1', 'B1', 'A2', 'B2', 'A3', 'B3'] : ['B1', 'A1', 'B2', 'A2', 'B3', 'A3'], 'contested batch interleaves the sides with stable order inside each side');
+  eq(bs[1].actors, g === 'A' ? ['A1', 'B1', 'A2', 'B2', 'A3', 'B3'] : ['B1', 'A1', 'B2', 'A2', 'B3', 'A3'], 'the next contested timestamp starts with the other side'); }
+for (const seed of [1, 2]) { const f = tieFirst(seed);
+  const b = battle({ teams: { A: HUGE(3), B: HUGE(1) } }, { seed, override: Object.assign({ technical: { max_time_units: 100 } }, NOCRIT) }); runAll(b, basicFirst);
+  eq(batches(b)[0].actors, f === 'A' ? ['A1', 'B1', 'A2', 'A3'] : ['B1', 'A1', 'A2', 'A3'], `seed ${seed}: asymmetric 3 vs 1 interleaves then appends the longer side's remainder (first ${f})`); }
+{ const b = battle({ teams: { A: [{ mult_bp: { speed: 15000, hp: 10000000 } }], B: HUGE(1) } }, { seed: 7, override: Object.assign({ technical: { max_time_units: 800 } }, NOCRIT) }); runAll(b, basicFirst);
+  const c = batches(b).filter(x => x.contested), u = batches(b).filter(x => !x.contested), f = tieFirst(7), g = f === 'A' ? 'B' : 'A';
+  eq(c.map(x => x.t / 1000), [200, 400, 600, 800], 'Speed 150 vs 100: only t = 200/400/600/800 are contested');
+  ok(JSON.stringify(c.map(x => x.first)) === JSON.stringify([f, g, f, g]) && u.length > 0 && u.every(x => x.first === null), 'uncontested timestamps neither use nor flip the side priority');
+  eq([turnsOf(b, 'A1').length, turnsOf(b, 'B1').length], [12, 8], 'tie-breaking leaves turn frequency unchanged (12 vs 8 turns by t=800)'); }
+{ // a batch member defeated before its slot is skipped, the others keep their order
+  const seed = [1, 2, 3, 4, 5, 6].find(s => tieFirst(s) === 'A');
+  const b = battle({ teams: { A: [{}], B: [{ stats: { hp: 10 } }, {}] } }, { seed, override: { technical: { max_time_units: 100 } } }); runAll(b, basicFirst);
+  const at = b.events().filter(e => e.t === 100000 && ['turn_start', 'turn_order_skip', 'defeat'].includes(e.type)).map(e => e.type + ':' + e.actor);
+  eq(at, ['turn_start:A1', 'defeat:B1', 'turn_order_skip:B1', 'turn_start:B2'], 'batch A1 → B1 → B2: A1 defeats B1, B1 is skipped, B2 keeps its slot'); }
+for (const [name, sc] of [['3v3', { teams: { A: HUGE(3), B: HUGE(3) } }], ['3v1', { teams: { A: HUGE(3), B: HUGE(1) } }], ['speeds', { teams: { A: [{ mult_bp: { speed: 15000, hp: 1e7 } }, { mult_bp: { hp: 1e7 } }, { mult_bp: { speed: 8000, hp: 1e7 } }], B: [{ mult_bp: { speed: 12000, hp: 1e7 } }, { mult_bp: { speed: 9000, hp: 1e7 } }] } }]]) {
+  for (const seed of [1, 2, 3]) {
+    const b = battle(sc, { seed, override: Object.assign({ technical: { max_time_units: 2000 } }, NOCRIT) });
+    const fpBefore = b.fingerprint(), draws = b.summary().rngDraws, fc = b.timeline(15);
+    ok(b.fingerprint() === fpBefore && b.summary().rngDraws === draws, `${name} seed ${seed}: the forecast changes no state and draws no random number`);
+    let st = b.advance(); for (let i = 0; i < 9 && st.status === 'decision'; i++) { b.decide(basicFirst(st.request)); st = b.advance(); }
+    const mid = b.timeline(10); // captured while a decision is pending, usually inside a running batch
+    runAll(b, basicFirst);
+    const actual = b.events().filter(e => e.type === 'turn_start').map(e => e.actor + '@' + e.t);
+    eq(fc.map(x => x.actor + '@' + x.t), actual.slice(0, 15), `${name} seed ${seed}: forecast at t=0 = the first 15 actual turns (order and times)`);
+    const done = b.events().filter(e => e.type === 'turn_start').findIndex(e => e.actor + '@' + e.t === mid[0].actor + '@' + mid[0].t);
+    eq(mid.map(x => x.actor + '@' + x.t), actual.slice(done, done + 10), `${name} seed ${seed}: mid-batch forecast = the next 10 actual turns`);
+  }
+}
 
 /* ---------- Energy, costs, cooldowns, bonus action ---------- */
 { const sc = { teams: { A: [{ stats: { hp: 10000000 }, actions: ['lab.strike', 'lab.heavy', 'lab.jab', 'lab.focus'] }], B: [{ stats: { hp: 10000000, speed: 1 } }] } };
@@ -138,16 +179,18 @@ eq(aTurns([{ at: 50, op: 'advance', actor: 'A1', gauge: 100 }, { at: 50, op: 'ad
   ok(!b.events().some(e => e.type === 'energy_gain' && e.amount <= 0), 'no Energy event for a zero gain'); }
 
 /* ---------- legal targets, multi-target, multi-hit, attack vs hit vs damage (D-032) ---------- */
-{ const sc = { teams: { A: [{ actions: ['lab.sweep', 'lab.double', 'lab.focus'], energy: 10 }], B: [{ stats: { hp: 50 } }, { stats: { hp: 1000 } }, { stats: { hp: 1000 } }] } };
+{ const sc = { teams: { A: [{ actions: ['lab.sweep', 'lab.double', 'lab.focus'], energy: 10, stats: { hp: 100000 } }], B: [{ stats: { hp: 50 } }, { stats: { hp: 1000 } }, { stats: { hp: 1000 } }] } };
   const b = battle(sc, { override: NOCRIT }); let st = b.advance();
+  while (st.status === 'decision' && st.request.actor !== 'A1') { b.decide({ action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); } // B may act first (D-035)
   const sweep = st.request.options.find(o => o.action === 'lab.sweep');
   eq(sweep.targets, [['B1', 'B2', 'B3']], 'an all-enemy action has exactly one target set: every living enemy');
   ok(!b.decide({ action: 'lab.sweep', targets: ['B1'] }).ok && !b.decide({ action: 'lab.focus', targets: ['B1'] }).ok, 'partial all-enemy targets and enemy target for a self action are refused');
   ok(b.decide({ action: 'lab.sweep', targets: ['B1', 'B2', 'B3'] }).ok, 'sweep accepted');
   // ordinary 0.6A = 60 raw vs D100 → 40 each; B1 (50 HP) survives with 10
-  const dm = b.events().filter(e => e.type === 'damage').map(e => [e.target, e.actual]);
+  const sweepK = b.events().filter(e => e.type === 'attack_initiated' && e.actor === 'A1').pop().attack;
+  const dm = b.events().filter(e => e.type === 'damage' && e.attack === sweepK).map(e => [e.target, e.actual]);
   eq(dm, [['B1', 40], ['B2', 40], ['B3', 40]], 'sweep: one attack, three hits of 40 (0.6A vs D100)');
-  ok(b.events().filter(e => e.type === 'attack_initiated').length === 1, 'one attack event for a multi-target attack');
+  ok(b.events().filter(e => e.type === 'attack_initiated' && e.actor === 'A1').length === 1 && b.events().filter(e => e.type === 'hit' && e.attack === sweepK).length === 3, 'one attack event (three hits) for a multi-target attack');
   st = b.advance(); // B1 acts
   while (st.status === 'decision' && st.request.actor !== 'A1') { b.decide({ action: 'basic', targets: st.request.options[0].targets[0] }); st = b.advance(); }
   ok(b.decide({ action: 'lab.double', targets: ['B1'] }).ok, 'double hit on B1 (10 HP left)');
@@ -165,16 +208,22 @@ eq(aTurns([{ at: 50, op: 'advance', actor: 'A1', gauge: 100 }, { at: 50, op: 'ad
   ok(ev.filter(e => e.type === 'damage' && e.actor === 'A1').length === hit, 'damage events only for successful hits with positive HP loss'); }
 
 /* ---------- whole battles with hand-computed outcomes ---------- */
-{ // no crits: every basic deals 53; the defender dies to the 12th hit (11·53 = 583 < 600); A acts first at equal Speed
-  const b = battle(E.scenarios.BUILTIN.duel, { override: NOCRIT }); const st = runAll(b, basicFirst); const v = b.view();
-  ok(st.outcome.type === 'win' && st.outcome.winner === 'A' && st.outcome.t === 1200000 && v.actors[0].hp === 600 - 11 * 53 && v.actors[1].hp === 0, 'duel without crits: A wins at t=1200 with 17 HP (12 hits of 53 vs 11)');
-  ok(b.summary().rngDraws === 0, 'reliable hits and zero crit chance use no random numbers at all'); }
-{ const b = battle(E.scenarios.BUILTIN.duel, { override: { hit: { crit_chance_bp: 10000 } } }); const st = runAll(b, basicFirst);
-  ok(st.outcome.winner === 'A' && st.outcome.t === 800000 && b.view().actors[0].hp === 600 - 7 * 80, 'duel with certain crits: 80 per hit, A wins at t=800 with 40 HP'); }
-{ // Speed 150 vs 100, no crits: A1 hits at 66.667, 133.334, 200, 266.667, …; B1 at 100, 200, …; each needs 12 hits.
-  // A's 12th hit at ceil(12·1e11/1.5e6) = 800,000 subticks; B has hit 8 times by then (100..800; A acts after B at 800? B1 is later in order)
-  const b = battle({ teams: { A: [{ mult_bp: { speed: 15000 } }], B: [{}] } }, { override: NOCRIT }); const st = runAll(b, basicFirst);
-  ok(st.outcome.winner === 'A' && st.outcome.t === 800000 && b.view().actors[0].hp === 600 - 7 * 53, 'Speed 150 vs 100: A wins at t=800 after 7 enemy hits (A acts first at the shared timestamp 800)'); }
+// D-035: every timestamp k·100 is contested in a duel; side priority alternates from the seed's first side, so at the
+// n-th contested timestamp the first side acts first when n is odd, the other side when n is even.
+for (const seed of [1, 2, 3, 4]) {
+  const f = tieFirst(seed), other = f === 'A' ? 'B' : 'A', firstAt = n => (n % 2 === 1 ? f : other);
+  { // no crits: 53 per hit; 12 hits kill (11·53 = 583 < 600); both land their 12th hit at t=1200 → whoever acts first then wins
+    const b = battle(E.scenarios.BUILTIN.duel, { override: NOCRIT, seed }); const st = runAll(b, basicFirst); const w = firstAt(12), v = b.view();
+    ok(st.outcome.type === 'win' && st.outcome.winner === w && st.outcome.t === 1200000 && v.actors.find(a => a.side === w).hp === 600 - 11 * 53, `seed ${seed} (first ${f}): duel without crits → ${w} wins at t=1200 with 17 HP`);
+    eq(b.summary().rng.counters, { tiebreak: 1 }, `seed ${seed}: reliable hits and zero crit chance draw only the one tie-break number`); }
+  { const b = battle(E.scenarios.BUILTIN.duel, { override: { hit: { crit_chance_bp: 10000 } }, seed }); const st = runAll(b, basicFirst); const w = firstAt(8);
+    ok(st.outcome.winner === w && st.outcome.t === 800000 && b.view().actors.find(a => a.side === w).hp === 600 - 7 * 80, `seed ${seed}: certain crits (80 per hit) → ${w} wins at t=800 with 40 HP`); }
+  { // Speed 150 vs 100: A1 at ceil(k·66,666.67) → shares only t = 200, 400, 600, 800 with B1 (contested #1..#4).
+    // A's 12th hit lands at 800 (#4). If A acts first there, B has hit 7 times; otherwise B's 8th hit lands first.
+    const b = battle({ teams: { A: [{ mult_bp: { speed: 15000 } }], B: [{}] } }, { override: NOCRIT, seed }); const st = runAll(b, basicFirst);
+    const bHits = firstAt(4) === 'A' ? 7 : 8;
+    ok(st.outcome.winner === 'A' && st.outcome.t === 800000 && b.view().actors[0].hp === 600 - bHits * 53, `seed ${seed}: Speed 150 vs 100 → A wins at t=800 after ${bHits} enemy hits (uncontested timestamps do not flip priority)`); }
+}
 
 /* ---------- determinism, log levels, replay ---------- */
 { const run = (seed, log, pol) => E.sim.run({ scenario: E.scenarios.BUILTIN['3v3-lab'], profile: prof(), seed, log, policies: pol || { A: 'random', B: 'damage-first' } });

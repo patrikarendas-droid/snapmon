@@ -45,7 +45,7 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/village-lab-model.js   # Village Laboratory (dev-only experiment): scene model, resident sim, fixtures, isolation + release guard
   node tests/pve-identity.js        # PvE identity data (4.0b): approved assignments vs manifest, inventory, registry; mutation tests; isolation
   node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-034 with verbatim owner text
-  node tests/pve-engine.js          # PvE engine 4A foundation: time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation
+  node tests/pve-engine.js          # PvE engine (4A foundation + D-035 tie order): time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation
 fi
 if [ "$part" = browser ] || [ "$part" = all ]; then
   mkdir -p shots

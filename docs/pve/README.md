@@ -9,6 +9,7 @@ from PvE (D-026).
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
 | `docs/pve/DECISIONS.md` | Dated decision log D-001…D-034; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/reports/` | Measurement reports (e.g. D-035 tie-order side bias before/after) |
 | `docs/pve/ENGINE.md` | 4A engine reference: time/gauge model, ordering, roots, damage (D-034), events, replay, CLI, open questions |
 | `src/pve/` | Engine (4A): core, profile, damage, actions (basic + synthetic `lab.*`), battle, sim (policies/replay), scenarios |
 | `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.1.0`); every provisional number the engine uses |
@@ -26,7 +27,7 @@ Checks (fast suite, `tools/android/run-tests.sh`):
 - `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-034; owner text verbatim.
 - `node tools/pve/object-id-probe.js` — reproduces the evidence of the object-id investigation (read-only).
 - `node tests/pve-engine.js` — 4A engine: hand-computed timing, damage, Energy, ordering, decisions, outcomes, replay,
-  asymmetric rosters, guards, isolation and packaging (95 checks).
+  asymmetric rosters, guards, isolation and packaging (tie order, forecast parity and more; see the file header).
 - `node tools/pve/sim.js --list` — headless runner: single battles with event logs, seed batches with CSV, replays.
 
 Rules for changes: a new interpretation or decision = a new dated D-entry + a marked amendment in `SPEC.md`, both

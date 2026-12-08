@@ -1,0 +1,142 @@
+We have reviewed and accepted Phase 4A. The combat foundation, architecture, deterministic replay, testing coverage and isolation from existing gameplay are satisfactory.
+
+1. Approved decisions and clarifications
+
+Turn-order ties
+
+Replace the current permanent Team A priority with a neutral, deterministic tie-breaking mechanism:
+
+- Determine the initial side priority using the battle seed and a dedicated RNG stream, independent of combat and AI randomness.
+- Alternate which side receives priority at successive simulated timestamps where both sides have combatants ready to act.
+- Within a shared timestamp, interleave eligible combatants from opposing sides where possible, retaining stable actor order within each side. For example, A1 → B1 → A2 → B2, followed at the next contested timestamp by B1 → A1 → B2 → A2.
+- Preserve the earned Speed advantage of faster combatants. Tie-breaking must not alter gauge accumulation, retained overshoot or actual turn frequency.
+- Handle asymmetric rosters, defeated actors, newly ready actors, rescheduling and timeline manipulation consistently.
+- Change side priority at most once per contested timestamp. Automatically granted attacks, reactions and extra turns must not manipulate tie priority.
+- Ensure the upcoming-turn forecast uses the same ordering rules as the actual scheduler and does not mutate simulation state.
+
+Define the precise event-order contract before implementation. Flag any consequential ambiguity rather than inventing additional gameplay rules.
+
+Rerun the original mirror-match simulations using comparable scenarios and seeds, and report before/after results. Include side-swapped tests, asymmetric teams and deterministic replay verification. Measure remaining bias rather than artificially enforcing a 50% win rate.
+
+Implement this correction before expanding the engine with Phase 4B mechanics.
+
+Basic attack Energy recovery
+
+Approve the current implementation:
+
+- A manually chosen basic attack grants +2 Energy after resolving the attack attempt, regardless of whether it hits, misses or critically hits.
+- The gain is subject to the Energy cap.
+- Automatically called basic attacks grant no Energy by default.
+- A turn skipped through Stun does not grant basic attack Energy.
+- The Energy gain belongs to the originating action root and must not generate a fresh Chain Capacity budget.
+
+Other findings
+
+- Retain the current draw outcome. Test mutual defeat through recoil or other applicable effects in 4B.
+- Retain integer arithmetic and independent RNG streams.
+- Keep full release-package isolation verification and actual Android runtime determinism as outstanding verification requirements.
+- All P0 numerical values remain provisional.
+
+Record the approved clarifications as new dated decisions and corresponding specification amendments, preserving previous decisions and source history.
+
+2. Session orientation and authorization
+
+Recheck the repository, documentation authority, branch, HEAD and worktree using the established project-context orientation procedure. Require successful orientation and follow the current authoritative CLAUDE.md.
+
+WRITE ACCESS:
+
+- Development branch "feature/android-combat-lab", strictly within the approved tie-order correction and Phase 4B scope.
+- Documentation authority "project-context", orientation documents only.
+
+Edits, commits, pushes and normal automated CI within the authorized scope are permitted. No unrelated branch changes, cross-branch merges, tags, releases, deployments, workflow dispatches or recovery-point promotions.
+
+3. Task — Phase 4B: Effects, Statuses and Chain Capacity
+
+Follow the approved implementation plan, latest PvE specification, decision log and Phase 4A engine documentation.
+
+Implement the reusable combat primitives required by our authored abilities, including:
+
+- Damage, healing, overhealing and damage prevention.
+- Shields, barriers, Guard and the relevant protection primitives.
+- Burn, Poison, Bleed, Shock and Regeneration.
+- Buffs, debuffs, marks, control effects and timeline manipulation.
+- Resource accumulation, spending, caps, overflow and conversion.
+- Status ownership, potency, duration, stacking, reapplication, expiry and manipulation.
+- Deterministic effect resolution and explicit event attribution.
+- Separate attack-attempt, successful-hit, absorption and actual-damage events.
+- Chain Capacity with independent team budgets, causal roots, reaction queues, costs, discounts, finite extensions and Second Wind reserves.
+
+Implement only the mechanics and primitives required by the approved specification. Use synthetic fixtures to verify interactions before implementing the complete family and group ability registry.
+
+4. Chain Capacity requirements
+
+Pay particular attention to:
+
+- Independent capacity budgets for both teams within each causal root.
+- Correct distinction between scheduled independent roots and immediate causal descendants.
+- Automatically granted attacks, actions and extra turns retaining the originating root and its remaining budgets.
+- Pausing and resuming a root for manual decisions without resetting budgets, queue or RNG state.
+- Side-effect-free reaction eligibility checks and correct no-op handling.
+- Correct discount ordering and consumption.
+- Second Wind reserve eligibility, release ordering, insufficient-budget behavior and finite total-spend ceilings.
+- Retaining released capacity when a reaction remains unaffordable, as previously approved.
+- Ensuring one team's exhaustion does not prevent the opposing team's eligible reactions.
+- Preventing recursive reactions from replenishing or resetting their own capacity indefinitely.
+- Distinguishing legitimate capacity exhaustion from emergency technical safeguards.
+
+Powerful finite chains are desirable. Do not automatically weaken an interaction merely because it produces unusually strong results.
+
+5. Testing and diagnostics
+
+Implement the agreed 4B fixtures and independently calculated expected outcomes.
+
+Include tests for status timing and ownership, healing and overhealing, shield absorption and break attribution, resource interactions, simultaneous defeat, reaction ordering, both teams' capacity budgets, Second Wind edge cases, deterministic replay and configurable safety limits.
+
+Perform the previously agreed diagnostic measurements:
+
+- D1: Root frequency, paid activations per 100 simulated time units, reaction fan-out and queue size across different roster sizes and status densities.
+- D2: Energy economy, action-cost usage, Energy waste and basic attack frequency where measurable at this stage.
+- D3: Maximum actor waiting time, turn share, control uptime and potential turn starvation.
+- D4: Identical outcomes and fingerprints across logging levels and replay.
+- D5: Stable and reproducible event ordering.
+
+Test Chain Capacity ceilings of 16, 32 and 64 as specified, including asymmetric rosters and deliberately extreme synthetic interactions.
+
+Report any diagnostics that cannot yet be meaningfully evaluated without the full ability registry. Do not manufacture representative balance conclusions from synthetic fixtures.
+
+Document the exact damage formula, modifier composition, rounding rules and multi-source allocation policy for owner review at the 4B gate.
+
+Preserve all existing regression tests and their baselines. Do not weaken existing tests to obtain a green result.
+
+6. Scope boundaries
+
+Do not implement the complete family/group ability registry, rarity progression, inheritance, specializations, captured-monster integration, village integration or phone laboratory ahead of their approved milestones.
+
+Keep the PvE engine isolated from existing hunting combat, recognition, saves and live gameplay.
+
+The next milestone after 4B remains 4E-1: the early playable phone Combat Laboratory.
+
+Player enjoyment, creative experimentation and earned power fantasy remain the highest design priorities. Correctness and reliability support those goals. All P0 balance assumptions remain provisional.
+
+7. Documentation maintenance
+
+Follow the authoritative CLAUDE.md end-of-work workflow.
+
+Update the PvE specification, decision log, engine documentation, central development journal, current state and subsystem directory where applicable.
+
+Run both documentation verification tools successfully before committing or pushing authority updates. Use fail-closed sequencing, preserve historical records and verify the actual remote branch heads after publishing.
+
+8. Report and stopping point
+
+Provide a comprehensive but understandable report covering:
+
+- Implemented mechanics and technical decisions.
+- Turn-order correction and before/after mirror-match results.
+- Chain Capacity behavior and verification.
+- Exact damage formula and rounding policy.
+- Diagnostic measurements and performance.
+- Test results, regressions, CI and packaging isolation.
+- Outstanding limitations, assumptions and questions.
+- Documentation updates and publication status.
+
+Stop at the Phase 4B approval gate. Do not begin Phase 4E-1 or subsequent milestones without approval.
