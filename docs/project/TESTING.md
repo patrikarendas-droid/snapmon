@@ -21,6 +21,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   system bars, offline engine). Phone: camera, speed, heat, device quirks.
 - **Manual:** only the developer's Android phone. Anything not tested there is marked "needs phone check" in reports.
   Headless tests cannot reproduce Android graphics glitches or real camera hardware (zoom, permissions UI).
-- **PvE Combat Laboratory (2026-12-08, `feature/android-combat-lab`):** `tests/pve-identity.js`, `tests/pve-spec.js`
-  and `tests/pve-engine.js` run in the fast suite; engine batches via `node tools/pve/sim.js` (not in CI). Details:
-  `docs/pve/README.md` on that branch.
+- **PvE Combat Laboratory (2026-12-08, `feature/android-combat-lab`):** `tests/pve-identity.js`, `tests/pve-spec.js`,
+  `tests/pve-engine.js`, `tests/pve-effects.js` and `tests/pve-chain.js` run in the fast suite (hand-computed
+  expectations); batches, side-bias and D1–D5 measurements via `tools/pve/sim.js`, `bias-report.js`, `diagnostics.js`
+  (not in CI). Details: `docs/pve/README.md` on that branch.

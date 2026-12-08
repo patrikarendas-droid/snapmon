@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4A implemented). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-08 (Phase 4B implemented). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -24,23 +24,25 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 - **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` (from `aaec121`). The design baseline
   (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Since
   4.0b it is committed: normative `docs/pve/SPEC.md` v1.1 (v1.0 + marked amendments), decision log
-  `docs/pve/DECISIONS.md` (D-001…D-034, incl. the changed Second Wind rule D-018/D-031, the post-capture boundary D-026
-  and the provisional damage formula D-034), identity data `content/pve/identity/` (verbatim, validated by
-  `tools/pve/validate-identity.js`). **Engine foundation (4A) exists** in `src/pve/` (developer-only, not loaded by the
-  game, excluded from release packages; reference `docs/pve/ENGINE.md`; P0 profile `content/pve/profiles/p0.json`).
-  Existing hunting combat stays mechanically unchanged and separate from PvE.
+  `docs/pve/DECISIONS.md` (D-001…D-037: Second Wind D-018/D-031, post-capture boundary D-026, provisional damage formula
+  D-034, neutral tie order D-035, basic-attack Energy D-036), identity data `content/pve/identity/` (verbatim, validated
+  by `tools/pve/validate-identity.js`). **Engine 0.5.0** in `src/pve/` (developer-only, not loaded by the game, excluded
+  from release packages; reference `docs/pve/ENGINE.md`; P0 profile `content/pve/profiles/p0.json` 0.2.0): 4A
+  foundation + D-035 tie order + 4B effects/statuses/protection/resources + Chain Capacity, using synthetic `lab.*`
+  fixtures only (no family/group registry yet). Existing hunting combat stays mechanically unchanged and separate.
 - **Phase 4.0a — documentation infrastructure: done, published.** `project-context` is the authority (orientation
   version 2026-12-08.2). `feature/android-combat-lab` keeps the bootstrap `CLAUDE.md` + subsystem docs, with pointers
   instead of orientation copies. The production/default branch is deliberately unchanged (owner decision 2026-12-08).
 - **Phase 4.0b accepted (2026-12-08).** Object-id finding: normal captures always store a canonical id; null,
   non-canonical or inferred ids only via legacy saves (backup-code restore) and test-only paths; legacy handling deferred
   to Phase 6 (D-033).
-- **Phase 4A — combat engine foundation: implemented, waiting for the owner gate.** Open owner questions: equal-Speed
-  tie order (team A always acts first at shared timestamps → strong first-mover bias in mirror matches) and the timing
-  of the basic attack's +2 Energy (`docs/pve/ENGINE.md` §11–12).
-- **Next:** owner gate for 4A → 4B primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends
-  with tests, journal, checkpoint and an owner gate.
-- **Needs approval:** starting 4B; any change to other branches (incl. the default branch's `CLAUDE.md` and
+- **Phase 4A accepted (2026-12-08)**; tie order fixed by D-035 (mirror matches 69–98 % team A → 48–53 %).
+- **Phase 4B — effects, statuses, Chain Capacity: implemented, waiting for the owner gate.** Owner review items: the
+  exact formula/rounding/allocation (`docs/pve/ENGINE.md` §7), 18 flagged interpretations (§15) and 7 questions (§16).
+  Outstanding verifications (D-037): complete release-package check, determinism on the phone.
+- **Next:** owner gate for 4B → 4E-1 early playable phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends with tests,
+  journal, checkpoint and an owner gate.
+- **Needs approval:** starting 4E-1; any change to other branches (incl. the default branch's `CLAUDE.md` and
   `pages.yml`); any merge, release, tag, deployment or recovery-point promotion.
 
 ## Log
@@ -107,6 +109,24 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   0 (rules trace, gameplay baseline, save-compat unchanged); CI run 28 (`48089479136`) green, debug APK build 28 (not
   installed, NOT a recovery point). Finding: equal-Speed ties always favour team A (mirror duel 237–63) → owner question.
   Phone: not applicable (engine not reachable in the app). Next: owner gate for 4A → 4B.
+- **2026-12-08 — Phase 4A accepted; D-035 tie-order correction** (`feature/android-combat-lab` `85b0d0c`, engine 0.4.1).
+  Owner decisions D-035 (seeded first side, alternation per contested timestamp, interleaved batches), D-036 (basic
+  attack Energy timing approved), D-037 (draw retained; outstanding: full release-package check, on-device determinism)
+  recorded with marked SPEC.md amendments (owner text verbatim in `docs/pve/sources/`). Forecast follows the same rules.
+  Bias report (`docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md`, seeds 1–300): mirror matches 68.7–97.7 % team A before →
+  48–53.3 % after; side-swap gap on a near-even asymmetric case 19–45 → 4.7 points. CI run 29 (`48102556413`): fast suite
+  and APK build green, emulator job cancelled by the newer push (workflow concurrency); covered by run 30.
+- **2026-12-08 — Phase 4B: effects, statuses, protection, resources, Chain Capacity** (`2968173`, engine 0.5.0, profile
+  `p0@0.2.0`). New `effects.js`, `ops.js`, `chain.js`, `passives.js`; exact multi-component damage/status/heal packets;
+  synthetic `lab.*` actions and `lab.p.*` passives only (no registry). Tests: `pve-effects` 59, `pve-chain` 45,
+  `pve-engine` 147 checks, all with hand-computed expectations (deliberate engine mutations are caught); local fast logic
+  suite exit 0 (rules trace, gameplay baseline, save compatibility unchanged). Diagnostics D1–D5
+  (`docs/pve/reports/DIAGNOSTICS_4B_2026-12-08.md`): reaction volume grows with roster (reactive 3v15: 126 paid
+  activations per 100 units for the swarm side, fan-out up to 187) but never exceeds the ceiling 32 per root; control
+  uptime ≈ 25 % with synthetic control loadouts; 0 mismatches across log levels, replay, repeat and fresh processes;
+  no memory retention. CI run 30 (`48108431009`) green incl. emulator; debug APK build 30 (not installed, NOT a recovery
+  point). Owner review: formula/rounding (`ENGINE.md` §7), 18 interpretations (§15), 7 questions (§16). Phone: not
+  applicable (engine not reachable in the app). Next: 4B gate → 4E-1.
 
 ## History volumes
 

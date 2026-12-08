@@ -28,10 +28,12 @@ item from Open to Resolved with the fixing release/build.
 | Real Firebase sign-in on the catalogue-only site | Resolved 2026-11-25 (owner: catalogue works on the live site) | Same origin, no domain change | None. |
 | Rolling back below v0.4.3 shows redesigned new monsters as blobs | Known, documented | `docs/RELEASING.md` | None unless rolling back. |
 | PvE identity needs a canonical `m.obj`; legacy monsters can have none or an inferred one | Open (found 2026-12-08, Phase 4.0b; read-only) | Normal captures are canonical. Null/non-canonical/category-default ids only via v1/v2 saves (backup-code restore), unvalidated stored ids and test-only paths. `docs/pve/OBJECT_ID_INVESTIGATION.md` (combat-lab branch) | Owner decides the integration rule (D-029) before Phase 6; no fix yet. |
-| PvE engine: equal-Speed turns at the same timestamp always resolve team A first | Open (found 2026-12-08, Phase 4A; follows spec §4.1 "stable actor ID order") | Mirror batches, random policies, 300 seeds: duel A 237 – B 63, 3v3 A 209 – B 91. `docs/pve/ENGINE.md` §11.1 (combat-lab branch) | Owner decides the tie rule at the 4A gate; until then balance simulations must swap sides. |
 
 ## 6. Resolved issues (with the release that fixed them)
 
+- **PvE engine: equal-Speed turns at a shared timestamp always resolved team A first** (found 2026-12-08, Phase 4A) – seeded
+  first side + alternation + interleaving (D-035), engine 0.4.1 (`85b0d0c`): mirror matches 68.7–97.7 % → 48–53.3 % team A
+  (`docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md`, combat-lab branch).
 - **Spectral/Mutated shown and used as families** – a Prismatic baby bottle showed "Mutated"; eight categories and the
   Spectral/Mutated variants fought with Spectral/Mutated tables. Labels fixed in build 19; combat model 2 (families
   decide combat, variants layered on top, saved monsters rebuilt) in the build after 19 (Android branch, 2026-11-26).
