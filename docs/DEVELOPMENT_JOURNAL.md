@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-08 (Phase 4.0a finalized). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-08 (Phase 4.0b done). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** SnapMon is an Android game (owner decision 2026-11-24). The website is the developer catalogue only
   (browser game retired 2026-11-25; live website release v0.6.0, production `5d9e1af`).
@@ -22,18 +22,20 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   wants more zoom-out. NOT a recovery point. Open: art direction, village design (capacity, roles, link to collecting).
   The village will later serve monster development, training, rarity progression and PvE preparation.
 - **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` (from `aaec121`). The design baseline
-  (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Claude's
-  plan v0.1 was accepted with the owner's response v1.2, which answers all 25 open questions (including the changed
-  Second Wind rule). Those files are not in the repository yet; they are committed in 4.0b. **No engine code exists.**
-  Existing hunting combat stays mechanically unchanged and separate from PvE.
+  (Combat Laboratory Spec v1.0 + PvE Identity Assignments v1.0 JSON, 2,308 objects) was approved 2026-12-08. Since
+  4.0b it is committed: normative `docs/pve/SPEC.md` v1.1 (v1.0 + marked amendments), decision log
+  `docs/pve/DECISIONS.md` (D-001…D-030, incl. the changed Second Wind rule D-018 and the post-capture boundary D-026),
+  identity data `content/pve/identity/` (verbatim, validated by `tools/pve/validate-identity.js`). **No engine code
+  exists.** Existing hunting combat stays mechanically unchanged and separate from PvE.
 - **Phase 4.0a — documentation infrastructure: done, published.** `project-context` is the authority (orientation
   version 2026-12-08.2). `feature/android-combat-lab` keeps the bootstrap `CLAUDE.md` + subsystem docs, with pointers
   instead of orientation copies. The production/default branch is deliberately unchanged (owner decision 2026-12-08).
-- **Next:** owner reviews the published infrastructure and writes the ChatGPT-to-Claude prompt template → 4.0b (record
-  decisions, import spec + identity JSON verbatim, validator, read-only object-ID investigation) → 4A foundation → 4B
-  primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 → 4F. Each stage ends with tests, journal, checkpoint
-  and an owner gate.
-- **Needs approval:** starting 4.0b; any change to other branches (incl. the default branch's `CLAUDE.md` and
+- **Phase 4.0b — decisions and data intake: done, waiting for the owner gate.** Object-id finding: normal captures
+  always store a canonical id; null/non-canonical/inferred ids are possible only via legacy saves (backup-code restore)
+  and test-only paths (`docs/pve/OBJECT_ID_INVESTIGATION.md`; no fix yet).
+- **Next:** owner gate for 4.0b → 4A foundation → 4B primitives + Chain Capacity → 4E-1 phone lab → 4C → 4D → 4E-2 →
+  4F. Each stage ends with tests, journal, checkpoint and an owner gate.
+- **Needs approval:** starting 4A; any change to other branches (incl. the default branch's `CLAUDE.md` and
   `pages.yml`); any merge, release, tag, deployment or recovery-point promotion.
 
 ## Log
@@ -73,6 +75,19 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   of the stale default branch (`ORIENTATION OK`); failure cases stop with `ORIENTATION FAILED`; fixed-baseline audit
   reproduced from a `project-context`-only clone. Details: `docs/history/PRESERVATION_AUDIT_4.0a.md` §7. Phone: not
   applicable (docs only). Next: owner review + prompt template; 4.0b not started.
+- **2026-12-08 — Phase 4.0b: PvE decisions and data intake** (`feature/android-combat-lab` `66526f9`; docs, data,
+  tools and tests only; no engine code, no game/save change). Normative `docs/pve/SPEC.md` v1.1 = v1.0 verbatim + 26
+  marked amendments; `docs/pve/DECISIONS.md` D-001…D-030 (25 owner answers verbatim; D-018 Second Wind releases when the
+  budget is insufficient; D-026 post-capture boundary; D-027 technical requirements; D-028 milestone order; D-029
+  canonical ids; D-030 village paused). Verbatim sources + SHA-256 in `docs/pve/sources/`. Identity JSON imported
+  verbatim (SHA-256 `26f63a18…`); `tools/pve/validate-identity.js` 13/13 ok (taxonomy 6/34, membership, spec §2
+  distribution, 17 Charged, coverage/names = current inventory 2,308, FNV-1a 3724067248, registry `OBJECTS` 2,308).
+  New tests `tests/pve-identity.js` (13 mutation tests, isolation) and `tests/pve-spec.js` in the fast suite. Object-id
+  investigation (read-only): current normal captures always store a canonical id; null/non-canonical/inferred ids only
+  via legacy v1/v2 saves (backup-code restore), unvalidated stored ids, and test-only `resolvePhoto`/`createMonster`
+  paths; no id ever removed since v0.3.0. Tests: local fast logic suite exit 0; CI run 27 (`48075908699`) green — fast
+  suite incl. browser part, debug APK build 27 (`SnapMon-Dev-APK-0.6.0-build-27`, not installed, NOT a recovery point),
+  emulator test. Phone: not applicable (no app change). Next: owner gate for 4.0b → 4A.
 
 ## History volumes
 

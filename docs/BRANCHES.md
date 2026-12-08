@@ -7,13 +7,13 @@
 
 | | |
 |---|---|
-| **Active workstream** | PvE Combat Laboratory — Phase **4.0a** (documentation infrastructure) finalized; waiting for owner review |
+| **Active workstream** | PvE Combat Laboratory — Phase **4.0b** (decisions and data intake) done; waiting for the owner gate |
 | **Target branch** | `feature/android-combat-lab` (created 2026-12-08 from `feature/android-village-lab` @ `aaec121`) |
 | **Documentation authority** | `project-context` (journal, branch directory, project reference, history, doc tools) |
 | **Paused (not abandoned)** | Village Laboratory — `feature/android-village-lab` @ `aaec121` |
 | **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs |
 | **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27) |
-| **Next gate** | Owner reviews the published infrastructure and writes the ChatGPT-to-Claude prompt template → 4.0b |
+| **Next gate** | Owner approves 4.0b → Phase **4A** foundation (no engine code before that) |
 
 ## Branch directory
 
@@ -66,7 +66,7 @@ Every path below is verified by `node docs/tools/check-orientation.js --remote`;
 | Curated writing | `feature/android-combat-lab` | `docs/CONTENT_WRITING_GUIDE.md` `docs/SNAPMON_WRITING_BIBLE.md` `docs/review/COVERAGE.md` |
 | Website releases (legacy) | `claude/snapmon-game-dev-7o667u` | `docs/RELEASING.md` |
 | Village Lab | `feature/android-village-lab` | `docs/village-lab/TECHNICAL_AUDIT.md` `docs/village-lab/PROTOTYPE_REPORT.md` |
-| PvE Combat Lab | `feature/android-combat-lab` | *planned* (4.0b): spec, decision log and identity data under `docs/pve/` and `content/pve/` |
+| PvE Combat Lab | `feature/android-combat-lab` | `docs/pve/README.md` `docs/pve/SPEC.md` `docs/pve/DECISIONS.md` `docs/pve/OBJECT_ID_INVESTIGATION.md` `docs/pve/sources/SOURCES.json` `content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json` `content/pve/identity/manifest.json` `tools/pve/validate-identity.js` `tools/pve/object-id-probe.js` `tests/pve-identity.js` `tests/pve-spec.js` |
 
 ## Authority and synchronization
 

@@ -27,6 +27,7 @@ item from Open to Resolved with the fixing release/build.
 | Build 14 APK artifact expires 2026-12-24 | Open (historical point; build 15 is archived) | Uploaded with the old 30-day retention | Owner downloads a copy if wanted. |
 | Real Firebase sign-in on the catalogue-only site | Resolved 2026-11-25 (owner: catalogue works on the live site) | Same origin, no domain change | None. |
 | Rolling back below v0.4.3 shows redesigned new monsters as blobs | Known, documented | `docs/RELEASING.md` | None unless rolling back. |
+| PvE identity needs a canonical `m.obj`; legacy monsters can have none or an inferred one | Open (found 2026-12-08, Phase 4.0b; read-only) | Normal captures are canonical. Null/non-canonical/category-default ids only via v1/v2 saves (backup-code restore), unvalidated stored ids and test-only paths. `docs/pve/OBJECT_ID_INVESTIGATION.md` (combat-lab branch) | Owner decides the integration rule (D-029) before Phase 6; no fix yet. |
 
 ## 6. Resolved issues (with the release that fixed them)
 
