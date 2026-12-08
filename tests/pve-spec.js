@@ -1,0 +1,49 @@
+// PvE specification and decision log (Phase 4.0b): verbatim sources unchanged; SPEC.md v1.1 = spec v1.0 plus ONLY the
+// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-030 once each,
+// with the owner's 25 answers verbatim; every amendment cites existing decisions; D-018 (Second Wind) is the changed rule.
+// Usage: node tests/pve-spec.js
+'use strict';
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const ROOT = path.join(__dirname, '..');
+const R = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const errors = [];
+const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
+
+const SRC = JSON.parse(R('docs/pve/sources/SOURCES.json'));
+for (const f of SRC.files) {
+  const b = fs.readFileSync(path.join(ROOT, 'docs/pve/sources', f.file));
+  ok(crypto.createHash('sha256').update(b).digest('hex') === f.sha256 && b.length === f.bytes, `source unchanged: ${f.file} (${f.sha256.slice(0, 12)}…)`);
+}
+const v10 = R('docs/pve/sources/SnapMon_Combat_Laboratory_Spec_v1.0.md');
+ok(v10.includes(JSON.parse(R('content/pve/identity/manifest.json')).sha256), 'spec v1.0 §9 records the identity JSON SHA-256 that the manifest approves');
+
+// SPEC.md v1.1: amendments are the only change
+const spec = R('docs/pve/SPEC.md').split('\n'), BEGIN = '<!-- v1.1 amendment begin -->', END = '<!-- v1.1 amendment end -->';
+const kept = []; let blocks = 0, bad = 0;
+for (let i = 0; i < spec.length; i++) {
+  if (spec[i] === BEGIN) { if (kept[kept.length - 1] !== '') bad++; kept.pop(); blocks++; while (i < spec.length && spec[i] !== END) i++; continue; }
+  if (spec[i] === END) { bad++; continue; }
+  kept.push(spec[i]);
+}
+ok(bad === 0 && blocks >= 25, `${blocks} well-formed amendment blocks`);
+ok(spec[0] === '# SnapMon — PvE Combat Laboratory Specification v1.1', 'title says v1.1');
+kept[0] = kept[0].replace('v1.1', 'v1.0');
+ok(kept.join('\n') === v10, 'SPEC.md without its amendment blocks (and with the v1.0 title) equals spec v1.0 byte for byte');
+
+// DECISIONS.md
+const dec = R('docs/pve/DECISIONS.md'), resp = R('docs/pve/sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt');
+const ids = [...dec.matchAll(/^### (D-\d{3}) · /mg)].map(m => m[1]);
+const want = Array.from({ length: 30 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
+ok(JSON.stringify(ids) === JSON.stringify(want), `decision log has ${want[0]}…${want[29]} exactly once each, in order`);
+const secC = resp.slice(resp.indexOf('C. ANSWERS TO ALL 25 QUESTIONS'), resp.indexOf('D. TECHNICAL / TEST REQUIREMENTS'));
+const answers = secC.split('\n').map(l => l.trim().match(/^(\d+)\. (.*)$/)).filter(Boolean);
+ok(answers.length === 25, 'Response v1.2 §C has 25 numbered answers');
+ok(answers.every(([, n, text]) => dec.includes(`**Owner answer (verbatim, Response v1.2 §C.${n}):** ${text}`)), 'all 25 owner answers appear verbatim in their decision');
+const cited = [...R('docs/pve/SPEC.md').matchAll(/D-(\d{3})/g)].map(m => 'D-' + m[1]);
+ok(cited.length > 0 && cited.every(d => want.includes(d)), `every decision cited in SPEC.md exists (${new Set(cited).size} distinct cited)`);
+ok(want.every(d => R('docs/pve/SPEC.md').includes(`| ${d} |`)), 'SPEC.md §5.5 lists all 30 decisions');
+ok(/### D-018 · Second Wind[^\n]*CHANGED RULE/.test(dec) && /1 remaining, cost 2, reserve 3/.test(dec) && /\*\*Superseded part:\*\*[^\n]*exactly zero/.test(R('docs/pve/SPEC.md')), 'Second Wind change recorded (D-018) and the superseded v1.0 wording is marked in SPEC.md');
+ok(/### D-026 · Post-capture PvE identity boundary/.test(dec) && /never influence the existing pre-capture hunt/.test(dec), 'post-capture PvE identity boundary recorded (D-026)');
+
+console.log(errors.length ? `\n${errors.length} PvE spec check(s) FAILED` : '\nall PvE spec checks passed');
+process.exit(errors.length ? 1 : 0);

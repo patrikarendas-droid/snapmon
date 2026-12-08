@@ -1,0 +1,126 @@
+{
+  "_about": "Approved expectations for the PvE identity assignments (owner-approved 2026-12-08). Read by tools/pve/validate-identity.js. The JSON file next to it is the verbatim handoff and must never be edited; a new classification revision is a new file plus a new manifest entry, approved by the owner.",
+  "file": "SnapMon_PvE_Identity_Assignments_v1.0.json",
+  "sha256": "26f63a186ab1c70940dc8f1e028d4537e858411742f615dcfda7b798bf859480",
+  "bytes": 368474,
+  "handoff_file_name": "SnapMon_PvE_Identity_Assignments_v1.0_handoff.json",
+  "imported": "2026-12-08 (Phase 4.0b)",
+  "schema_version": "snapmon-pve-identity-handoff-1.0",
+  "classification_revision": "1.0",
+  "status": "user_approved_working_baseline",
+  "approved_date": "2026-12-08",
+  "assignment_keys": [
+    "object_id",
+    "object_name",
+    "primary_family_id",
+    "primary_group_id"
+  ],
+  "object_count": 2308,
+  "family_totals": {
+    "organic": 615,
+    "botanical": 204,
+    "elemental": 253,
+    "mechanical": 256,
+    "electronics": 146,
+    "artifact": 834
+  },
+  "group_counts": {
+    "organic": {
+      "animal": 424,
+      "food": 148,
+      "drink": 22,
+      "adaptive": 21
+    },
+    "botanical": {
+      "blooming": 30,
+      "invasive": 14,
+      "flexible": 14,
+      "rooted": 33,
+      "nourishing": 113
+    },
+    "elemental": {
+      "light": 19,
+      "hot": 80,
+      "cold": 14,
+      "volatile": 31,
+      "flowing": 38,
+      "radiant": 50,
+      "resonant": 12,
+      "arcane": 9
+    },
+    "mechanical": {
+      "heavy": 50,
+      "durable": 26,
+      "automatic": 59,
+      "fast": 71,
+      "precise": 50
+    },
+    "electronics": {
+      "charged": 17,
+      "conductive": 45,
+      "intelligent": 40,
+      "sensory": 44
+    },
+    "artifact": {
+      "loud": 48,
+      "protective": 93,
+      "resourceful": 124,
+      "reinforced": 73,
+      "comforting": 107,
+      "containing": 175,
+      "symbolic": 126,
+      "playful": 88
+    }
+  },
+  "distribution_source": "docs/pve/SPEC.md section 2 table (spec v1.0, unchanged in v1.1)",
+  "charged_members_spec_2": [
+    "Battery",
+    "Flashlight battery",
+    "Power bank",
+    "Power drill",
+    "iPod Nano",
+    "Dashcam",
+    "E-ink tablet",
+    "Earpiece",
+    "Fitness tracker",
+    "Fuse box",
+    "Flip phone",
+    "Garage remote",
+    "Handheld console",
+    "Hearing aid",
+    "Remote control",
+    "Bluetooth earpiece",
+    "Power socket"
+  ],
+  "spot_checks_spec_2": [
+    {
+      "object_id": "i_wing",
+      "family": "elemental",
+      "group": "arcane"
+    },
+    {
+      "object_id": "i_cassette",
+      "family": "mechanical",
+      "group": "automatic"
+    },
+    {
+      "object_id": "x_cassette_tape",
+      "family": "electronics",
+      "group": "intelligent"
+    }
+  ],
+  "inventory": {
+    "path": "content/inventory/inventory.csv",
+    "ref_at_approval": "feature/android-village-lab",
+    "blob_sha_at_approval": "6581c577a627feb11e149a52553ccf5db2568769",
+    "projection_fnv1a_32": 3724067248,
+    "projection_definition": "Sort exact tab-delimited object ID, name, hunting category, hunting group lines lexicographically; join by LF; FNV-1a over characters.",
+    "projection_columns": [
+      "id",
+      "name",
+      "category",
+      "group"
+    ]
+  },
+  "charged_members_note": "Names from spec section 2, compared case-insensitively with object_name (the spec writes \"iPod Nano\", the inventory \"Ipod nano\")."
+}

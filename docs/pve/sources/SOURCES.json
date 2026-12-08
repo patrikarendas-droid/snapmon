@@ -1,0 +1,29 @@
+{
+  "_about": "Verbatim source documents of the PvE Combat Laboratory. Never edit these files; tests/pve-spec.js checks the hashes. The normative documents are docs/pve/SPEC.md (v1.1) and docs/pve/DECISIONS.md.",
+  "files": [
+    {
+      "file": "SnapMon_Combat_Laboratory_Spec_v1.0.md",
+      "sha256": "589c400587e0a96b9359ac0ace033088fc8b24872c338ff205247eb2af6a7ca9",
+      "bytes": 121827,
+      "description": "Combat Laboratory Specification v1.0, owner-approved design baseline (8 Dec 2026)",
+      "origin": "supplied by the owner 2026-12-08 (session upload 108bcc0c-SnapMon_Combat_Laboratory_Spec_v1.0.md)"
+    },
+    {
+      "file": "Claude_Combat_Lab_Plan_v0.1.md",
+      "sha256": "d099ff4399dc9c9a03e59f8c5f91ec04bbb7ff74e47d315e53f6f1bd972e27d5",
+      "bytes": 24916,
+      "description": "Claude planning review v0.1: architecture proposal and the 25 numbered questions (section 2) answered in Response v1.2",
+      "origin": "written by Claude Code 2026-12-08 (planning-only session), delivered to the owner"
+    },
+    {
+      "file": "SnapMon_Claude_Phase_4_0_Response_v1.2.txt",
+      "sha256": "b5bd60bf57bb440e1b829b69e9a270a8635c97956c1eb96dfa8b549f9b3c72b9",
+      "bytes": 25219,
+      "description": "Owner-approved response v1.2 to plan v0.1: answers to all 25 questions (C), branch/milestones (B), technical requirements (D), object-id investigation scope (E), 4.0a scope (A, F, Appendix A)",
+      "origin": "supplied by the owner 2026-12-08 (session upload acc742ec-SnapMon_Claude_Phase_4_0_Response_v1.2-1.txt)"
+    }
+  ],
+  "related": {
+    "identity_json": "content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json (hash in content/pve/identity/manifest.json; recorded in spec v1.0 section 9 as 26f63a18…)"
+  }
+}

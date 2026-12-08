@@ -1,0 +1,219 @@
+# SnapMon PvE — decision log
+
+Dated, owner-approved decisions for the PvE Combat Laboratory. Normative together with `docs/pve/SPEC.md` (v1.1); where
+they differ, the newer dated decision wins and the spec carries a marked amendment. All numbers remain **P0 test
+assumptions**, not release balance. Player enjoyment and earned power fantasy remain the highest design priorities.
+
+Sources (verbatim, SHA-256 in `docs/pve/sources/SOURCES.json`): `sources/SnapMon_Combat_Laboratory_Spec_v1.0.md`
+(design baseline), `sources/Claude_Combat_Lab_Plan_v0.1.md` (the 25 questions, plan §2),
+`sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt` (owner answers, §C; requirements §B, §D, §E).
+
+Format: each entry has the approved rule as implementation guidance; for D-001…D-025 the owner's answer follows
+VERBATIM (Response v1.2 §C item n, answering plan v0.1 §2 item n). Implementation milestone in brackets. A new or
+changed decision is appended with a new number and date; entries are never rewritten.
+
+## 2026-12-08 — Response v1.2 (approved by the owner)
+
+### D-001 · P0 Energy: start 4, maximum 10 [4A]
+
+- **Rule:** Each combatant starts a P0 battle with 4 Energy; Energy is clamped to [0, 10].
+- **Spec:** §4.1 Costs. **Question:** plan v0.1 §2 item 1.
+- **Owner answer (verbatim, Response v1.2 §C.1):** Yes, P0 start Energy 4, max 10.
+
+### D-002 · Integer fixed-point simulated time [4A]
+
+- **Rule:** Simulated time is an integer in 1/1000 time units. Gauge is an integer: per 1/1000 unit an actor gains baseSpeed × rate (rate in basis points, 10000 = 100 %); the threshold 100 gauge = 10^11 points. A ready time is rounded UP to the next 1/1000 unit and the overshoot is kept, so long-run turn ratios are exact. On any rate change the gauge is integrated up to "now" and the actor is rescheduled. Required tests: safe-integer bounds (< 2^53), fractional rate modifiers, integration at rate changes, stable ties, long-run Speed 150/100/80 ratios. Reports must not claim timestamp precision finer than 1/1000 unit.
+- **Spec:** §4.1 Clock & gauge; §5.1 (fixed-point timing). **Question:** plan v0.1 §2 item 2.
+- **Owner answer (verbatim, Response v1.2 §C.2):** Approve integer simulated time at 1/1000 units, integer gauge and retained overshoot. Verify safe integer bounds, fractional modifiers, gauge integration at rate changes, stable ties and long-run turn ratios; do not overclaim exact event timestamps at sub-tick precision.
+
+### D-003 · One root per scheduled effect activation; one per global recovery boundary [4B]
+
+- **Rule:** Every scheduled activation of an effect instance (a Burn tick, a Poison tick, a routine activation, …) opens its own independent root, even at the same timestamp as others; each global recovery boundary (t = 100, 200, …) opens one root. Both sides get independent budgets in every root. Roots by kind and paid activations per 100 units are measured in 4B (D1); no automatic merging or nerf.
+- **Spec:** §1 Chain Capacity; §4.4. **Question:** plan v0.1 §2 item 3.
+- **Owner answer (verbatim, Response v1.2 §C.3):** Approve independent root per scheduled effect instance activation; one root per global recovery boundary. Same timestamp does not merge separate effects. Both sides have independent budgets in each root. Measure scaling early in 4B; no automatic nerf or merging.
+
+### D-004 · Roots for turn phases; descendants never get a new budget [4A/4B]
+
+- **Rule:** A scheduled normal turn has independent roots for turn-start, the chosen bonus action (if used), the chosen main action and turn-end. Stun skips the chosen actions, not the turn-start/turn-end passive events. Automatic granted attacks, actions and extra turns and ALL their immediate descendants, including their phase events, stay in the originating root; recategorizing a descendant never yields a new budget. Empty-root overhead may be avoided where logically safe, without changing event or eligibility semantics. If a manual choice is needed inside a root, the root pauses and resumes with its budgets, queue and RNG state intact.
+- **Spec:** §5.1 (turn and extra-turn roots). **Question:** plan v0.1 §2 item 4.
+- **Owner answer (verbatim, Response v1.2 §C.4):** Approve independent roots for scheduled normal turn-start, manually chosen bonus (if used), manually chosen main and turn-end. Stun skips chosen actions, not normal turn-start/end passive events. Automatic granted attacks/actions/extra turns and ALL their immediate descendants, including their phase events, remain in the originating root; never obtain a new budget by recategorizing a descendant. Avoid empty-root overhead where logically safe; preserve event and eligibility semantics. Pause/resume a root if a manual choice is needed; retain budgets/queue and seed state.
+
+### D-005 · Durations of ticking statuses = tick count × 100 [4B]
+
+- **Rule:** Burn, Regeneration and Shock last 300, Poison 400 (tick count × 100-unit interval). The final tick lands on the expiry timestamp and resolves before the expiry. Non-ticking effects without a stated duration last 200. Redundant Drive adds +100 duration (one more activation) as specified.
+- **Spec:** §4.2; §5.2. **Question:** plan v0.1 §2 item 5.
+- **Owner answer (verbatim, Response v1.2 §C.5):** Approve tick count x interval duration (Burn/Regen/Shock 300, Poison 400); final tick resolves before expiry. Default non-ticking duration 200. Redundant Drive +100 duration as specified.
+
+### D-006 · Set Routine: first activation 100 after installation [4C]
+
+- **Rule:** A routine activates first 100 units after it is installed (not at the next absolute recovery boundary) and then keeps its declared 100-unit period.
+- **Spec:** §6.4 Automatic. **Question:** plan v0.1 §2 item 6.
+- **Owner answer (verbatim, Response v1.2 §C.6):** Approve Set Routine first activation 100 units after installation, not at the next absolute recovery boundary; maintain declared periodic timing.
+
+### D-007 · Stun does not stack; Freeze refreshes [4B]
+
+- **Rule:** Stun is non-stacking: a repeated Stun while one is pending does nothing. Re-applying Freeze to a frozen target refreshes it to 100 from now; it never adds time. Lockdown and starvation are tested (max wait, turn share, control uptime), not weakened automatically.
+- **Spec:** §4.1 Controls. **Question:** plan v0.1 §2 item 7.
+- **Owner answer (verbatim, Response v1.2 §C.7):** Approve Stun nonstacking, repeated Stun does nothing while pending, Freeze refreshes to 100 rather than adding time. Test lockdown and starvation rather than automatically weakening them.
+
+### D-008 · Modifier composition [4B]
+
+- **Rule:** Incoming damage multipliers (e.g. Vulnerability, Guard, resistance, family weakness) multiply in stable definition order. Penetration sources add, capped at 100 %. Crit is applied after accuracy and before defense. Percentage outgoing bonuses may share their appropriate additive bucket; Strength changes A exactly once; flat damage additions stay distinct from percentages; nothing is double counted. The exact formula is written down and tested against independently calculated examples in 4B (owner review of that formula is part of the 4B gate).
+- **Spec:** §4.2 Direct damage / Order; §4.4 Modifiers. **Question:** plan v0.1 §2 item 8.
+- **Owner answer (verbatim, Response v1.2 §C.8):** Approve multiplicative incoming modifiers, additive penetration capped at 100%, crit before defense after accuracy. Percentage outgoing bonuses may share their appropriate additive bucket, but Strength changes A once; flat damage additions stay distinct from percentages. Do not double count. Document exact formula and test independently calculated examples.
+
+### D-009 · Rounding [4B]
+
+- **Rule:** Round half up, once per damage/heal packet. Multi-source allocations (Bleed shares, Poison per source) use deterministic largest-remainder allocation with stable ties. Fractional resources and copy counts are floored, respecting authored minimums. Cross-runtime replay is checked, not assumed.
+- **Spec:** §4.2; §5.4. **Question:** plan v0.1 §2 item 9.
+- **Owner answer (verbatim, Response v1.2 §C.9):** Approve round half up once per packet, deterministic largest-remainder source allocation and stable ties; floor fractional resources/copy counts with authored minimums. Check cross-runtime replay rather than assuming it.
+
+### D-010 · Reapplication of statuses and buffs [4B]
+
+- **Rule:** A weaker Burn keeps the stronger source and potency; duration becomes max(remaining, new). New Poison stacks refresh the shared duration to the full 400 and keep per-stack ownership and potency. Same-owner buffs refresh; buffs of distinct owners are tracked separately and the strongest applies. Reapplication never resets the next tick. Capped or zero-added cases follow the authored semantics and the no-op rule (D-011); significant ambiguities are flagged, not decided silently.
+- **Spec:** §4.2 Burn/Poison; §5.2. **Question:** plan v0.1 §2 item 10.
+- **Owner answer (verbatim, Response v1.2 §C.10):** Approve weaker Burn retaining stronger source/potency and max(remaining,new) duration; Poison new stacks refresh shared full duration (400), preserve per-stack ownership/potency; same owner buffs refresh, distinct owners tracked and strongest applies. Reapplication does not reset next tick. Define capped/zero-added cases consistently with authored semantics and no-op rule; flag a significant ambiguity if needed.
+
+### D-011 · No-op reactions are skipped without spending [4B]
+
+- **Rule:** A reaction that would have truly no effect is skipped, logged with its reason and not charged. "Effect" is judged on the whole authored packet: legitimate overheal, overflow, conversions, consumption and meaningful emitted events count (a full-HP heal that feeds an eligible overheal synergy is not a no-op). Eligibility checks are side-effect-free and consume no RNG or resources; a valid random attempt is never suppressed because its outcome is unknown. Eligibility is rechecked at execution time.
+- **Spec:** §1 Chain Capacity; §4.4 Queues. **Question:** plan v0.1 §2 item 11.
+- **Owner answer (verbatim, Response v1.2 §C.11):** Approve skipping truly no-effect reactions without spending. Evaluate entire authored packet including legitimate overheal, overflow, conversions, consumption and meaningful emitted events, not just immediate resource increase. A full-HP heal with an eligible overheal synergy is not a no-op. Eligibility checks must be side-effect-free, consume no RNG or resources; do not suppress a valid random attempt simply because its result is unknown. Recheck at execution time; log reason.
+
+### D-012 · Bodyguard interception is a free redirect [4C]
+
+- **Rule:** Interception changes the recipient without a new damage packet and without capacity cost; it uses a finite interception charge, at most once per hit. Any separate triggered effect pays normally.
+- **Spec:** §5.1 Targeting; §6.6 Protective. **Question:** plan v0.1 §2 item 12.
+- **Owner answer (verbatim, Response v1.2 §C.12):** Approve free Bodyguard redirect: finite interception charge, at most once per hit, no extra damage packet. Any separate triggered effect pays normally.
+
+### D-013 · Shield absorption and break events [4B]
+
+- **Rule:** One logical absorption event per recipient per incoming packet, with a per-grant breakdown; one break event per exhausted grant. Expiry is not a break. Grant ownership and event attribution are preserved.
+- **Spec:** §5.2. **Question:** plan v0.1 §2 item 13.
+- **Owner answer (verbatim, Response v1.2 §C.13):** Approve one logical absorption event per recipient per incoming packet with per-grant breakdown, and one break event per exhausted grant. Expiry is not break. Preserve grant ownership and event attribution.
+
+### D-014 · Anchored ×1.25 relative; primary-Artifact Corrosion ×1.35 replaces ×1.25 [4C]
+
+- **Rule:** Anchored multiplies the Guard reduction and self-shield amount by 1.25 (Guard 25 % becomes 31.25 %, not 50 %). For primary-identity Artifact shields, Corrosion consumption ×1.35 replaces the generic ×1.25.
+- **Spec:** §6.2 Rooted; §6.6 Artifact. **Question:** plan v0.1 §2 item 14.
+- **Owner answer (verbatim, Response v1.2 §C.14):** Approve Anchored relative x1.25 (25% becomes 31.25%, not 50%); primary Artifact Corrosion x1.35 replaces generic x1.25.
+
+### D-015 · Generic "marked" = any owner's Hunt or Target [4B/4C]
+
+- **Rule:** A generic "marked" condition is satisfied by any owner's Hunt or Target mark. Explicit ownership ("you marked") or a named mark (Hunt only) is honoured.
+- **Spec:** §4.3 Hunt/Target. **Question:** plan v0.1 §2 item 15.
+- **Owner answer (verbatim, Response v1.2 §C.15):** Approve any owner's Hunt or Target for generic marked; honor explicit ownership or named mark restrictions.
+
+### D-016 · Taunt: consumed or expires at 200 [4B]
+
+- **Rule:** Taunt is consumed by the taunted actor's next eligible offensive action or expires after 200, whichever first; it only constrains valid single-target offensive choices, never AoE, and clears if the taunter is no longer a valid target.
+- **Spec:** §5.1 Targeting. **Question:** plan v0.1 §2 item 16.
+- **Owner answer (verbatim, Response v1.2 §C.16):** Approve Taunt consumed by next eligible offensive action or expires at 200, with target validity and AoE exceptions.
+
+### D-017 · What counts as an attack [4B]
+
+- **Rule:** An attack is a chosen or called action that deals direct-hit damage to an enemy; the basic attack counts. The engine distinguishes chosen main action, called attack, direct hit, periodic pulse, reaction and action source; a called attack is not automatically a chosen main action.
+- **Spec:** §4.3. **Question:** plan v0.1 §2 item 17.
+- **Owner answer (verbatim, Response v1.2 §C.17):** Approve chosen or called action with direct-hit enemy damage as attack, including basic; distinguish chosen main, called attack, direct hit, periodic pulse, reaction and action source. Called attack is not automatically a chosen main action.
+
+### D-018 · Second Wind: release when the budget is insufficient (CHANGED RULE) [4B]
+
+- **Rule:** Replaces "release at exactly zero". When an otherwise eligible own-side reaction is due: compute its discounted cost WITHOUT consuming any limited discount. If the remaining budget covers it, pay. Otherwise release eligible preallocated reserves: owners snapshotted at root start, alive now, in stable owner order, each at most its snapshotted allowance once per root, until the cost is covered or no reserve is left. A release is bookkeeping: no triggerable resource event, no replenishment or reset, and cumulative spend can never exceed the ceiling. If the reaction is then affordable, pay and consume only discounts that actually lowered the paid cost; otherwise skip and log. The other side is independent. Fixture: 1 remaining, cost 2, reserve 3 → release → pay 2 → 2 remaining. Chains stay finite.
+- **Spec:** §1 Chain Capacity; §4.4 Ceiling/Queues; §5.1; §6.5 Intelligent; §8 fixtures. **Question:** plan v0.1 §2 item 18.
+- **Owner answer (verbatim, Response v1.2 §C.18):** APPROVED CHANGE TO SECOND WIND: release an eligible finite preallocated reserve when the remaining budget is insufficient for an otherwise eligible reaction (not only when exactly zero). Compute discounted cost without consuming discounts first. Use stable order, living eligible reserve owners, at most their snapshotted allowance per root, no replenishment or reset, no extra triggerable resource event, cumulative spend cannot exceed ceiling; multiple eligible reserves may release within ceiling if necessary. Only pay/consume discounts for successful paid activation. If still unaffordable, skip and log. Keep other side independent. Update spec/decision log and fixtures (including 1 remaining, cost 2, reserve 3; 2 remains after activation). Preserve finite chain guarantee.
+
+### D-019 · Discount order [4B]
+
+- **Rule:** Neural Efficiency (static) first, then Predictive Routing, then Optimized; minimum cost 1. A limited discount is consumed only if it actually lowered the successfully paid cost. Definition eligibility is respected.
+- **Spec:** §4.4 Costs. **Question:** plan v0.1 §2 item 19.
+- **Owner answer (verbatim, Response v1.2 §C.19):** Approve Neural Efficiency static first, Predictive Routing then Optimized, min cost 1. Consume limited discounts only if they actually lower the successfully paid cost. Respect definition eligibility.
+
+### D-020 · Force Bolt mapping; Deep Freeze Freeze branch has no damage [4C]
+
+- **Rule:** Force Bolt uses the original Elemental group's authored default type (Light/Flowing Physical, Hot/Volatile Fire, Cold Frost, Radiant Radiant, Resonant Sonic, Arcane Arcane) and Physical when the Elemental family is acquired without a group. Deep Freeze's Freeze branch (target Chilled) consumes Chill and applies Freeze without direct damage.
+- **Spec:** §5.3. **Question:** plan v0.1 §2 item 20.
+- **Owner answer (verbatim, Response v1.2 §C.20):** Approve Force Bolt mapping and Physical fallback; Deep Freeze's Freeze branch deals no damage.
+
+### D-021 · primaryEffect mapping for all 86 actives (owner review before Resonant Relic) [4D]
+
+- **Rule:** Before Resonant Relic is implemented, an explicit primaryEffect mapping for all 86 actives is prepared for owner review (this decision approves preparing it, not individual entries). Unsuitable actives are marked ineligible or get an explicitly defined partial effect. A repeat never replays the whole ability, never grants a turn or a new root and never bypasses capacity.
+- **Spec:** §6.6 Resonant Relic. **Question:** plan v0.1 §2 item 21.
+- **Owner answer (verbatim, Response v1.2 §C.21):** Approve preparing an explicit primaryEffect mapping for all 86 actives for owner review before implementing Resonant Relic (not approval of individual assignments). Mark unsuitable/ineligible or explicitly define partial effects where necessary. Repetition must not replay whole ability, grant fresh turn/root or bypass capacity. This is a 4D decision, not a foundation blocker.
+
+### D-022 · Living Response, Capacitive/High Capacity, Collector, Fortunate [4C/4D]
+
+- **Rule:** Living Response: ×1.25 on the raw eligible Predatory heal before the actual/excess split, no separate event. Capacitive / High Capacity: the gross chosen amount drives power, then the authored retention floor(gross/3) applies where applicable; net spent is tracked separately. Collector: excess per owner's chosen-active activation. Fortunate: the first eligible secondary effect, otherwise one paid Focus per action. Authored trigger limits and context are honoured; remaining ambiguity is asked, not extended to unrelated effects.
+- **Spec:** §5.3. **Question:** plan v0.1 §2 item 22.
+- **Owner answer (verbatim, Response v1.2 §C.22):** Approve Living Response x1.25 raw eligible Predatory heal before actual/excess split (no separate event); Capacitive/High Capacity use gross chosen amount for power, then authored retention floor(gross/3) where applicable, preserve net spent distinction; Collector excess per owner's chosen active activation; Fortunate first eligible secondary effect otherwise one paid Focus per action. Honor authored trigger limits and context. If ambiguity remains, ask rather than extending to unrelated effects.
+
+### D-023 · Nectar uses A and healing-done modifiers [4C]
+
+- **Rule:** Nectar's "healing power" is A with the applicable healing-done modifiers; no new stat; no healing modifier is applied twice.
+- **Spec:** §6.2 Nourishing. **Question:** plan v0.1 §2 item 23.
+- **Owner answer (verbatim, Response v1.2 §C.23):** Approve Nectar using A and applicable healing-done modifiers, not a new stat; avoid applying the same healing modifier twice.
+
+### D-024 · Opportunist excludes own kills [4C]
+
+- **Rule:** "Ally" excludes self unless explicitly stated, so Opportunist does not trigger on the owner's own kills.
+- **Spec:** §6.1 Organic. **Question:** plan v0.1 §2 item 24.
+- **Owner answer (verbatim, Response v1.2 §C.24):** Approve Opportunist excluding own kills; ally excludes self unless explicitly stated.
+
+### D-025 · Lab export: clipboard first [4E]
+
+- **Rule:** Small phone diagnostics/replays are exported via the clipboard. Large simulations primarily use Node CLI JSON/CSV. File/share export only later if size warrants, with separate approval for native changes; no new permission or network.
+- **Spec:** §8 Simulation and replay output. **Question:** plan v0.1 §2 item 25.
+- **Owner answer (verbatim, Response v1.2 §C.25):** Approve clipboard export for small phone diagnostics/replay. Large simulations primarily Node CLI JSON/CSV; file/share export later if size warrants, separate approval for native changes, no new permission/network.
+
+### D-026 · Post-capture PvE identity boundary [Phase 6+]
+
+- **Rule:** In future integration a monster receives its fixed primary PvE family and group immediately after a SUCCESSFUL capture, from the approved classification of its canonical object id. PvE identity, abilities, passives, specializations and stats never influence the existing pre-capture hunt (encounter, Hunter-vs-wild battle, capture); the two systems stay mechanically separate. The Combat Laboratory does not change the current capture flow. Existing captured monsters need a separately approved, save-compatible integration strategy. A derived primary-identity lookup is acceptable in principle; future classification revisions must not silently invalidate trained builds; migration/rollback of saved player choices needs separate approval.
+- **Spec:** §1 Identity and progression; §1 Progression and preservation. **Source:** Owner messages of 2026-12-08 (direction brief; Response v1.2 introduction and §E).
+
+### D-027 · Technical and test requirements for the engine and lab [4A–4F]
+
+- **Rule:** As approved in Response v1.2 §D (quoted below): pure reusable JS engine shared by Node and the WebView; namespaced PvE IDs; hunting and PvE concepts kept separate; versioned data-driven numeric profiles; explicit handlers; seeded independent RNG streams; deterministic decision/replay API and event order; isolated dev-only memory-only UI; Web Worker for batches; full/summary/counters logs with identical outcomes; no new dependencies without approval; hunting code/data unchanged apart from isolated dev entry wiring at the appropriate milestone; all regression tests and baselines preserved; no storage/network/wall-clock dependence in the engine; expected outcomes tested independently; manual decisions inside paused chains; configurable emergency guards returning an unresolved diagnostic; measurements D1–D5; ceilings 16/32/64 and asymmetric rosters; no auto-nerfs or win-rate targets; early phone lab before the full registry.
+- **Spec:** §8. **Source:** Response v1.2 §D.
+
+### D-028 · Milestone order and gates [all]
+
+- **Rule:** 4.0a orientation infrastructure (done) → owner review and prompt template (done) → 4.0b decisions/data intake and object-ID investigation (this) → 4A foundation → 4B primitives and Chain Capacity → 4E-1 early playable phone lab → 4C registry by family → 4D inheritance/rarity/specializations → 4E-2 full tools → 4F stress/performance. Each ends with test evidence, journal, checkpoint and an owner gate. A green build is not real-phone verification; no automatically promoted recovery points.
+- **Spec:** §8 Milestones. **Source:** Response v1.2 §B.
+
+### D-029 · Canonical object ids for PvE identity [Phase 6]
+
+- **Rule:** Every new normal capture must carry a valid canonical object id before future PvE identity assignment; a current path that violates this is reported with a separately approved fix. Legacy monsters: ownership, capture history, stats and appearance are preserved; a canonical id is recovered only when unambiguous or owner-approved; no arbitrary assignment, deletion or permanent exclusion. Findings: `docs/pve/OBJECT_ID_INVESTIGATION.md`.
+- **Spec:** §2 Taxonomy and approved assignments. **Source:** Response v1.2 §E.
+
+### D-030 · Village Laboratory paused, not abandoned [—]
+
+- **Rule:** Village development is paused during the PvE laboratory; its branch, work and recovery points are preserved. The village will later support monster development, training, rarity progression and PvE preparation.
+- **Spec:** —. **Source:** Owner direction brief 2026-12-08; Response v1.2 introduction and §B.
+
+## Verbatim owner requirements referenced above (Response v1.2)
+
+### Introduction
+
+```text
+We reviewed your complete plan and accept the architecture and milestone order, with the clarifications below. Player enjoyment and earned power fantasy remain the highest design priorities; correctness, reliability and meaningful variety support those goals. All numerical rules are P0 test assumptions, not release balance. Challenge problems and ask for important missing decisions, rather than silently redesigning agreed mechanics. The Village Lab is paused, not abandoned. PvE identity becomes available immediately after successful capture in future integration, and does not affect the existing pre-capture hunt. No live integration now.
+```
+
+### §B Branch / milestones
+
+```text
+B. BRANCH / MILESTONES
+Approved: feature/android-combat-lab from verified feature/android-village-lab checkpoint aaec121 (check actual ancestry, status, refs, CI and harness permissions first; report if mismatched; no bypass). Preserve Village Lab, its branch, all existing tags, build 22 / android-dev-b22 and owner-verified recovery points. Never force-push, rewrite history, uninstall or reset saves. If the harness prevents creating/pushing the named branch, stop and explain the safe option rather than using the stale website checkout. Approved milestone order: 4.0a orientation infrastructure and preservation audit -> owner review and definitive ChatGPT template -> 4.0b remaining decisions/data intake and object-ID investigation -> 4A foundation -> 4B primitives and Chain Capacity -> 4E-1 early playable phone lab -> 4C registry by family -> 4D inheritance/rarity/specializations -> 4E-2 full tools -> 4F stress/performance. Each ends with test evidence, journal, checkpoint and owner gate. A green build is not real-phone verification. No automatically promoted recovery points.
+```
+
+### §D Technical / test requirements
+
+```text
+D. TECHNICAL / TEST REQUIREMENTS
+Approve pure reusable JS engine shared between Node and WebView, namespaced PvE IDs and separate hunting/PvE concepts, versioned data-driven numeric profiles, explicit handlers, seeded independent RNG streams, deterministic decision/replay API and event order, isolated dev-only memory-only UI, Web Worker for batches, and full/summary/counters logs with identical outcomes. No new dependencies unless separately justified/approved. Keep hunting code/data unchanged apart from isolated dev entry wiring at appropriate milestone; preserve all existing regression tests and their baselines. Ensure no permanent storage/network/wall-clock dependence in engine; diagnostic performance timing outside simulation. Test expected outcomes independently, not only fingerprints. Support paused manual decisions inside chains. Make emergency guards configurable; any guard hit returns unresolved diagnostic, never artificial win/loss. Measure D1 in 4B: roots by kind, both sides' paid activations per 100 simulated units, fan-out and queue size vs roster/status count; revisit in 4F. D2 measure costs-tier usage, Energy waste and basic frequency. D3 record longest actor wait, turn share and control uptime. D4 test logging invariance and replay. D5 test stable ordering. Test absolute ceilings 16/32/64 and asymmetric rosters as specified. Do not auto-nerf strong finite builds or enforce win-rate targets. Early phone lab before full registry approved. See master spec for all other requirements.
+```
+
+### §E Missing object ids (read-only investigation)
+
+```text
+E. INVESTIGATE MISSING OBJECT IDS — READ-ONLY, NO FIX YET
+Trace current live camera recognition (all accepted candidate paths, alternative selection, confirmation and resolvePhoto), capture, current developer spawn, save loading/migrations, and legacy category/default/other paths. Identify whether any reachable CURRENT normal capture can produce null or noncanonical obj, distinguish code permissiveness from demonstrated reachability, and identify test/legacy/debug-only cases. Check existing fixtures and synthetic/representative legacy saves; do not inspect private player saves without permission or collect them. Report exact file/functions/conditions, tests or read-only reproductions, evidence limits and counts only if actually measured. Recommend safe future integration for legacy monsters: preserve ownership, capture history and all existing stats/appearance; recover canonical ID only when unambiguous or owner-approved, no arbitrary assignments/deletion/permanent exclusion. Every new normal capture should have a valid canonical ID before future PvE identity assignment; if current paths violate that, report and propose a separately approved fix. No recognition/hunting/capture/save changes now. Derived primary identity lookup is acceptable in principle; future classification revisions must not silently invalidate trained builds, and save choice migration/rollback needs separate approval. This investigation need not block abstract combat lab.
+```
