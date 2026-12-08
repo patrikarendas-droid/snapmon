@@ -53,7 +53,9 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   (bootstrap + permanent rules + authority pointer), `docs/BRANCHES.md`, this journal restructured (current state + log).
   The old journal is moved verbatim into `docs/project/` and `docs/history/` (lossless, machine-checked:
   `node docs/tools/verify-preservation.js`). Audit and publication proposal: `docs/history/PRESERVATION_AUDIT_4.0a.md`.
-  Docs only; no code, test or workflow changes. A push touching only `CLAUDE.md`/`docs/` triggers no workflow.
+  Docs only; no code, test or workflow changes. Commit `942ec73` pushed; 0 workflow runs (docs-only paths); fast logic
+  suite exit 0. Read-only orientation demonstrated from a fresh clone of the stale default branch (audit §3).
+  Pending owner approval: `project-context` publication and the follow-ups in audit §5.
 
 ## History volumes
 

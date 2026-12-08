@@ -38,6 +38,16 @@ the owner's spec v1.0 recorded on 2026-12-08 (CLAUDE.md `58dfad4…`, journal `a
 | Android-line CLAUDE.md sentences | ok — 37: 34 verbatim, 3 superseded with reason |
 | Production CLAUDE.md sentences | ok — 22: 14 verbatim, 8 superseded with reason |
 
+**Further verification (2026-12-08):** commit `942ec73` pushed to `feature/android-combat-lab` (the harness allowed the
+push to this non-`ccr-*` branch); the GitHub Actions API listed **0 workflow runs** for the branch (docs-only paths).
+Fast logic suite `tools/android/run-tests.sh logic`: exit 0 (incl. `rules-trace`, `save-compat` against 10 older
+versions, `android-packaging`, `village-lab-model`); the browser part was not run (docs-only change).
+**Stale-checkout demonstration:** a fresh `git clone --depth 1` of the repository lands on the default branch
+`claude/snapmon-game-dev-7o667u` @ `5d9e1af` with the website-era CLAUDE.md. The read-only lookup from `CLAUDE.md` §1
+(`git fetch origin project-context` → fails, not published → `git fetch origin feature/android-combat-lab`, then
+`git show FETCH_HEAD:…`) printed the orientation version, the active work table and `## Current state`; afterwards the
+clone was still on its branch with a clean worktree.
+
 ## 4. Where each part went
 
 | Original part | New location | Status |
