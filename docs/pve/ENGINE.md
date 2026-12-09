@@ -375,5 +375,6 @@ converted status (define with the ability, D-047); see `docs/pve/README.md` for 
 - **Verifications:** release-package isolation — DONE in CI from run 31 (full release configuration and unsigned
   release APK, `check-web.js` / `check-apk.js --expect-release`), repeated every run. Real-phone determinism — VERIFIED
   for build 34 (engine 0.7.0-4E1) by the owner on 2026-12-09: MATCH 14/14, digest 4f3dda394271d497 = Node, 183 ms on the
-  owner's Android 17 phone (WebView 158) — that build only; every new build needs its own check. Responsiveness and
+  owner's Android 17 phone (WebView 158); build 35 (engine 0.8.0-4E1) verified the same way: 14/14, digest
+  cf0e10283a84850a = Node, 234 ms. Each build needs its own check. Responsiveness and
   sustained performance on the phone: still under owner evaluation.

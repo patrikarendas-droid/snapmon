@@ -105,9 +105,9 @@ team A (blue); team B (red) is the engine AI.
 | Build | Engine | What the owner verified on the real phone | Digest |
 |---|---|---|---|
 | 34 (versionCode 1034) | 0.7.0-4E1 | 2026-12-09: installed; Basics & Energy 2v2 played, "generally works as intended"; Determinism check MATCH 14/14 in 183 ms (Android 17, Chrome/WebView 158.0.8127.92; the emulator took ≈ 1.75 s for the same check) | `4f3dda394271d497` = Node |
-| next (0.8.0-4E1) | 0.8.0-4E1 | not yet — needs phone check | expected `cf0e10283a84850a` |
+| 35 (versionCode 1035) | 0.8.0-4E1 | 2026-12-09: Determinism check MATCH 14/14 in 234 ms (same phone: Android 17, WebView 158.0.8127.92). Gameplay of the revision (End Turn, presentation, tooltips) still being evaluated | `cf0e10283a84850a` = Node |
 
-The 183 ms figure is one measurement on one phone for those 14 battles; it says nothing about other devices, the
+The 183 ms (build 34; a later re-run took 228 ms) and 234 ms (build 35) figures are single measurements on one phone for those 14 battles; it says nothing about other devices, the
 future full ability registry or rendering performance. The other six presets, sustained play and overall feel are
 still being evaluated by the owner.
 
