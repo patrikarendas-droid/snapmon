@@ -238,7 +238,7 @@
     nextSegment(); renderAll(); playNext();
   }
   function nextSegment() { const g = L.segs[L.segAt++]; L.seg = g; L.beats = M().plan(g.events, L.nm, { group: grouped() }); L.beatAt = 0; }
-  function finishSegment() { L.view = L.seg.view; L.disp = dispFrom(L.view); L.tl = L.seg.tl; if (VM()) L.fx = VM().fromView(L.view); } // authoritative state at that point
+  function finishSegment() { if (L.attackStyles) L.attackStyles.clear(); L.view = L.seg.view; L.disp = dispFrom(L.view); L.tl = L.seg.tl; if (VM()) L.fx = VM().fromView(L.view); } // authoritative state at that point
   function playNext() {
     if (!L || !L.playing) return;
     while (L.beatAt >= L.beats.length) { finishSegment(); if (L.segAt >= L.segs.length) return endPlayback(); nextSegment(); renderTeams(); renderTimeline(); renderSub(); }
@@ -261,7 +261,7 @@
     if (L.log.length > 4000) L.log.splice(0, L.log.length - 4000);
     L.beat = b.compressed ? `chain ×${L.chain.length} (fast-forward)` : (b.lines[0] ? b.lines[0].text : '') + (b.lines.length > 1 ? ` (+${b.lines.length - 1})` : '');
     renderTeams(flash); renderChain(); renderLog(); renderDock();
-    if (L.bv && !L.skipping) L.bv.play(VM().cuesFor(b.events, { actionOf: id => VM().actionStyle(window.PVE.actions.REGISTRY[id]) }), b.compressed ? 0 : VM().windowMs(b.delay, L.speed));
+    if (L.bv && !L.skipping) L.bv.play(VM().cuesFor(b.events, { actionOf: id => VM().actionStyle(window.PVE.actions.REGISTRY[id]), attacks: L.attackStyles || (L.attackStyles = new Map()) }), b.compressed ? 0 : VM().windowMs(b.delay, L.speed));
   }
   // Skip: everything already resolved is shown at once — up to the next decision (for the player: their own completed
   // action state, since the engine stops there until End Turn)

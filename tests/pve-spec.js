@@ -1,5 +1,5 @@
 // PvE specification and decision log (Phase 4.0b): verbatim sources unchanged; SPEC.md v1.1 = spec v1.0 plus ONLY the
-// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-063 once each,
+// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-067 once each,
 // with the owner's 25 answers verbatim; every amendment cites existing decisions; D-018 (Second Wind) is the changed rule.
 // Usage: node tests/pve-spec.js
 'use strict';
@@ -33,7 +33,7 @@ ok(kept.join('\n') === v10, 'SPEC.md without its amendment blocks (and with the 
 // DECISIONS.md
 const dec = R('docs/pve/DECISIONS.md'), resp = R('docs/pve/sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt');
 const ids = [...dec.matchAll(/^### (D-\d{3}) · /mg)].map(m => m[1]);
-const want = Array.from({ length: 63 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
+const want = Array.from({ length: 67 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
 ok(JSON.stringify(ids) === JSON.stringify(want), `decision log has ${want[0]}…${want[want.length - 1]} exactly once each, in order`);
 const secC = resp.slice(resp.indexOf('C. ANSWERS TO ALL 25 QUESTIONS'), resp.indexOf('D. TECHNICAL / TEST REQUIREMENTS'));
 const answers = secC.split('\n').map(l => l.trim().match(/^(\d+)\. (.*)$/)).filter(Boolean);
@@ -78,6 +78,12 @@ ok(/### D-031 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*released capacity stays availabl
   ok(qs.every(([x, y]) => dec.includes('```text\n' + part(x, y) + '\n```')), 'the Build 36 quickfix brief (conversion, Q12, extension option C, V01) appears verbatim in D-060…D-063');
   const sp = R('docs/pve/SPEC.md');
   ok(/\[v1\.1 · D-060 · D-061 · D-062\]\*\* Build 36 quickfix/.test(sp) && /### D-061 · [^\n]*\(Q12 closed\)/.test(dec) && /### D-060 · [^\n]*supersedes the D-047/.test(dec) && /### D-062 · [^\n]*supersedes the D-057 refusal/.test(dec), 'SPEC.md marks D-060–D-062; D-060 supersedes D-047, D-061 closes Q12, D-062 supersedes the D-057 refusal'); }
+{ const b10 = R('docs/pve/sources/Owner_Build38_Combat_Refinement_2026-12-09.txt');
+  const part = (x, y) => b10.slice(b10.indexOf(x), b10.indexOf(y, b10.indexOf(x))).replace(/\n+$/, '');
+  const qs = [['2. OWNER DECISIONS AND OPEN IMPLEMENTATION INTERPRETATIONS', '3. UNIVERSAL DAMAGE AND HEALING VARIANCE'], ['3. UNIVERSAL DAMAGE AND HEALING VARIANCE', '4. MULTI-OWNER DAMAGE ATTRIBUTION'], ['4. MULTI-OWNER DAMAGE ATTRIBUTION', '5. V02'], ['5. V02', '6. ACCEPTANCE, TESTING AND RELEASE']];
+  ok(qs.every(([x, y]) => dec.includes('```text\n' + part(x, y) + '\n```')), 'the Build 38 refinement brief (owner direction, variance, attribution, V02) appears verbatim in D-064…D-067');
+  ok(/### D-065 · [^\n]*supersedes the D-060 largest-contributor[^\n]*confirmation pending/.test(dec) && /### D-066 · [^\n]*confirmation pending/.test(dec) && /ChatGPT RECOMMENDATIONS/.test(dec), 'D-065 / D-066 are recorded as recommended interpretations awaiting owner confirmation');
+  ok(/\[v1\.1 · D-064 · D-065 · D-066\]\*\* Build 38 refinement/.test(R('docs/pve/SPEC.md')), 'SPEC.md marks D-064–D-066'); }
 ok(/### D-026 · Post-capture PvE identity boundary/.test(dec) && /never influence the existing pre-capture hunt/.test(dec), 'post-capture PvE identity boundary recorded (D-026)');
 
 console.log(errors.length ? `\n${errors.length} PvE spec check(s) FAILED` : '\nall PvE spec checks passed');

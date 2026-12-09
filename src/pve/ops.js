@@ -26,6 +26,17 @@
       return { attackBp: 10000 + FX().strongest(a, 'strength'), defenseBp: 10000 + FX().strongest(a, 'fortification'),
         accuracyBp: a.accuracyBp + FX().strongest(a, 'precision'), evasionBp: a.evasionBp + FX().strongest(a, 'evasion'), critBp: a.critChanceBp + FX().strongest(a, 'focus') };
     }
+    /* ---------- variance (D-064): ONE roll per eligible positive damage / heal packet ----------
+       uniform integer multiplier in [10000 − r, 10000 + r] (inclusive, 2r + 1 values) from the dedicated "variance"
+       stream (never "combat", "ai:*" or "tiebreak"); r = 0 → 10000 and NO draw. Callers decide eligibility: authored
+       base damage / healing (direct hits, DoT ticks and pulses, coefficient splash / recoil / heals, Regeneration) rolls;
+       amounts derived from resolved damage / healing or exact stored budgets (reflection, lifesteal, detonation,
+       event-field amounts, lab fixture packets) never roll. */
+    function varianceBp(kind) {
+      const r = kind === 'heal' ? P.variance.heal_bp : P.variance.damage_bp;
+      return r > 0 ? 10000 - r + rng.below('variance', 2 * r + 1) : 10000;
+    }
+
     /* ---------- protection ---------- */
     const shieldTotal = a => a.shields.reduce((s, g) => s + g.points, 0);
     const shieldCap = a => Math.floor(a.maxHp * P.protection.shield_cap_hp_bp / 10000);
@@ -90,7 +101,7 @@
         target.hp -= actual; target.stats.damageTaken += actual; if (source && ctx.byId[id(source)]) ctx.byId[id(source)].stats.damageDealt += actual;
         ctx.emit('damage', Object.assign({ actor: id(source) || null, target: target.id }, f.attack ? { attack: f.attack, hit: f.hit } : {}, {
           damage_type: f.type, direct: !!f.direct, source: f.source, marked: f.marked }, f.status ? { status: f.status, iid: f.iid } : {}, f.raw_milli != null ? { raw_milli: f.raw_milli } : {}, f.pen_bp != null ? { pen_bp: f.pen_bp } : {},
-          { amount, absorbed: ab.absorbed, actual, overkill: left - actual, hp: target.hp }, f.crit != null ? { crit: f.crit } : {}));
+          { amount, absorbed: ab.absorbed, actual, overkill: left - actual, hp: target.hp }, f.crit != null ? { crit: f.crit } : {}, f.pulse != null ? { pulse: f.pulse } : {}, f.variance_bp != null ? { variance_bp: f.variance_bp } : {}));
       }
       if (target.hp === 0 && target.alive) defeat(target, id(source), f.attack);
       return { actual, absorbed: ab.absorbed };
@@ -113,22 +124,27 @@
       return out;
     }
     // non-direct packet: DoT tick, pulse, splash, reflection, recoil, detonation
+    // info.vary === true: an eligible authored packet (one variance roll, D-064); otherwise exact (derived / fixture)
     function statusDamage(sourceId, target, rawMilli, type, info) {
       if (!target.alive || rawMilli <= 0) return { actual: 0 };
-      const q = dmg.statusPacket({ rawMilli, typeBp: typeMults(target, type), incomingBp: incomingMults(target, false), defense: target.def,
+      const vBp = info && info.vary ? varianceBp('damage') : null;
+      const q = dmg.statusPacket({ rawMilli, varianceBp: vBp || 10000, typeBp: typeMults(target, type), incomingBp: incomingMults(target, false), defense: target.def,
         defBp: statMods(target).defenseBp, defenseConstant: P.damage.defense_constant, minPositive: P.damage.min_positive_damage });
-      return applyDamage(sourceId, target, q.amount, Object.assign({ type, direct: false, raw_milli: rawMilli }, info));
+      const f = Object.assign({ type, direct: false, raw_milli: rawMilli }, info, vBp != null ? { variance_bp: vBp } : {}); delete f.vary;
+      return applyDamage(sourceId, target, q.amount, f);
     }
     /* ---------- healing ---------- */
     function heal(sourceId, target, rawMilli, info) {
       if (!target.alive || rawMilli <= 0) return { actual: 0, excess: 0 };
       const src = ctx.byId[sourceId], doneBp = src ? Object.keys(src.healDoneMods || {}).sort().map(k => src.healDoneMods[k]) : [];
       const recv = []; const dec = FX().find(target, 'decay')[0]; if (dec) recv.push(dec.bp);
-      const amount = dmg.healAmount({ rawMilli, doneBp, receivedBp: recv }).amount;
+      const vBp = info && info.vary ? varianceBp('heal') : null; // rolled before the cap: overheal accounting uses the rolled amount
+      const amount = dmg.healAmount({ rawMilli, varianceBp: vBp || 10000, doneBp, receivedBp: recv }).amount;
       const actual = Math.min(target.maxHp - target.hp, amount), excess = amount - actual;
       target.hp += actual; target.stats.healed += actual; target.stats.overheal += excess; if (src) src.stats.healingDone += actual;
-      if (actual > 0) ctx.emit('heal', Object.assign({ actor: sourceId, target: target.id, amount, actual, excess, hp: target.hp }, info || {}));
-      if (excess > 0) ctx.emit('overheal', Object.assign({ actor: sourceId, target: target.id, excess }, info || {})); // explicit even at full HP
+      const inf = Object.assign({}, info || {}, vBp != null ? { raw_milli: rawMilli, variance_bp: vBp } : {}); delete inf.vary;
+      if (actual > 0) ctx.emit('heal', Object.assign({ actor: sourceId, target: target.id, amount, actual, excess, hp: target.hp }, inf));
+      if (excess > 0) ctx.emit('overheal', Object.assign({ actor: sourceId, target: target.id, excess }, inf)); // explicit even at full HP
       return { actual, excess };
     }
     /* ---------- direct attack (one attack action → one attempt, one packet per successful hit) ---------- */
@@ -149,16 +165,18 @@
         if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', { actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }); return; }
         const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0));
         a.stats.hits++; if (crit) a.stats.crits++;
-        ctx.emit('hit', { actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance });
+        // one roll per successful hit and target (D-064), before Barrier / Shield / HP; mixed type components of the hit share it
+        const vBp = (h.coefPm > 0 || FX().find(a, 'empowerment').length) ? varianceBp('damage') : 10000;
+        ctx.emit('hit', { actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance, variance_bp: vBp });
         if (crit) ctx.emit('critical_hit', { actor: a.id, target: t.id, attack: attackId, hit: hi });
         const comps = [{ coefPm: h.coefPm, stat: h.stat === 'defense' ? a.def : a.atk, statBp: h.stat === 'defense' ? ma.defenseBp : ma.attackBp, typeBp: typeMults(t, h.type) }];
         const emp = !empowered && FX().find(a, 'empowerment')[0];
         if (emp) { empowered = true; const et = emp.type || h.type; comps.push({ coefPm: emp.bp, stat: a.atk, statBp: ma.attackBp, typeBp: typeMults(t, et) }); FX().remove(emp, 'consume'); }
         const outMult = []; if (a.traits.corrosion_out_bp && FX().has(a, 'corrosion') && !a.shields.length) outMult.push(a.traits.corrosion_out_bp);
         const q = dmg.directPacket({ components: comps, outgoingBp: Object.keys(a.outgoingMods).sort().map(k => a.outgoingMods[k]), outMultBp: outMult,
-          critMultBp: crit ? P.hit.crit_mult_bp + (a.traits.crit_mult_bonus_bp || 0) : 10000, incomingBp: incomingMults(t, true),
+          critMultBp: crit ? P.hit.crit_mult_bp + (a.traits.crit_mult_bonus_bp || 0) : 10000, varianceBp: vBp, incomingBp: incomingMults(t, true),
           defense: t.def, defBp: mt.defenseBp, defenseConstant: P.damage.defense_constant, penetrationBp: [h.penBp || 0], minPositive: P.damage.min_positive_damage });
-        const r = applyDamage(a, t, q.amount, { type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp });
+        const r = applyDamage(a, t, q.amount, { type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp, variance_bp: vBp });
         if (opts.onHit && t.alive) runOps(opts.onHit, Object.assign({}, opts.env, { target: t, hitResult: r }));
       });
       return attackId;
@@ -190,10 +208,11 @@
         const to = () => select(o.to, env).filter(x => x && x.alive);
         switch (o.op) {
           case 'attack': attack(a, (env.targets || []).map(id), o.hits.map(h => ({ coefPm: h.coef_pm != null ? h.coef_pm : h.basic ? P.basic_attack.coef_pm : P.magnitudes_pm[h.magnitude], type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
-          case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash' }); break;
-          case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: 'recoil' }); break;
-          case 'heal': for (const t of to()) heal(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), { source: o.source || env.source || 'chosen' }); break;
-          case 'heal_missing': for (const t of to()) heal(a.id, t, Math.floor((t.maxHp - t.hp) * o.bp / 10000) * 1000, { source: env.source || 'chosen' }); break;
+          // variance (D-064): coefficient damage / recoil / heal roll; amounts taken from a resolved event field never roll
+          case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
+          case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: 'recoil', vary: true }); break;
+          case 'heal': for (const t of to()) heal(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), { source: o.source || env.source || 'chosen', vary: !o.field }); break;
+          case 'heal_missing': for (const t of to()) heal(a.id, t, Math.floor((t.maxHp - t.hp) * o.bp / 10000) * 1000, { source: env.source || 'chosen', vary: true }); break;
           case 'shield': for (const t of to()) shieldGain(a.id, t, o.field ? fromEv(o, env) : Math.round(dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]) / 1000), { source: env.source }); break;
           case 'barrier': for (const t of to()) FX().apply(t, 'barrier', { owner: a.id, source: env.action, charges: o.charges || 1 }); break;
           case 'status': for (const t of to()) FX().apply(t, o.kind, { owner: a.id, source: env.action || env.source, coefPm: o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : (P.statuses[o.kind] && P.statuses[o.kind].coef_pm), stacks: o.stacks, duration: o.duration, bp: o.bp, type: o.type, charges: o.charges, pulses: o.pulses, data: o.kind === 'interception' ? { protector: a.id } : o.kind === 'taunt' ? { taunter: a.id } : o.data }); break;

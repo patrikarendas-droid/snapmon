@@ -1257,3 +1257,125 @@ Each visible cue has an independent creation time and lifetime; later beats, tur
 
 For rapid successive cues on one actor: use compact collision-aware slots/offsets around its visible sprite, with modest horizontal jitter and vertical stacking, separate each cue enough to read. Reuse slots when cues expire. Avoid extreme displacement, clipping, obscuring nearby actors or hiding controls/timeline. On 320/360/412 px and dense swarm layouts keep target association clear. Preserve readable damage values and signs; retain semantic colors/critical distinction and reduced-motion behavior (static hold + fade is sufficient). Cosmetic positioning must not consume combat RNG or change results/replay. Existing 64-transient cap and reuse/cleanup safeguards must remain effective; if saturation requires a bounded overflow summary/omission, preserve full log and actual health changes, document what is omitted and test it. Do not silently drop routine hits or truncate visible lifetimes merely because the next beat starts. Keep animations lightweight.
 ```
+
+## 2026-12-09 — Build 38 targeted combat refinement (owner, partial Build 38 playtest)
+
+Source: `sources/Owner_Build38_Combat_Refinement_2026-12-09.txt` (verbatim). The owner has partially played Build 38 ("feels good so far"); no Build 38
+determinism result was supplied; this is NOT an approval of 4E-1 / 4E-1V. **Approval status:** variance (D-064) and V02
+(D-067) are the owner's approved direction; the exact per-owner packet policy (D-065) and the retained carried-finite
+additivity (D-066) are ChatGPT RECOMMENDATIONS implemented under the owner's "lets inplement the list now" — open for
+explicit owner confirmation.
+
+### D-064 · Universal damage and healing variance, ±15 % provisional default [refinement (engine 0.11.0, profile p0@0.3.0)]
+
+- **Rule:** One shared mechanism: an eligible positive damage / heal packet gets ONE multiplier v, a uniform integer in
+  [10000 − r, 10000 + r] bp (inclusive; P0 r = 1500 for damage and healing, profile `variance.damage_bp` / `heal_bp`,
+  validated 0…5000), drawn from a dedicated `variance` RNG stream (counter-based; never `combat`, `ai:*`, `tiebreak`
+  or presentation randomness). r = 0 → v = 10000 and no draw. v is a factor inside the existing exact rational packet
+  formula (direct: with the crit multiplier, i.e. a crit multiplies the rolled damage; non-direct and healing: the
+  same), followed by the ONE final half-up rounding and the unchanged minimum-positive rule. The roll is made when the
+  packet resolves, before Barrier / Shield / HP and before the heal cap (overheal accounting uses the rolled amount).
+- **Eligible (one roll each):** every successful direct hit per target (each hit of a multi-hit attack, each target of
+  an area attack; the type components of one hit share its roll; misses do not roll); Burn per tick per owner packet;
+  Poison per owner's aggregated packet per tick (not per stack); Shock per pulse per owner; Bleed per owner-share packet
+  (the pool, halving and allocation never change); converted ticks like ordinary ones; coefficient splash, recoil and
+  heals; `heal_missing` (a direct heal); Regeneration per tick.
+- **Never rolled (exact):** amounts derived from resolved damage / healing or exact stored budgets — reflection,
+  lifesteal-style reaction heals, detonation, event-field (`field`) damage / heals, conversion and its schedule, copy,
+  transfer, extension, status potency, Bleed pool, lab fixture packets; shield generation, Energy, durations, gauges,
+  charges, capacities and buff magnitudes. Tooltips, forecasts, inspection, replay presentation and diagnostics never
+  draw. Stored schedules and budgets stay BASE values (e.g. after a rolled first tick of [100, 100, 100] the remaining
+  base budget is 200; a 60 % conversion of it is exactly 120). Events: `hit.variance_bp`, `damage.variance_bp` (+ the
+  unrolled `raw_milli`), `heal` / `overheal` `variance_bp` + `raw_milli` for rolled packets.
+- **Interpretations (for review):** `heal_missing` rolls (it is direct healing, not derived from resolved damage);
+  recoil rolls (authored coefficient damage); lab-fixture `damage` events never roll (arithmetic fixtures).
+- **Spec:** §4.2 — marked v1.1 amendment.
+- **Owner direction (verbatim, Owner_Build38_Combat_Refinement_2026-12-09.txt):**
+
+```text
+2. OWNER DECISIONS AND OPEN IMPLEMENTATION INTERPRETATIONS
+
+Owner's approved direction, verbatim excerpts:
+- "Yes add it as you advised, but now im kinda thinking to randomize each tick a bit, aaah dont wanna overcomplicate but that sound so cool and feels so natural. Dont wanna throw a brick into our engine tho at all, so maybe there is an elegant approach to this"
+- Following the explanation of separating base damage budgets from independently rolled ticks: "yeah this sounds good. Also another thing, abilities that do several hits at once, like the strikers \"Double\" still resolves both hits very fast, feels like almost at once. There i would also like a bit of delay between the hits, something like 07 seconds perhaps"
+- "lets inplement the list now, because ill soon stop for today"
+
+Implement the approved variance and V02 presentation requirements below. The earlier pending list also includes multi-owner attribution, additive finite copy/transfer and the documentation safeguard. The owner's consolidated instruction is understood as authorizing the recommended implementation of the list; the precise ownership and copy/transfer policies below were ChatGPT recommendations, not separately confirmed owner answers. Record that distinction honestly; make these explicit review items in the final report. If a consequential ambiguity cannot be resolved within these requirements, do not invent a rule; isolate/report it for review without blocking unrelated work unnecessarily.
+```
+
+```text
+3. UNIVERSAL DAMAGE AND HEALING VARIANCE
+
+Goal: modest natural variation, not a balance overhaul. Introduce configurable symmetric ±15% variance as the provisional PvE default (damage and healing); allow zero for deterministic arithmetic regression fixtures. Use a single shared resolution mechanism, not per-ability ad hoc randomness. Keep architecture capable of future ability-specific ranges without authoring such abilities now. Use basis-point integer multipliers, symmetric uniform inclusive draws (e.g. 8500–11500), exact existing rational arithmetic and final rounding rules; do not introduce floating-point drift or an extra damage rounding stage. Validate profile bounds, regenerate packaged profile and hashes, version engine/profile/replay as appropriate. Record the exact distribution, multiplier placement and RNG semantics.
+
+Use a dedicated seeded variance stream (separate from hit/crit, AI and tie priority); never presentation randomness or Math.random in the engine. A successful eligible positive damage/heal packet receives exactly one roll. At 0% use multiplier 10000 and consume no variance draw. Misses, immune/zero raw and excluded packets must not invent damage. Specify draw handling for fully shielded or capped results consistently: the attack/heal resolves its roll before absorption/cap, not based on what happens visually. Never consume a roll in tooltips, forecasts, inspection, replay presentation or diagnostics. Preserve critical, dodge, resistance, shield, outgoing/incoming modifiers, and current minimum-positive/rounding rules. Apply variance in the exact formula before final rounding, not to an already rounded HP result. Crit multiplier still applies normally to rolled damage.
+
+Eligibility:
+- Direct attacks: independent roll per actual successful hit and per target, including each hit in a multi-hit attack and each target in an AoE. Mixed damage types composing one hit share that hit's roll; do not split one hit into multiple random rolls merely because it has multiple type components.
+- Burn: per tick, with fixed underlying potency. Poison: per owner's aggregated damage packet per tick, not per stack. Shock: per actual pulse (per owner where applicable, see section 4). Bleed: per owner share's damage packet per tick, without altering the underlying pool/halving/share allocation. Converted Burn/Shock ticks use the same variance rule as ordinary ones; no extra roll when creating the conversion schedule.
+- Direct healing and Regeneration: independent roll per resolved heal packet/tick. Preserve actual heal, overheal, modifiers and cap accounting. Damage-derived healing/lifesteal, reflection of resolved damage, absorbed-damage-derived effects, detonation, and other amounts calculated from already resolved damage/healing or exact stored budgets do not receive a second variance roll. Audit each existing packet-producing path (including splash/recoil/reaction fixtures); distinguish newly authored independent base damage/heal from derived quantities. Do not blindly randomize every call to statusDamage/heal. Document eligibility and any ambiguity. Fixed Shield generation, Energy, durations, gauges, charges, capacities and buff magnitudes remain fixed.
+- Conversion and detonation arithmetic remain exact, deterministic calculations from the unrolled remaining RAW/BASE budget. No roll on status application, stack potency, copying, transfer, extension, conversion schedule construction or Bleed pool depletion. No change to source consumption, D-060 additive finite schedules, D-061 immediate functional expiry or D-062 extension at the final scheduled tick.
+
+Examples (raw units, before modifiers/mitigation): 100 base direct damage may roll 85–115; 100 base Burn with three ticks stores [100,100,100] and may deal [92,113,97]. After the first tick its remaining base budget is 200 regardless of the previous roll. A 60% conversion then produces exactly 120 base damage, which can vary when its future ticks resolve. [130,30,30] extended by 200 units remains base [130,30,30,30,30]; no snapshot of prior rolled damage. Conversion's exact conservation guarantee concerns the base budget, not realized rolled damage.
+
+Expose meaningful damage/healing ranges in ability tooltips and status inspection (explicitly label pre-mitigation/base ranges where target modifiers are not known). Calculate ranges using the same profile/definitions and rounding conventions, not hardcoded approximations or random sampling. For mixed/multi-hit/AoE attacks explain per-hit/per-target ranges and conditional effects. Preserve detailed conversion rate, remaining base budget, extension and other tooltip information. Do not represent a fixed budget as a guaranteed realized damage total. Debug diagnostics/logs should expose base raw amount, variance multiplier, rolled raw/equivalent exact inputs and final damage/heal as appropriate, including explicit excluded/no-roll policy. Avoid misleading raw values or altering stored schedules.
+```
+
+### D-065 · One packet per owner within a shared tick (supersedes the D-060 largest-contributor attribution) [refinement (engine 0.11.0) — recommended interpretation, owner confirmation pending]
+
+- **Rule:** In one Burn / Shock / Regen tick every distinct contributing owner keeps its own packet (same-owner
+  contributions aggregated): Burn / Regen one packet per owner; Shock one packet per owner per authored pulse position
+  (pulse-major order). Stable order: the ordinary component's owner first, then first appearance in the finite order.
+  Still ONE activation (one `status_tick`, with `owners` when several), one root, the existing side budgets; no new roots
+  or capacity resets per owner or pulse. Each owner packet is its own variance roll (D-064) and its own mitigation /
+  minimum-positive rounding / shield consumption / reactions — realised damage can differ from one combined packet
+  (tested: two owners × 1 raw = 2 HP, one combined 2-raw packet would be 1 HP). The aggregate BASE budget is exact.
+  Example: original Burn A 100 + converted B 30 at one tick → base 130, packets A 100 and B 30, one root; if A owns both,
+  one packet of 130. Poison / Bleed attribution unchanged.
+- **Spec:** §4.5 — marked v1.1 amendment.
+- **Owner direction (verbatim, Owner_Build38_Combat_Refinement_2026-12-09.txt):**
+
+```text
+4. MULTI-OWNER DAMAGE ATTRIBUTION AND FINITE COPY/TRANSFER
+
+Resolve the Build 38 largest-contributor-wins review item using the recommended Poison-style ownership interpretation. Preserve each contributing owner's own damage credit; no owner receives the entire combined packet merely because it is largest. Aggregate contributions of the same owner per tick (and, for Shock, per pulse position). Burn: one positive packet per distinct contributing owner per tick. Shock: preserve authored pulse positions and use one positive packet per owner per pulse position, not per individual component. Stable order: ordinary contributor first where present, then first appearance in the finite component order; use documented deterministic ordering. Each owner packet receives its own variance roll when eligible. Preserve exact aggregate BASE budget across all packets. One status activation / tick event and one causal root, with the existing side budgets; no new roots or capacity resets per owner or pulse. Reactions must use real packet ownership; keep legitimate multiple eligible reactions bounded by existing Chain Capacity, not artificial blanket suppression. Existing Poison/Bleed attribution remains. Do not change ordinary strongest-wins except where required by these decisions. Do not introduce converted healing mechanics not already defined.
+
+Separate packets can change mitigation/rounding, shield consumption, minimum-positive rounding, lethality and passive triggers compared to the largest-owner shortcut. Do not pretend identical realized damage is guaranteed. Preserve existing per-packet rules and document/test these consequences. Example: original Burn A contributes 100, converted B contributes 30 in one tick: base total 130, credit A=100/B=30, one shared tick root. If A contributes both, one packet of 130. For Shock, aggregate each owner's raw contribution at each shared pulse position. Keep full owner provenance for extension and transfer; copy follows existing copier ownership rule. Visual feedback may group same-tick numbers only if clear and no damage/reaction information is lost; no new visual aggregation required for this pass.
+
+Retain current D-060 additive finite copy/transfer: carried finite contributions add to recipient schedules, subject to existing potency/duration scaling, cadence, no-free-tick and functional eligibility rules. Ordinary components use strongest-wins; never promote finite contributions into ordinary potency, lose budget by overlap or create damage via fallback. Do not change established Poison cohorts/newest-first rules. Record this as a proposed interpretation included in the consolidated request for owner review.
+
+Preserve owner's explicit final-tick semantics: final damage/heal is applied, exhausted status disappears before queued reactions, damage-event reactions can still qualify using event provenance; live-status predicates must see the effect gone. No revival/extension/copy/detonation of an exhausted effect. Add focused regression evidence, including final Poison cohort pruning and a live-status vs event-source reaction fixture where feasible, without starting 4C.
+```
+
+### D-066 · Carried finite packets keep adding at the recipient (D-060 additivity retained) [refinement — recommended interpretation, owner confirmation pending]
+
+- **Rule (unchanged behaviour, now recorded):** copy / transfer carry finite contributions with the existing potency /
+  duration scaling, cadence, no-free-tick and functional-eligibility rules and ADD them to the recipient's schedule; the
+  carried ordinary component follows strongest-wins; finite contributions are never promoted into the ordinary potency,
+  never lost by overlap and never fall back to a potency. Copy: the copier owns the copied packets; transfer: owners kept.
+  Poison cohorts / newest-first unchanged. Final-tick semantics unchanged (D-061: the last packet resolves, the effect is
+  gone before queued reactions; damage-event reactions still qualify by event provenance; live-status predicates see it
+  gone — tested).
+- **Spec:** covered by the D-060 · D-061 · D-062 amendment and D-065.
+- **Source:** section 4 of the brief (quoted under D-065).
+
+### D-067 · V02: successive hits of one attack are separate impacts ~700 ms apart (Battle View) [refinement (presentation)]
+
+- **Rule (implementation):** the Battle View's attack grouping (D-059) starts a new impact beat whenever the authored hit
+  index of the SAME attack changes; the previous impact waits `PACE.impact` = 700 ms at 1× (provisional; divided by the
+  playback speed; ≈ 229 ms in accelerated reaction phases; compressed chains stay compressed); the last impact keeps the
+  attack's own delay. An area hit (one index, many targets) stays one simultaneous beat. Each impact reveals only its own
+  events (HP / shield update at that hit; no later result early) and replays the attack's motion with its own feedback
+  (numbers keep the V01 1 s + 1 s life and stack). Events, their order and every engine result are unchanged (engine =
+  sole authority; tested: Battle View = Technical View = Node). The engine resolves a multi-hit AREA attack target by
+  target, so such an attack shows its hits in that order (no such fixture exists today). Technical View unchanged.
+- **Spec:** Lab presentation (no rule change).
+- **Owner feedback (verbatim, Owner_Build38_Combat_Refinement_2026-12-09.txt):**
+
+```text
+5. V02 — SEQUENTIAL MULTI-HIT PRESENTATION
+
+Owner wants Striker's Double and similar sequential multi-hit abilities to show each hit distinctly, approximately 0.7 seconds between impacts at 1×. Keep current attack animation style, but separate authored hit indices. The existing model groups events by attack; inspect actual event contracts and avoid confusing AoE target fan-out with multiple strikes. One AoE hit still affects all its targets together. A multi-hit AoE separates authored successive hit groups, not individual simultaneous targets. Use stable event IDs/indices, not action-name special cases. Respect actual event ordering; never fabricate hits (misses have feedback; skipped hits on defeated targets do not play). Each visible hit updates the presented HP/shield/etc when that hit resolves, with its own impact, damage/crit/miss/block feedback. Do not reveal future hit results during earlier impacts. Preserve reaction ordering, chains, logs and timeline; keep the engine as the sole authority. No simulated time, RNG, cooldown, gauge or root changes from presentation.
+
+Add a configurable provisional 700 ms impact interval at 1×, scaled by playback speed and existing accelerated/compressed chain rules. Do not add a full ordinary event beat for every subevent; aim for coherent attacks. Preserve V01: each transient semantic cue has independent real-time 1 s hold / 1 s fade (not scaled by playback), with subtle stacking, no premature removal due to subsequent hits, and existing bounded overflow/cleanup policy. Skip resolves current presentation immediately to the correct decision boundary, clearing timers/effects, not automatically ending the player's turn. Back, restart, hidden page, reduced motion and view switching retain safeguards. Implement primarily in Battle View, retain Technical View as precise diagnostic presentation; both identical engine results. Record any timing trade-offs.
+```

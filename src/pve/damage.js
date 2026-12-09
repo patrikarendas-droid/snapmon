@@ -11,7 +11,10 @@
    STATUS / NON-DIRECT PACKET (DoT ticks, pulses, splash, reflection, recoil, detonation):
      packet = raw_milli/1000 × Π typeBp/10000 × Π incoming_bp/10000 × K / (K + D × defBp/10000)     (no crit, no pen)
    HEALING:
-     heal = raw_milli/1000 × (10000 + Σ done_bp)/10000 × Π received_bp/10000                          (Decay = 7000) */
+     heal = raw_milli/1000 × (10000 + Σ done_bp)/10000 × Π received_bp/10000                          (Decay = 7000)
+   VARIANCE (D-064): an eligible packet carries ONE multiplier varianceBp/10000 (uniform integer in [10000 − r, 10000 + r],
+   drawn by the caller from the dedicated "variance" stream) inside the same exact product, before the single final
+   rounding; the crit multiplier applies to the rolled value; minimum-positive rules apply afterwards as before. */
 (function (root, factory) {
   'use strict';
   const m = factory();
@@ -43,8 +46,8 @@
     const out = (q.outgoingBp || []).reduce((s, x) => s + x, 0);
     const pen = Math.min(10000, Math.max(0, (q.penetrationBp || []).reduce((s, x) => s + x, 0)));
     const K = B(q.defenseConstant), defBp = B(q.defBp == null ? 10000 : q.defBp);
-    let num = c.num * B(Math.max(0, 10000 + out)) * prod(q.outMultBp, 1n) * B(q.critMultBp || 10000) * prod(q.incomingBp, 1n) * K * 100000000n;
-    let den = c.den * 10000n * pow((q.outMultBp || []).length) * 10000n * pow((q.incomingBp || []).length) * (K * 100000000n + B(q.defense) * defBp * B(10000 - pen));
+    let num = c.num * B(Math.max(0, 10000 + out)) * prod(q.outMultBp, 1n) * B(q.critMultBp || 10000) * B(q.varianceBp || 10000) * prod(q.incomingBp, 1n) * K * 100000000n;
+    let den = c.den * 10000n * pow((q.outMultBp || []).length) * 10000n * 10000n * pow((q.incomingBp || []).length) * (K * 100000000n + B(q.defense) * defBp * B(10000 - pen));
     let amount = Number(roundHalfUp(num, den));
     const positive = c.num > 0n && 10000 + out > 0 && (q.outMultBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0);
     if (positive && amount < (q.minPositive || 0)) amount = q.minPositive;
@@ -53,16 +56,16 @@
   // status / non-direct packet from a raw amount in 1/1000 damage units
   function statusPacket(q) {
     const K = B(q.defenseConstant), defBp = B(q.defBp == null ? 10000 : q.defBp);
-    const num = B(q.rawMilli) * prod(q.typeBp, 1n) * prod(q.incomingBp, 1n) * K * 10000n;
-    const den = 1000n * pow((q.typeBp || []).length) * pow((q.incomingBp || []).length) * (K * 10000n + B(q.defense) * defBp);
+    const num = B(q.rawMilli) * B(q.varianceBp || 10000) * prod(q.typeBp, 1n) * prod(q.incomingBp, 1n) * K * 10000n;
+    const den = 1000n * 10000n * pow((q.typeBp || []).length) * pow((q.incomingBp || []).length) * (K * 10000n + B(q.defense) * defBp);
     let amount = Number(roundHalfUp(num, den));
     if (q.rawMilli > 0 && amount < (q.minPositive || 0) && (q.typeBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0)) amount = q.minPositive;
     return { amount };
   }
   function healAmount(q) {
     const done = (q.doneBp || []).reduce((s, x) => s + x, 0);
-    const num = B(q.rawMilli) * B(Math.max(0, 10000 + done)) * prod(q.receivedBp, 1n);
-    const den = 1000n * 10000n * pow((q.receivedBp || []).length);
+    const num = B(q.rawMilli) * B(q.varianceBp || 10000) * B(Math.max(0, 10000 + done)) * prod(q.receivedBp, 1n);
+    const den = 1000n * 10000n * 10000n * pow((q.receivedBp || []).length);
     return { amount: Number(roundHalfUp(num, den)) };
   }
   // raw milli = coef_pm × stat × Π bp/10000, rounded half up to whole milli (sub-damage precision; documented)

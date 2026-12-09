@@ -1,11 +1,11 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-09: **engine 0.10.0-4E1; Build 36 targeted quickfix (D-060 additive conversion, D-061 effects end after their final tick — Q12 closed, D-062 final-tick extension, D-063 Battle View feedback life), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-09: **engine 0.11.0-4E1, profile p0@0.3.0; Build 38 refinement (D-064 damage / healing variance ±15 %, D-065 one packet per owner in a shared tick, D-066 carried finite packets add, D-067 Battle View multi-hit impacts), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
   §16 lists the questions for the 4B gate.
-- **All numbers** are P0 test assumptions from `content/pve/profiles/p0.json` (`p0@0.2.0`); none is written into the code.
+- **All numbers** are P0 test assumptions from `content/pve/profiles/p0.json` (`p0@0.3.0`); none is written into the code.
 - **Synthetic fixtures:** the `lab.*` actions and `lab.p.*` passives are synthetic test fixtures, not the family/group
   registry (milestone 4C).
 
@@ -141,6 +141,14 @@ Status 2026-12-09: **engine 0.10.0-4E1; Build 36 targeted quickfix (D-060 additi
 
 ## 7. Damage, healing, modifiers, rounding, allocation (for owner review at the 4B gate; D-008, D-009, D-034)
 
+**Variance (D-064, engine 0.11.0):** an eligible positive packet carries one multiplier v/10000, v uniform integer in
+[10000 − r, 10000 + r] (P0 r = 1500; `variance.damage_bp` / `heal_bp`, 0…5000; r = 0 → no draw), drawn from the
+dedicated counter-based `variance` stream as `10000 − r + rng.below('variance', 2r + 1)` when the packet resolves
+(direct: after the hit and crit rolls, before Barrier / Shield / HP; heal: before the cap). v multiplies inside the exact
+rational product below (direct: next to the crit multiplier, so a crit multiplies the rolled value), then the single
+half-up rounding and minimum-positive rule apply. Eligible / excluded packets: `docs/pve/DECISIONS.md` D-064; in the code
+callers pass `vary: true` (DoT ticks, Regen, coefficient splash / recoil / heals, `heal_missing`; direct hits always roll).
+
 ```
 DIRECT HIT (one packet per successful hit):
   raw   = Σ components [ coef_pm/1000 × S × statBp/10000 × Π typeBp/10000 ]
@@ -236,10 +244,12 @@ magnitude, type, charges.
     (strongest wins, nominal duration max); when the ordinary component has no tick left it is cleared and a new
     ordinary application starts it fresh. `status_refresh` with `merge: 'additive'`, `added` (raw milli), `schedule`
     (the combined upcoming packets) and `finite` (finite raw still to come).
-  - **one packet per tick:** the tick's components are combined — Burn / Regen: the sum; Shock: pulse by pulse (pulse
-    count = the longest component) — and resolve as ONE activation (one root, one `status_tick`, one damage / heal call
-    per packet or pulse as before). Attribution: the owner contributing the most raw to that packet (ties → the earlier
-    component, the ordinary one first); open for owner review against a Poison-style "one packet per owner".
+  - **one packet per owner per tick (D-065, supersedes the D-060 largest-contributor attribution):** the tick's
+    components are aggregated per owner — Burn / Regen: one packet per owner; Shock: one packet per owner per pulse
+    position (pulse-major; pulse count = the longest component) — in a stable order (the ordinary owner first, then
+    first appearance in the finite order), all inside ONE activation (one root, one `status_tick` with `owners` when
+    several). Each owner packet is its own variance roll, mitigation, rounding, shield consumption and reaction source;
+    the aggregate base budget is exact. Recommended interpretation, owner confirmation pending.
 - **Remaining budget:** Poison = Σ per stack potency × its own remaining ticks (D-048); Burn / Shock = Σ of the combined upcoming packets (ordinary + finite);
   Bleed = Σ of its decay sequence.
 - **Removal reasons:** expiry (`status_expire`), cleanse, dispel, consume, transfer, replacement, depleted, convert,
@@ -365,7 +375,7 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 
 ## 14. Profiles, scenarios, tools
 
-- **Profile:** `content/pve/profiles/p0.json` `0.2.0` (statuses, buffs, controls, protection, resources, chain, lab).
+- **Profile:** `content/pve/profiles/p0.json` `0.3.0` (statuses, buffs, controls, protection, resources, chain, lab, variance).
   Overrides are explicit, change the hash, and are recorded in replays.
 - **Lab events** (scheduler fixtures): `status`, `shield`, `damage`, `ops` (any op list as a given actor), plus the 4A
   hooks.
@@ -407,8 +417,9 @@ Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, 
 
 Answered 2026-12-09 (Build 36 quickfix) and implemented: **Q12 → D-061** (periodic effects end after their final
 functional tick); the finite-extension question → **D-062** (option C, final-tick potency); conversion overlap → D-060
-(additive). **No open engine question.** For owner review (implementation choices, not blockers): packet attribution
-when several owners share one tick (largest contributor; D-060) and additive merging of carried finite packets.
+(additive). **No open engine question.** For explicit owner confirmation (implemented as recommended, Build 38
+refinement): one packet per owner in a shared tick (D-065), additive carried finite packets (D-066), and the variance
+eligibility details (D-064: `heal_missing` and recoil roll; lab fixture packets do not).
 
 Deferred (not blockers): Alchemical Poison/Bleed conversion normalization (Phase 4D, owner review first); stronger Taunt
 variants that forbid Quick Actions (design possibility, D-051); authored abilities that extend or add damage to a finite

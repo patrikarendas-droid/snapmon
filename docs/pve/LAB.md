@@ -1,12 +1,14 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.10.0-4E1`), revised after each of the owner's
+Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.11.0-4E1`, profile p0@0.3.0), revised after each of the owner's
 phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
 timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
 D-058 complete explanations) plus the limited **Battle View** (4E-1V, D-059; see "Battle View" below), and after a
 partial build-36 playtest the targeted quickfix (D-060 additive conversion, D-061 effects end after their final tick,
-D-062 final-tick extension, D-063 feedback life 1 s + 1 s). Waiting for the owner gate. **Developer-only,
+D-062 final-tick extension, D-063 feedback life 1 s + 1 s), and after a partial build-38 playtest the refinement
+(D-064 damage / healing variance ±15 %, D-065 per-owner tick packets, D-066 carried finite packets add, D-067 multi-hit
+impacts 700 ms apart). Waiting for the owner gate. **Developer-only,
 experimental, memory-only.**
 
 ## Entry and isolation
@@ -129,6 +131,14 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
   projectile, AoE band, shake) and loose particles keep their short timing; persistent status overlays follow the
   engine state (a final number can outlive the overlay it came from). Skip, restart, a view switch, Back and a hidden
   app clear everything at once.
+- **Multi-hit impacts (V02, D-067):** within one attack, each new authored hit index is its own impact beat; the
+  previous impact waits 700 ms at 1× (`PACE.impact`, provisional; ÷ speed; ≈ 229 ms in accelerated reaction phases;
+  compressed chains stay compressed). Each impact replays the attack motion and shows only its own result (HP updates
+  per hit). An area hit stays one simultaneous beat. Measured (Chromium, not a phone): Double's two HP updates 702 ms
+  apart at 1×, 352 ms at 2×. Trade-off: a two-hit attack now takes ≈ 0.7 s longer at 1×.
+- **Variance in the lab (D-064):** tooltips show each hit / tick / heal range as BASE raw before mitigation at the
+  profile's Attack (e.g. basic 80 raw → 68–92); live effect windows say their packets are base amounts that roll; the
+  log adds `[base 140 raw ×103.25 %]` to every rolled packet (derived / exact packets show none).
 - **Pacing choices (provisional, for owner feedback):** the Battle View groups one attack's events (action, attack,
   hit / miss, damage, its shield events) into ONE beat, so an attack reads as one motion instead of 4–6 separate beats
   (the Technical View keeps one beat per event). The beat delays are unchanged (1,040 ms; reactions 4–10 at 340 ms;
@@ -176,7 +186,9 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 | 34 (versionCode 1034) | 0.7.0-4E1 | 2026-12-09: installed; Basics & Energy 2v2 played, "generally works as intended"; Determinism check MATCH 14/14 in 183 ms (Android 17, Chrome/WebView 158.0.8127.92; the emulator took ≈ 1.75 s for the same check) | `4f3dda394271d497` = Node |
 | 35 (versionCode 1035) | 0.8.0-4E1 | 2026-12-09: Determinism check MATCH 14/14 in 234 ms (same phone: Android 17, WebView 158.0.8127.92). Gameplay of the revision (End Turn, presentation, tooltips) still being evaluated | `cf0e10283a84850a` = Node |
 | 36 (versionCode 1036) | 0.9.0-4E1 | 2026-12-09: partial playtest only — the owner started playing the Battle View ("looks good so far"); damage numbers disappeared too quickly (→ V01, D-063). No Build 36 determinism result yet (CI emulator: `b822008ae4e5b1fa` = Node). | not checked on the phone |
-| next build (Build 36 quickfix) | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |
+| 38 (versionCode 1038) | 0.10.0-4E1 | 2026-12-09: partial playtest only — "feels good so far"; Double's hits felt simultaneous (→ V02); variance requested. No Build 38 determinism result (CI emulator: `20b5241acd44e5e6` = Node). | not checked on the phone |
+| next build (Build 38 refinement) | 0.11.0-4E1 | NOT yet phone-verified. Expected determinism digest `b9a1ce6e4b5b9247` (Node). All 14 winners unchanged; event counts and lengths change in 8 of 14 battles because damage now varies (±15 %). At variance 0 the new engine reproduces build 38 exactly in all 14 (outcome, end time, per-actor HP and damage dealt). | `b9a1ce6e4b5b9247` expected |
+| (superseded expectation) Build 36 quickfix | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |
 
 The 183 ms (build 34; a later re-run took 228 ms) and 234 ms (build 35) figures are single measurements on one phone for those 14 battles; it says nothing about other devices, the
 future full ability registry or rendering performance. The other six presets, sustained play and overall feel are
@@ -206,6 +218,9 @@ still being evaluated by the owner.
   across beats / turns overlap (no cancellation); 4× and 0.5× keep the wall-clock life; reduced motion keeps it as a
   static hold + fade; numbers never intercept touches; a 15-target sweep shows all 15 numbers inside the field;
   restart / Skip clear them.
+- V02 (Build 38 refinement): `tests/combat-lab-visual.js` checks the impact split (Double = two beats, 700 ms; Sweep on 15 = one
+  beat; events unchanged); `tests/e2e-combat-lab-visual.js` measures B1's HP text changes (702 ms at 1×, 352 ms at 2×,
+  each impact only its own hit); the emulator step observes the same in the Android WebView.
 - Emulator step 6f (`tools/android/emulator-smoke.js`, CI): determinism in the real Android WebView = Node fingerprints,
   real taps for action/target/Confirm (Technical View), a Battle View battle with a REAL tap on an enemy on the field
   (sprites rendered, animations bounded, replayed in Node), the WebView battle replayed in Node, hardware Back, timings

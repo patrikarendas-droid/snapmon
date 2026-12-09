@@ -260,15 +260,21 @@
     const ordPacket = e => e.kind === 'shock' ? Array(e.pulses || 0).fill(e.potency) : e.potency;
     // the components of the k-th upcoming tick: the ordinary one first (while it lasts), then the finite ones in arrival order
     function comps(e, k) { const c = []; if (k < ordTicks(e)) c.push({ owner: e.ordOwner, raw: ordPacket(e), ord: true }); if (e.fin && k < e.fin.length) for (const x of e.fin[k]) c.push(x); return c; }
-    // ONE packet per tick: Burn/Regen = the sum; Shock = pulse-by-pulse sum (pulse count = the longest component, never
-    // multiplied). Attribution: the owner contributing the most raw to that packet (ties → the earlier component).
+    // A tick's components (D-065, supersedes the D-060 largest-contributor shortcut): the same owner's contributions are
+    // aggregated; each distinct owner keeps ITS OWN packet — Burn / Regen: one packet per owner; Shock: one packet per
+    // owner per pulse position (pulse count = the longest component, never multiplied). Stable order: the ordinary
+    // component's owner first, then first appearance in the finite order. `raw` = the combined total (display, budget).
     function combine(e, list) {
+      const by = []; // [{ owner, raw }] (Shock: raw = pulse list)
+      for (const c of list) {
+        let g = by.find(x => x.owner === c.owner);
+        if (!g) { g = { owner: c.owner, raw: e.kind === 'shock' ? [] : 0 }; by.push(g); }
+        if (e.kind === 'shock') c.raw.forEach((v, i) => { g.raw[i] = (g.raw[i] || 0) + v; }); else g.raw += c.raw;
+      }
       let raw;
-      if (e.kind === 'shock') { raw = Array(Math.max(0, ...list.map(c => c.raw.length))).fill(0); for (const c of list) c.raw.forEach((v, i) => { raw[i] += v; }); }
-      else raw = list.reduce((t, c) => t + c.raw, 0);
-      const by = []; for (const c of list) { const g = by.find(x => x.owner === c.owner); if (g) g.raw += packetSum(c.raw); else by.push({ owner: c.owner, raw: packetSum(c.raw) }); }
-      let best = by[0] || null; for (const g of by) if (g.raw > best.raw) best = g;
-      return { raw, owner: best ? best.owner : e.owner };
+      if (e.kind === 'shock') { raw = Array(Math.max(0, ...by.map(g => g.raw.length))).fill(0); for (const g of by) g.raw.forEach((v, i) => { raw[i] += v; }); }
+      else raw = by.reduce((t, g) => t + g.raw, 0);
+      return { raw, parts: by, owner: by.length ? by[0].owner : e.owner };
     }
     const packets = e => Array.from({ length: upN(e) }, (_, k) => combine(e, comps(e, k)).raw);
     const finRaw = e => (e.fin || []).reduce((t, pk) => t + pk.reduce((u, c) => u + packetSum(c.raw), 0), 0);
@@ -310,17 +316,21 @@
       if (timed(e)) { // Burn / Shock / Regen: ONE combined packet (D-060), then the next finite position moves up
         // the packet is taken and the cadence moves on BEFORE it resolves, so anything applied meanwhile aligns with the next tick
         const pk = combine(e, comps(e, 0)); if (e.fin && e.fin.length) e.fin.shift(); e.nextTickAt += IV;
-        ctx.emit('status_tick', { actor: pk.owner, target: e.holder, status: e.kind, iid: e.iid });
-        if (e.kind === 'burn') ctx.ops.statusDamage(pk.owner, holder, pk.raw, e.type, info); // a zero-raw tick deals nothing
-        else if (e.kind === 'shock') { for (let k = 0; k < pk.raw.length && holder.alive; k++) ctx.ops.statusDamage(pk.owner, holder, pk.raw[k], e.type, Object.assign({ pulse: k }, info, { source: 'pulse' })); }
-        else ctx.ops.heal(pk.owner, holder, pk.raw, info);
+        // ONE activation (one tick event, this one root); one packet per owner (Shock: per owner per pulse position),
+        // each an eligible variance roll (D-064); zero-raw packets deal nothing and draw nothing
+        ctx.emit('status_tick', Object.assign({ actor: pk.owner, target: e.holder, status: e.kind, iid: e.iid }, pk.parts.length > 1 ? { owners: pk.parts.map(g => g.owner) } : {}));
+        const vinfo = Object.assign({ vary: true }, info);
+        if (e.kind === 'burn') { for (const g of pk.parts) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, vinfo); }
+        else if (e.kind === 'shock') { const n = Math.max(0, ...pk.parts.map(g => g.raw.length));
+          for (let k = 0; k < n && holder.alive; k++) for (const g of pk.parts) if (holder.alive && g.raw[k] > 0) ctx.ops.statusDamage(g.owner, holder, g.raw[k], e.type, Object.assign({ pulse: k }, vinfo, { source: 'pulse' })); }
+        else { for (const g of pk.parts) ctx.ops.heal(g.owner, holder, g.raw, vinfo); }
       } else {
         ctx.emit('status_tick', { actor: e.owner, target: e.holder, status: e.kind, iid: e.iid });
         if (e.kind === 'poison') { // one packet per source per activation over the stacks still active (D-009, D-048)
           const by = []; for (const s of e.stacks) { if (effExp(e, s) < S.now) continue; const g = by.find(x => x.owner === s.owner); if (g) g.raw += s.potency; else by.push({ owner: s.owner, raw: s.potency }); }
-          for (const g of by) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, info);
+          for (const g of by) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, Object.assign({ vary: true }, info)); // one roll per owner packet, not per stack
         } else if (e.kind === 'bleed') {
-          for (const s of e.shares) if (s.units > 0 && holder.alive) ctx.ops.statusDamage(s.owner, holder, s.units * 1000, e.type, info);
+          for (const s of e.shares) if (s.units > 0 && holder.alive) ctx.ops.statusDamage(s.owner, holder, s.units * 1000, e.type, Object.assign({ vary: true }, info)); // the roll never touches the pool
           if (!e.removed) { // halve (floor) and re-split the shares by largest remainder (D-009)
             const np = Math.floor(e.pool / 2), alloc = dmg.largestRemainder(np, e.shares.map(s => s.units));
             e.shares.forEach((s, i) => { s.units = alloc[i]; }); e.shares = e.shares.filter(s => s.units > 0); e.pool = np;

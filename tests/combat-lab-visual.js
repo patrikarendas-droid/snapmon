@@ -146,6 +146,26 @@ ok(segCount > 100 && statusSeen.size >= 6, `overlay reduction exercised on ${seg
   ok(fewer > 0, `grouping merges one attack into one beat (${total} → ${total - fewer} beats over all presets, seed 3)`);
 }
 
+/* ---------- 5b. V02: successive hits of ONE attack are separate impact beats; an area hit stays one beat ---------- */
+{
+  const s = M.createSession({ preset: 'basics', seed: 7 }); M.takeNew(s);
+  M.decide(s, { action: 'lab.double', targets: ['B1'] }); const ev = M.takeNew(s), nm = M.namer(s.battle.view());
+  const g = M.plan(ev, nm, { group: true }), hitsOf = b => [...new Set(b.events.filter(e => e.hit != null && e.attack).map(e => e.hit))];
+  const imp = g.filter(b => hitsOf(b).length);
+  ok(imp.length === 2 && JSON.stringify(imp.map(hitsOf)) === '[[0],[1]]' && imp[0].delay === M.PACE.impact && M.PACE.impact === 700, 'Double: two impact beats (hit 0, then hit 1); the first waits PACE.impact = 700 ms (at 1×) before the second');
+  ok(!imp[0].events.some(e => e.hit === 1) && imp[0].events.some(e => e.type === 'damage' && e.hit === 0), 'the first impact holds only hit 0 (no later hit result is revealed early)');
+  const info = { actionOf: id => V.actionStyle(E.actions.REGISTRY[id]), attacks: new Map() };
+  const c0 = V.cuesFor(imp[0].events, info), c1 = V.cuesFor(imp[1].events, info);
+  ok(c1.some(c => (c.type === 'lunge' || c.type === 'projectile') && c.targets[0] === 'B1') && c1.some(c => c.type === 'number' && c.target === 'B1') && c0.some(c => c.type === 'number'), 'the second impact replays the attack motion with its own number');
+  const s2 = M.createSession({ preset: 'swarm', seed: 2 }); M.takeNew(s2);
+  M.decide(s2, { action: 'lab.sweep', targets: s2.st.request.options.find(x => x.action === 'lab.sweep').targets[0] }); const ev2 = M.takeNew(s2), g2 = M.plan(ev2, M.namer(s2.battle.view()), { group: true });
+  const aoe = g2.filter(b => b.events.some(e => e.type === 'hit' || e.type === 'avoided'));
+  ok(aoe.length === 1 && new Set(aoe[0].events.filter(e => e.type === 'hit' || e.type === 'avoided').map(e => e.target)).size === 15, 'Sweep on 15 enemies: ONE impact beat (an area hit is simultaneous, not 15 strikes)');
+  const flat = x => x.flatMap(b => b.events.map(e => e.seq)).join(',');
+  ok(flat(g) === ev.map(e => e.seq).join(',') && flat(g2) === ev2.map(e => e.seq).join(','), 'the impact split keeps every event once, in engine order');
+  ok(M.plan(ev, nm, {}).every(b => b.delay !== M.PACE.impact), 'the Technical View (no grouping) is unchanged: one beat per event, no impact interval');
+}
+
 /* ---------- 6. isolation ---------- */
 {
   const root = path.join(__dirname, '..');

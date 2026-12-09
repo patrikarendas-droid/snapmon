@@ -494,6 +494,17 @@ const READ_RICH = `want => { ${PAGE_CANON}
       `V01 in the Android WebView: ${emu.n} feedback cue(s) sampled — numbers fully visible near 1 s (${emu.hold.length} samples, min ${emu.hold.length ? Math.min(...emu.hold).toFixed(2) : '–'}), mid-fade near 1.5 s (${emu.mid.length}, ${emu.mid.length ? Math.min(...emu.mid).toFixed(2) + '–' + Math.max(...emu.mid).toFixed(2) : '–'}), visible after 2.15 s: ${emu.over} (emulator, NOT a phone)`);
     x = await settle(); await sleep(2400); const bvRest = await page.evaluate(() => window.CombatLab.debug.bv()); // V01: feedback lives 2 s (wall clock)
     ok(bvMax <= 64 && bvRest.transient === 0 && bvRest.timers === 0, `Battle View: transient visuals bounded (max ${bvMax}) and gone at rest`);
+    // V02 in the real WebView: Double's two hits update B1's HP as two separate impacts ~700 ms apart at 1× (observed HP text)
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7));
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.CombatLab.debug.state().playing)); i++) await sleep(150);
+    const v02 = await page.evaluate(() => new Promise(res => { const el = document.querySelector('#cbvField .cbv-a[data-id="B1"] .cbv-num'), seen = [], t0 = performance.now();
+      const read = () => { const m = /^(\d+)\//.exec(el.textContent); if (m && (!seen.length || seen[seen.length - 1].hp !== +m[1])) seen.push({ t: performance.now() - t0, hp: +m[1] }); };
+      read(); const mo = new MutationObserver(read); mo.observe(el, { childList: true, characterData: true, subtree: true });
+      window.CombatLab.debug.decide({ action: 'lab.double', targets: ['B1'] });
+      setTimeout(() => { mo.disconnect(); res({ seen, speed: window.CombatLab.debug.state().speed }); }, 3000); }));
+    const ch = v02.seen.slice(1), gapV = ch.length === 2 ? Math.round(ch[1].t - ch[0].t) : null;
+    ok(ch.length === 2 && gapV >= 500 && gapV <= 1200, `V02 in the Android WebView: Double updates B1's HP in two impacts ${gapV == null ? '(' + ch.length + ' changes)' : gapV + ' ms apart'} (target 700 ms at ${v02.speed}×; emulator, NOT a phone)`);
+    x = await settle();
     await page.evaluate(() => { document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });
     for (let i = 0; i < 60; i++) { const y = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (y.status === 'ended' && !y.playing) break; await sleep(250); }
     const fpB = await page.evaluate(() => window.CombatLab.debug.fingerprint()), recB = await page.evaluate(() => window.CombatLab.debug.record());

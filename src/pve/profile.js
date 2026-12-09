@@ -8,7 +8,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.profile = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core) {
   'use strict';
-  const INT_PATHS = [
+  const INT_PATHS = ['variance.damage_bp', 'variance.heal_bp',
     'stats.hp', 'stats.attack', 'stats.defense', 'stats.speed', 'time.subticks_per_unit', 'time.gauge_threshold', 'time.recovery_interval',
     'energy.start', 'energy.max', 'energy.recovery', 'energy.basic_attack_gain', 'costs.low', 'costs.med', 'costs.high', 'costs.bonus_low', 'costs.free',
     'cooldowns.low', 'cooldowns.med', 'cooldowns.high', 'cooldowns.bonus_low', 'cooldowns.free', 'basic_attack.coef_pm',
@@ -46,6 +46,7 @@
       if (p.hit.min_hit_bp < 0 || p.hit.max_hit_bp > 10000 || p.hit.min_hit_bp > p.hit.max_hit_bp) errs.push('hit bounds');
       if (p.timeline.min_rate_bp < 1) errs.push('timeline.min_rate_bp must be ≥ 1');
       if (p.damage.defense_constant < 1) errs.push('damage.defense_constant must be ≥ 1');
+      if (p.variance.damage_bp < 0 || p.variance.damage_bp > 5000 || p.variance.heal_bp < 0 || p.variance.heal_bp > 5000) errs.push('variance: damage_bp and heal_bp within [0, 5000] (±0 … ±50 %)');
       if (p.chain.base < 0 || p.chain.base > p.chain.ceiling || p.chain.cost_default < 1) errs.push('chain: 0 ≤ base ≤ ceiling, costs ≥ 1');
       if (p.statuses.tick_interval < 1 || p.statuses.shock.pulses > p.statuses.shock.max_pulses) errs.push('statuses: tick_interval ≥ 1, pulses ≤ max_pulses');
     }

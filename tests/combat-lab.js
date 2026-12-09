@@ -195,9 +195,19 @@ for (const p of M.PRESETS) {
   ok(/Finite: 2 ticks left \(130, 130 raw\), incl\. 60 raw of converted \/ carried damage added to the ordinary 100 raw per tick/.test(et2), 'a mixed Burn tooltip shows the combined upcoming packets and the finite part added to the ordinary potency');
   const un = M.tip('action', 'lab.heavy', null, { t: 0, option: { legal: false, reason: 'energy' } }).lines.join(' ');
   ok(/Unavailable now: not enough Energy/.test(un), 'unavailable actions explain why');
+  // D-064 variance ranges, computed from the profile (no sampling): per hit / per target / per tick, labelled as base before mitigation
+  const tb = M.tip('action', 'basic', null, {}).lines.join(' '), td = M.tip('action', 'lab.double', null, {}).lines.join(' '), ts = M.tip('action', 'lab.sweep', null, {}).lines.join(' ');
+  ok(/Each hit rolls ×85 %–115 % independently: 80 raw base → 68–92 raw at Attack 100, before Defense/.test(tb) && /A crit multiplies the rolled damage/.test(tb), 'basic attack: 80 raw base → 68–92 raw (×85–115 %) at Attack 100, before Defense; crit applies to the rolled value');
+  ok(/Each hit \(all 2\) rolls ×85 %–115 % independently: 60 raw base → 51–69 raw/.test(td) && /Each hit on each target rolls/.test(ts), 'Double explains a roll per hit; Sweep a roll per hit on each target');
+  ok(/Each tick \(one packet per owner\) rolls ×85 %–115 % independently: 25 raw base → 21\.25–28\.75 raw/.test(M.effectText('burn', M.profile().profile)) && /each owner's combined packet \(not each stack\)/.test(M.effectText('poison', M.profile().profile)), 'Burn ticks 25 raw → 21.25–28.75; Poison rolls per owner packet, not per stack');
+  ok(/exact \(base budget, no roll\)/.test(tm + M.tip('action', 'lab.transmute', null, {}).lines.join(' ')) && /no variance roll/.test(M.opText({ op: 'detonate', kind: 'burn' }, M.profile().profile, { target: 'enemy' })), 'conversion and detonation say they are exact (base budget, no roll)');
+  const pv = E.profile.resolve(P0, { variance: { damage_bp: 1000, heal_bp: 0 } });
+  ok(/×90 %–110 %.*72–88 raw/.test(M.tip('action', 'basic', null, { profile: pv }).lines.join(' ')) && /fixed \(no variance/.test(M.opText({ op: 'heal', magnitude: 'ordinary' }, pv.profile, { target: 'ally' })), 'a profile override changes the ranges (±10 % → 72–88); zero heal variance reads "fixed"');
   // a Build 36 (engine 0.9.0-4E1) replay is refused with an explanation, never misrepresented
   const s36 = M.createSession({ preset: 'basics', seed: 1, autoA: true }); M.runAuto(s36); const r36 = Object.assign(s36.battle.record(), { engine: '0.9.0-4E1' }), v36 = M.verifyReplay(r36);
-  ok(!v36.ok && /0\.9\.0-4E1 ≠ 0\.10\.0-4E1/.test(v36.error) && /exact engine/.test(v36.error), 'a Build 36 replay (engine 0.9.0) is refused with an explanation'); }
+  const r38 = Object.assign(s36.battle.record(), { engine: '0.10.0-4E1' }), v38 = M.verifyReplay(r38), cur = E.battle.ENGINE_VERSION;
+  ok(!v36.ok && v36.error.startsWith('engine 0.9.0-4E1 ≠ ' + cur) && /exact engine/.test(v36.error) && !v38.ok && v38.error.startsWith('engine 0.10.0-4E1 ≠ ' + cur) && /variance/.test(v38.error),
+    `Build 36 (0.9.0) and Build 38 (0.10.0) replays are refused on engine ${cur} with an explanation`); }
 
 console.log(errors.length ? `\n${errors.length} Combat Laboratory check(s) FAILED` : '\nall Combat Laboratory checks passed');
 process.exit(errors.length ? 1 : 0);

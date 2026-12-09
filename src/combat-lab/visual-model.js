@@ -137,7 +137,7 @@
   const FEEDBACK_LIFE = { enter: 180, hold: 1000, fade: 1000 };
   const MAX_NUMBERS = 24; // per beat: a whole 15-target sweep shows every number (V01: routine hits are not dropped); the log keeps everything
   function cuesFor(events, info) {
-    const out = []; let n = 0, impactAt = 0.3, attack = null;
+    const out = []; let n = 0, impactAt = 0.3, attack = null; const seen = new Set(); // attacks whose motion this beat already shows
     const num = (target, text, cls, at) => { if (n++ < MAX_NUMBERS) out.push({ type: 'number', target, text, cls, at }); };
     for (const e of events) {
       switch (e.type) {
@@ -148,8 +148,16 @@
           const own = events.filter(x => x.attack === e.attack && (x.type === 'hit' || x.type === 'avoided')).map(x => x.target);
           const st = attack && attack.actor === e.actor && !e.called ? attack : { actor: e.actor, targets: own, style: 'melee', color: TYPE.physical.color };
           if (!st.targets.length) st.targets = own;
-          out.push({ type: st.style === 'melee' ? 'lunge' : 'projectile', actor: e.actor, targets: st.targets, color: st.color, aoe: !!st.aoe, called: !!e.called, at: 0 }); impactAt = st.style === 'melee' ? 0.28 : 0.38; break; }
-        case 'avoided': num(e.target, 'MISS', 'miss', impactAt); out.push({ type: 'dodge', actor: e.target, at: impactAt }); break;
+          out.push({ type: st.style === 'melee' ? 'lunge' : 'projectile', actor: e.actor, targets: st.targets, color: st.color, aoe: !!st.aoe, called: !!e.called, at: 0 }); impactAt = st.style === 'melee' ? 0.28 : 0.38;
+          if (info && info.attacks) info.attacks.set(e.attack, { style: st.style, color: st.color, aoe: !!st.aoe }); // V02: later hits of this attack reuse its style
+          seen.add(e.attack); break; }
+        case 'hit': // V02: a later hit of a multi-hit attack is its own impact beat — replay the attack's motion for it
+          if (e.attack && !seen.has(e.attack) && info && info.attacks && info.attacks.has(e.attack)) { const st = info.attacks.get(e.attack); seen.add(e.attack);
+            out.push({ type: st.style === 'melee' ? 'lunge' : 'projectile', actor: e.actor, targets: [e.target], color: st.color, aoe: false, at: 0 }); impactAt = st.style === 'melee' ? 0.28 : 0.38; }
+          break;
+        case 'avoided': if (e.attack && !seen.has(e.attack) && info && info.attacks && info.attacks.has(e.attack)) { const st = info.attacks.get(e.attack); seen.add(e.attack);
+            out.push({ type: st.style === 'melee' ? 'lunge' : 'projectile', actor: e.actor, targets: [e.target], color: st.color, aoe: false, at: 0 }); impactAt = st.style === 'melee' ? 0.28 : 0.38; }
+          num(e.target, 'MISS', 'miss', impactAt); out.push({ type: 'dodge', actor: e.target, at: impactAt }); break;
         case 'critical_hit': out.push({ type: 'critflash', actor: e.target, at: impactAt }); break;
         case 'intercept': out.push({ type: 'cast', actor: e.actor, targets: [e.target], color: STATUS.interception.color, at: 0.1 }); break;
         case 'barrier_block': num(e.target, 'BLOCKED', 'block', impactAt); out.push({ type: 'burst', actor: e.target, kind: 'shield', color: STATUS.barrier.color, at: impactAt }); break;

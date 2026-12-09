@@ -6,6 +6,7 @@
 const fs = require('fs'), path = require('path');
 const E = require('../src/pve/index.js');
 const P0 = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/pve/profiles/p0.json'), 'utf8'));
+P0.variance = { damage_bp: 0, heal_bp: 0 }; // D-064: these are hand-computed ARITHMETIC fixtures — explicit zero variance (no draws); the default ±15 % has its own tests (tests/pve-variance.js)
 const errors = [];
 const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + (JSON.stringify(a) === JSON.stringify(b) ? '' : ` — got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`));
@@ -247,55 +248,80 @@ const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(
    to the destination, aligned with the destination's cadence; ordinary Burn/Shock keep strongest-wins for their ordinary
    component only. Hand-worked from the owner's brief (P0: 60 % rate, 3 ticks; raw before mitigation). ---------- */
 const refreshOf = (ev, id, kind) => ev.filter(e => e.type === 'status_refresh' && e.target === id && e.status === kind && e.merge === 'additive');
-const burnRaw = (ev, id, from) => dmgOn(ev, id).filter(e => e.status === 'burn' && at(e) > from).map(e => [at(e), e.actor, e.raw_milli]);
+// per tick: [time, 'owner:raw owner:raw' (one packet per owner, in resolution order), total base raw of the tick]
+// 2026-12-09 (D-065, supersedes the D-060 largest-contributor shortcut): each owner keeps its own packet within the one tick
+const burnRaw = (ev, id, from) => { const d = dmgOn(ev, id).filter(e => e.status === 'burn' && at(e) > from), ts = [...new Set(d.map(at))];
+  return ts.map(t => { const x = d.filter(e => at(e) === t); return [t, x.map(e => e.actor + ':' + e.raw_milli).join(' '), x.reduce((u, e) => u + e.raw_milli, 0)]; }); };
 { // brief example 1: existing Burn [100] with ONE tick left + Poison remaining raw 150 → 60 % = 90 = [30, 30, 30] → [130, 30, 30] = 190
   const { ev } = lab([st(50, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
   const cv = ev.find(e => e.type === 'status_convert'), m = refreshOf(ev, 'B1', 'burn')[0];
   ok(cv.budget === 150000 && cv.total === 90000 && !ev.some(e => e.status === 'poison' && e.type === 'status_tick' && at(e) > 260), 'Poison 75 raw × 2 remaining ticks (310, 410) = 150 → 60 % = 90; the Poison is consumed once (no further Poison tick)');
-  eq(burnRaw(ev, 'B1', 260), [[350, 'A2', 130000], [450, 'A1', 30000], [550, 'A1', 30000]], 'result [130, 30, 30] on the existing cadence (350/450/550) — NOT [100, 30, 30] and NOT [100, 100, 100]; the 350 packet goes to A2 (100 of its 130 raw)');
+  eq(burnRaw(ev, 'B1', 260), [[350, 'A2:100000 A1:30000', 130000], [450, 'A1:30000', 30000], [550, 'A1:30000', 30000]], 'result [130, 30, 30] on the existing cadence (350/450/550) — NOT [100, 30, 30] and NOT [100, 100, 100]; at 350 A2 keeps its 100 and A1 its 30 as separate packets (D-065)');
   ok(burnRaw(ev, 'B1', 260).reduce((t, x) => t + x[2], 0) === 190000 && m && m.added === 90000 && m.expiresAt === U(550), 'total 190 = remaining 100 + converted 90 exactly; refresh reports +90; expiry = the last packet (550)');
   const tk = ev.filter(e => e.type === 'status_tick' && e.status === 'burn' && at(e) > 260);
-  ok(tk.length === 3 && new Set(tk.map(e => e.root)).size === 3 && !ev.some(e => e.type === 'status_tick' && e.status === 'burn' && at(e) > 550), 'no extra tick, no extra root: three Burn ticks after the conversion, each its own root (one packet per tick, not one per contribution)'); }
+  ok(tk.length === 3 && new Set(tk.map(e => e.root)).size === 3 && !ev.some(e => e.type === 'status_tick' && e.status === 'burn' && at(e) > 550), 'no extra tick, no extra root: three Burn ticks after the conversion, each its own root');
+  const d350 = dmgOn(ev, 'B1').filter(e => e.status === 'burn' && at(e) === 350);
+  ok(d350.length === 2 && d350.every(e => e.root === tk[0].root) && JSON.stringify(tk[0].owners) === '["A2","A1"]', 'the 350 tick is ONE activation (one tick event, one root) with two owner packets: ordinary owner A2 first, then A1'); }
 { // brief example 2: existing Burn [100, 100, 100] + 90 → [130, 130, 130] = 390
   const { ev } = lab([st(250, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
-  eq(burnRaw(ev, 'B1', 260), [[350, 'A2', 130000], [450, 'A2', 130000], [550, 'A2', 130000]], 'a STRONGER existing Burn still receives the full converted budget: [130, 130, 130] = 390 (was [100, 100, 100] under D-047)'); }
+  eq(burnRaw(ev, 'B1', 260), [350, 450, 550].map(t => [t, 'A2:100000 A1:30000', 130000]), 'a STRONGER existing Burn still receives the full converted budget: [130, 130, 130] = 390 (was [100, 100, 100] under D-047); credit A2 100 / A1 30 per tick'); }
 { // weaker existing Burn (5 raw, one tick left) + [10, 10, 10] → [15, 10, 10]; the larger contributor owns each packet
   const { ev } = lab([st(50, 'B1', 'burn', 'A2', { potency: 5000 }), st(10, 'B1', 'poison', 'A1', { potency: 25000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
-  eq(burnRaw(ev, 'B1', 260), [[350, 'A1', 15000], [450, 'A1', 10000], [550, 'A1', 10000]], 'weaker existing: 5 + 10 = 15 at 350 (attributed to A1, 10 of 15 raw), then 10, 10 — nothing lost'); }
+  eq(burnRaw(ev, 'B1', 260), [[350, 'A2:5000 A1:10000', 15000], [450, 'A1:10000', 10000], [550, 'A1:10000', 10000]], 'weaker existing: 5 (A2) + 10 (A1) at 350, then 10, 10 — nothing lost, each owner credited'); }
 { // fresh destination: normal first-tick scheduling (no immediate bonus tick)
   const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
-  eq(burnRaw(ev, 'B1', 0), [[360, 'A1', 30000], [460, 'A1', 30000], [560, 'A1', 30000]], 'no Burn before: [30, 30, 30] at 360/460/560 — first tick one interval after the conversion'); }
+  eq(burnRaw(ev, 'B1', 0), [360, 460, 560].map(t => [t, 'A1:30000', 30000]), 'no Burn before: [30, 30, 30] at 360/460/560 — first tick one interval after the conversion'); }
 { // repeated conversion onto a converted Burn: 90 + 180 → [90, 90, 90] = 270
   const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]),
     st(270, 'B1', 'poison', 'A3', { potency: 75000 }), opsAt(280, 'A3', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
   const cv = ev.filter(e => e.type === 'status_convert');
   ok(cv.length === 2 && cv[1].budget === 300000 && cv[1].total === 180000, 'second Poison 75 raw × 4 ticks (370…670) = 300 → 60 % = 180 = [60, 60, 60]');
-  eq(burnRaw(ev, 'B1', 0), [[360, 'A3', 90000], [460, 'A3', 90000], [560, 'A3', 90000]], 'aligned with the existing cadence (360/460/560): 30 + 60 = 90 each (A3 contributes more); total 270 = 90 + 180'); }
+  eq(burnRaw(ev, 'B1', 0), [360, 460, 560].map(t => [t, 'A1:30000 A3:60000', 90000]), 'aligned with the existing cadence (360/460/560): 30 (A1) + 60 (A3) = 90 each; total 270 = 90 + 180'); }
 { // a partially consumed finite Burn meets another finite one: 30/20/10 after one tick + 15 × 3 (budgets 60 + 45 = 105)
   const { ev } = lab([st(0, 'B1', 'burn', 'A1', { schedule: [30000, 20000, 10000] }), st(150, 'B1', 'burn', 'A2', { schedule: [15000, 15000, 15000] })]);
-  eq(rawOn(ev, 'B1').map(x => [x[0], x[1], x[2]]), [[100, 'A1', 30000], [200, 'A1', 35000], [300, 'A2', 25000], [400, 'A2', 15000]], '20 + 15 = 35 (A1), 10 + 15 = 25 (A2), 15 (A2): every raw milli kept (30 + 35 + 25 + 15 = 105)'); }
+  eq(rawOn(ev, 'B1').map(x => [x[0], x[1], x[2]]), [[100, 'A1', 30000], [200, 'A1', 20000], [200, 'A2', 15000], [300, 'A1', 10000], [300, 'A2', 15000], [400, 'A2', 15000]], '20 (A1) + 15 (A2), 10 (A1) + 15 (A2), 15 (A2): every raw milli kept (105), each owner its own packet'); }
 { // ordinary reapplication after a conversion: strongest-wins applies to the ORDINARY component only; finite packets stay
   const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 8 }), opsAt(150, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]), st(260, 'B1', 'burn', 'A2', { coefPm: 250 })]);
-  eq(rawOn(ev, 'B1', 150).map(x => [x[0], x[1], x[2]]), [[250, 'A1', 5], [350, 'A2', 25005], [450, 'A2', 25004], [550, 'A2', 25000]], 'ordinary Burn 25 × 3 (A2) onto the converted 5/5/4 after one tick: 25 + 5, 25 + 4, 25 — the converted milli are added, never promoted to the ordinary potency');
+  eq(rawOn(ev, 'B1', 150).map(x => [x[0], x[1], x[2]]), [[250, 'A1', 5], [350, 'A2', 25000], [350, 'A1', 5], [450, 'A2', 25000], [450, 'A1', 4], [550, 'A2', 25000]], 'ordinary Burn 25 × 3 (A2) onto the converted 5/5/4 after one tick: 25 + 5, 25 + 4, 25 — the converted milli are kept (A1\'s own packets), never promoted to the ordinary potency');
   const { ev: ev2 } = lab([st(50, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]), st(300, 'B1', 'burn', 'A3', { potency: 50000 })]);
-  eq(burnRaw(ev2, 'B1', 260), [[350, 'A2', 130000], [450, 'A2', 130000], [550, 'A2', 130000]], 'a WEAKER ordinary Burn (50) onto [130, 30, 30]: the ordinary 100 keeps its potency and gains the longer duration (D-010 rule) → 100 + 30 each; the finite 30s are untouched'); }
+  eq(burnRaw(ev2, 'B1', 260), [350, 450, 550].map(t => [t, 'A2:100000 A1:30000', 130000]), 'a WEAKER ordinary Burn (50) onto [130, 30, 30]: the ordinary 100 keeps its potency and gains the longer duration (D-010 rule) → 100 + 30 each; the finite 30s are untouched'); }
 { // Shock: ordinary 8 × 3 pulses (A2) with one tick left + converted 2.2 × 3 pulses × 3 (A1): pulse by pulse, never more pulses
   const { ev } = lab([st(50, 'B1', 'shock', 'A2', { potency: 8000 }), st(10, 'B1', 'poison', 'A1', { potency: 16500 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'shock', to: 'target' }])]);
   const p = dmgOn(ev, 'B1').filter(e => e.status === 'shock' && at(e) > 260);
-  eq([...new Set(p.map(at))].map(t => [t, p.filter(e => at(e) === t).map(e => [e.actor, e.raw_milli])]), [[350, [['A2', 10200], ['A2', 10200], ['A2', 10200]]], [450, [['A1', 2200], ['A1', 2200], ['A1', 2200]]], [550, [['A1', 2200], ['A1', 2200], ['A1', 2200]]]],
-    'Shock: 8 + 2.2 = 10.2 per pulse at 350 (three pulses, owned by A2: 24 of 30.6 raw), then 2.2 × 3 twice; total 24 + 19.8'); }
+  eq([...new Set(p.map(at))].map(t => [t, p.filter(e => at(e) === t).map(e => [e.actor, e.raw_milli, e.pulse])]), [[350, [['A2', 8000, 0], ['A1', 2200, 0], ['A2', 8000, 1], ['A1', 2200, 1], ['A2', 8000, 2], ['A1', 2200, 2]]], [450, [['A1', 2200, 0], ['A1', 2200, 1], ['A1', 2200, 2]]], [550, [['A1', 2200, 0], ['A1', 2200, 1], ['A1', 2200, 2]]]],
+    'Shock at 350: three pulse positions, each with one packet per owner (A2 8, A1 2.2) — never more pulse positions; then 2.2 × 3 twice; total 24 + 19.8 (D-065)'); }
 { // copy / transfer use the existing carried rules on BOTH components; carried finite packets are added at the recipient
   const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]),
     st(300, 'B2', 'burn', 'A2', { potency: 100000 }), opsAt(310, 'B1', 'B2', [{ op: 'transfer', kind: 'burn', from: 'self', to: 'target', ratio_bp: 10000 }])]);
-  eq(burnRaw(ev, 'B2', 300), [[400, 'A2', 130000], [500, 'A2', 130000], [600, 'A2', 100000]], 'transfer (100 %) of [30, 30, 30] (A1, remaining to 560) onto B2\'s ordinary Burn 100 × 3 (400/500/600): 30 is ADDED at 400 and 500; the third packet would land at 600 > 560, outside the carried remaining time');
+  eq(burnRaw(ev, 'B2', 300), [[400, 'A2:100000 A1:30000', 130000], [500, 'A2:100000 A1:30000', 130000], [600, 'A2:100000', 100000]], 'transfer (100 %) of [30, 30, 30] (A1, remaining to 560) onto B2\'s ordinary Burn 100 × 3 (400/500/600): 30 is ADDED at 400 and 500 and stays A1\'s (transfer keeps owners); the third packet would land at 600 > 560, outside the carried remaining time');
   ok(!burnRaw(ev, 'B1', 310).length, 'the transferred Burn left B1'); }
+
+{ // D-065: the SAME owner's ordinary + converted contributions form ONE packet (aggregated per owner per tick)
+  const { ev } = lab([st(50, 'B1', 'burn', 'A1', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  eq(burnRaw(ev, 'B1', 260), [[350, 'A1:130000', 130000], [450, 'A1:30000', 30000], [550, 'A1:30000', 30000]], 'A1 owns both the ordinary 100 and the converted 30 → one packet of 130 at 350'); }
+{ // D-065 consequence: separate owner packets round separately (min 1 per positive packet) — not identical to one combined packet
+  const { ev } = lab([st(0, 'B1', 'burn', 'A1', { schedule: [1000] }), st(0, 'B1', 'burn', 'A2', { schedule: [1000] })]);
+  eq(dmgOn(ev, 'B1').filter(e => e.status === 'burn').map(e => [e.actor, e.raw_milli, e.actual]), [['A1', 1000, vsD(1000)], ['A2', 1000, vsD(1000)]], 'two owners × 1 raw: two packets of round(0.67) = 1 HP each = 2 HP (one combined 2-raw packet would deal round(1.33) = 1)');
+  ok(vsD(1000) === 1 && vsD(2000) === 1, 'hand arithmetic: 1 raw → 1 HP, 2 raw → 1 HP at Defense 100'); }
+
+{ // final tick vs reactions (Build 38 refinement): an event-provenance reaction to the LAST Burn tick still qualifies, but the
+  // live status is already gone when it resolves (removed in the tick, before queued reactions)
+  const { ev, b } = lab([st(250, 'B1', 'burn', 'A1', { potency: 25000, duration: 100 })], { until: 420, actors: { A1: { stats: { speed: 1, hp: 100000 }, passives: ['lab.p.burn_splash'] } } });
+  const d = dmgOn(ev, 'B1').find(e => e.status === 'burn'), x = ev.find(e => e.type === 'status_expire' && e.status === 'burn'), r = ev.find(e => e.type === 'reaction' && e.def === 'lab.p.burn_splash');
+  ok(d && at(d) === 350 && x && r && d.seq < x.seq && x.seq < r.seq && x.root === d.root && r.root === d.root, 'one-tick Burn at 350: damage → status_expire → the burn_splash reaction (it qualifies by the damage event\'s status, in the same root)');
+  ok(!b._ctx.effects.find(b._ctx.byId.B1, 'burn').length, 'when that reaction resolved, B1 had no live Burn (live-status predicates see it gone)'); }
+{ // final Poison cohort: pruned in its last tick before the holder's reaction to that tick
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 10000 }), st(20, 'B1', 'poison', 'A2', { stackList: [{ owner: 'A2', potency: 10000, dur: 100 }] })], { until: 300, actors: { B1: { stats: { speed: 1, hp: 100000 }, passives: ['lab.p.ping'] } } });
+  const se = ev.find(e => e.type === 'status_stack_expire' && e.target === 'B1'), d = dmgOn(ev, 'B1').filter(e => at(e) === 110), r = ev.filter(e => e.type === 'reaction' && e.def === 'lab.p.ping' && at(e) === 110);
+  ok(se && at(se) === 110 && se.expired === 1 && d.length === 2 && r.length >= 1 && d.every(x => x.seq < se.seq) && r.every(x => x.seq > se.seq), 'the carried cohort (nominal 120) ticks at 110 and is pruned in that tick, before the ping reactions to those packets');
+  ok(!ev.some(e => e.target === 'B1' && e.actor === 'A2' && e.type === 'damage' && at(e) > 110), 'A2\'s cohort deals nothing afterwards'); }
 
 /* ---------- D-062 (option C, 2026-12-09): an explicit extension of a functional finite / mixed Burn/Shock adds whole ticks that
    repeat its FINAL remaining tick (same components and owners); a part of an interval adds nothing ---------- */
 const mixed = [st(50, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]; // [130, 30, 30] at 350/450/550
 const ext = (t, units) => opsAt(t, 'A3', 'B1', [{ op: 'extend', kind: 'burn', units, to: 'target' }]);
 { const { ev } = lab([...mixed, ext(300, 200)]);
-  eq(burnRaw(ev, 'B1', 260), [[350, 'A2', 130000], [450, 'A1', 30000], [550, 'A1', 30000], [650, 'A1', 30000], [750, 'A1', 30000]], 'brief example: [130, 30, 30] + 200 units → [130, 30, 30, 30, 30] (existing packets unchanged; the added ticks repeat the final 30, owner A1)');
+  eq(burnRaw(ev, 'B1', 260), [[350, 'A2:100000 A1:30000', 130000], [450, 'A1:30000', 30000], [550, 'A1:30000', 30000], [650, 'A1:30000', 30000], [750, 'A1:30000', 30000]], 'brief example: [130, 30, 30] + 200 units → [130, 30, 30, 30, 30] (existing packets unchanged; the added ticks repeat the final 30, owner A1)');
   const x = ev.find(e => e.type === 'status_extend');
   ok(burnRaw(ev, 'B1', 260).reduce((t, p) => t + p[2], 0) === 250000 && x && x.ticks === 2 && x.expiresAt === U(750), 'total 190 → 250; status_extend reports +2 ticks, end 750'); }
 { const { ev } = lab([...mixed, ext(360, 100)]);
@@ -303,7 +329,7 @@ const ext = (t, units) => opsAt(t, 'A3', 'B1', [{ op: 'extend', kind: 'burn', un
 { const { ev } = lab([...mixed, ext(300, 100), ext(310, 100)]);
   eq(burnRaw(ev, 'B1', 260).map(p => p[2]), [130000, 30000, 30000, 30000, 30000], 'two legitimate extensions of 100 keep continuing the terminal potency (intended synergy)'); }
 { const { ev } = lab([st(250, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 75000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]), ext(300, 100)]);
-  eq(burnRaw(ev, 'B1', 260), [[350, 'A2', 130000], [450, 'A2', 130000], [550, 'A2', 130000], [650, 'A2', 130000]], 'terminal packet = ordinary 100 (A2) + finite 30 (A1): the added tick repeats that composition — 130, attributed to A2'); }
+  eq(burnRaw(ev, 'B1', 260), [350, 450, 550, 650].map(t => [t, 'A2:100000 A1:30000', 130000]), 'terminal tick = ordinary 100 (A2) + finite 30 (A1): the added tick repeats that composition with both owners — A2 100 + A1 30'); }
 { const { ev } = lab([...mixed, ext(300, 50)]);
   ok(ev.some(e => e.type === 'status_ignored' && e.reason === 'partial_tick' && e.status === 'burn') && !ev.some(e => e.type === 'status_extend'), 'an extension shorter than one interval (50) adds no tick and no empty tail (status_ignored partial_tick)');
   eq(burnRaw(ev, 'B1', 260).map(p => p[2]), [130000, 30000, 30000], 'packets unchanged'); }
@@ -313,7 +339,7 @@ const ext = (t, units) => opsAt(t, 'A3', 'B1', [{ op: 'extend', kind: 'burn', un
   eq([...new Set(p.map(at))].map(t => [t, p.filter(e => at(e) === t).map(e => e.actor + ':' + e.raw_milli).join(' ')]), [[360, 'A1:2200 A1:2200 A1:2200'], [460, 'A1:2200 A1:2200 A1:2200'], [560, 'A1:2200 A1:2200 A1:2200'], [660, 'A1:2200 A1:2200 A1:2200']], 'Shock 19.8 = 9 × 2.2 at 360/460/560 + 100 → a fourth tick of 3 × 2.2 (A1)');
   const { ev: ev2 } = lab([st(250, 'B1', 'shock', 'A2', { potency: 8000 }), st(10, 'B1', 'poison', 'A1', { potency: 16500 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'shock', to: 'target' }]), opsAt(300, 'A3', 'B1', [{ op: 'extend', kind: 'shock', units: 100, to: 'target' }])]);
   const q = dmgOn(ev2, 'B1').filter(e => e.status === 'shock' && at(e) > 260);
-  eq([...new Set(q.map(at))].map(t => [t, q.filter(e => at(e) === t).map(e => e.actor + ':' + e.raw_milli).join(' ')]), [[350, 'A2:10200 A2:10200 A2:10200'], [450, 'A2:10200 A2:10200 A2:10200'], [550, 'A2:10200 A2:10200 A2:10200'], [650, 'A2:10200 A2:10200 A2:10200']], 'mixed Shock 8 (A2) + 2.2 (A1) per pulse: the added tick keeps three pulses of 10.2 (composition kept, not a summed potency multiplied across pulses)'); }
+  eq([...new Set(q.map(at))].map(t => [t, q.filter(e => at(e) === t).map(e => e.actor + ':' + e.raw_milli).join(' ')]), [350, 450, 550, 650].map(t => [t, 'A2:8000 A1:2200 A2:8000 A1:2200 A2:8000 A1:2200']), 'mixed Shock 8 (A2) + 2.2 (A1) per pulse: the added tick keeps three pulse positions with both owners (composition kept, not a summed potency multiplied across pulses)'); }
 { // Poison extension still moves EACH cohort (D-048); ordinary Burn extension still adds ordinary ticks (above)
   const { ev } = lab([st(0, 'B1', 'poison', 'A1', { potency: 10000 }), st(40, 'B1', 'poison', 'A2', { stackList: [{ owner: 'A2', potency: 10000, dur: 150 }] }), opsAt(50, 'A3', 'B1', [{ op: 'extend', kind: 'poison', units: 100, to: 'target' }])]);
   eq(rawOn(ev, 'B1').map(x => [x[0], x[1]]), [[100, 'A1'], [100, 'A2'], [200, 'A1'], [200, 'A2'], [300, 'A1'], [400, 'A1'], [500, 'A1']], 'Poison +100: the ordinary cohort 400 → 500, the carried one nominal 190 → 290 (last tick 200); no shared expiry'); }

@@ -5,15 +5,16 @@ accepted (D-038–D-044); Phase **4E-1** phone Combat Laboratory implemented and
 (D-046 Quick Action / flexible order; D-047–D-056 consolidated revision: Q8–Q11 settled, mandatory End Turn, seeded tie
 priority, lab presentation); after the build-35 test the 4E-1 corrections (D-057 functional status principle, D-058
 complete explanations) and the limited developer-only Battle View 4E-1V (D-059); after a partial build-36 playtest the
-targeted quickfix D-060–D-063 (additive conversion, end after the final tick, final-tick extension, feedback life).
-Engine **0.10.0-4E1**, profile
-p0@0.2.0. Waiting for the owner's approval of the revised 4E-1 / 4E-1V; 4C not started. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
+targeted quickfix D-060–D-063 (additive conversion, end after the final tick, final-tick extension, feedback life);
+after a partial build-38 playtest the refinement D-064–D-067 (variance ±15 %, per-owner tick packets, carried finite
+packets add, multi-hit impacts). Engine **0.11.0-4E1**, profile
+p0@0.3.0. Waiting for the owner's approval of the revised 4E-1 / 4E-1V; 4C not started. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
 dev-tools Settings entry, and excluded from release packages.
 
 | Document | Role |
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
-| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-063; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-067; owner text verbatim; new decisions are appended, never rewritten |
 | `docs/pve/reports/` | Measurement reports: D-035 tie-order side bias before/after; 4B diagnostics D1–D5; D-053 seeded tie priority (bias, streaks) |
 | `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
 | `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios; `profile-p0.js` (generated copy of the P0 profile for the WebView) |
@@ -31,12 +32,13 @@ Checks (fast suite, `tools/android/run-tests.sh`):
   Differences are reported for owner review; nothing is ever remapped.
 - `node tests/pve-identity.js` — the validator on real data plus 13 mutation tests; isolation (no shipped game file reads
   the data; the APK packaging does not copy `content/`).
-- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-063; owner text verbatim.
+- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-067; owner text verbatim.
 - `node tools/pve/object-id-probe.js` — reproduces the evidence of the object-id investigation (read-only).
 - `node tests/pve-engine.js` — 4A engine: hand-computed timing, damage, Energy, ordering, decisions, outcomes, replay,
   asymmetric rosters, guards, isolation and packaging (tie order, forecast parity and more; see the file header).
 - `node tests/pve-effects.js` — 4B statuses, healing, protection, buffs, controls, resources, the 4B corrections, finite conversion merge (D-047), Poison cohorts (D-048), newest-first (D-049), effective stats (D-052) and the functional status principle (D-057) — all hand-computed.
 - `node tests/pve-turns.js` — normal turn: Main + optional Quick in either order (D-046), mandatory End Turn and waiting integrity (D-050), Taunt either order (D-051), slot state, roots, extra turns, AI, replay.
+- `node tests/pve-variance.js` — D-064 variance (±15 % default): uniform symmetric 8500–11500, placement before the single rounding, one roll per eligible hit / target / tick / pulse / owner packet / heal, derived and budget amounts exact, no draws at 0 or in views; D-065 per-owner packets; termination + replay at ±15 % (the other PvE suites run with explicit zero variance as arithmetic fixtures).
 - `node tests/pve-chain.js` — 4B Chain Capacity: budgets, Second Wind, discounts, ceilings 16/32/64, Prism loop, extra turns (45 checks).
 - `node tests/combat-lab.js`, `node tests/e2e-combat-lab.js <url> <shots>` — phone lab model and Technical View browser tests;
   `node tests/combat-lab-visual.js`, `node tests/e2e-combat-lab-visual.js <url> <shots>` — Battle View (`docs/pve/LAB.md`).
@@ -51,8 +53,9 @@ stage; owner approval pending) → **4C** family/group registry → 4D legal bui
 and integration readiness → later balancing and live integration; each only with owner approval. Both lab views stay.
 
 **Settled:** Q1–Q12 (D-038–D-043, D-047–D-049, D-051, D-061); finite-effect extension → D-062 (option C); conversion
-overlap → D-060 (additive). No open engine question. **For owner review (implementation choices):** attribution of a
-packet shared by several owners (largest contributor) and additive merging of carried finite packets (D-060).
+overlap → D-060 (additive). No open engine question. **For explicit owner confirmation (implemented as recommended):**
+one packet per owner in a shared tick (D-065), additive carried finite packets (D-066), variance eligibility details
+(D-064). Variance report: `docs/pve/reports/VARIANCE_BIAS_2026-12-09.md`.
 
 **Deferred (milestone · prerequisite):**
 - Alchemical Poison/Bleed conversion normalization · 4D · owner review of the exact policy first (D-040).
@@ -63,6 +66,6 @@ packet shared by several owners (largest contributor) and additive merging of ca
 - Called-attack eligibility of real abilities · 4C · the registry (D-044 item 15).
 - Photosynthesis aggregation and other authored exceptions (e.g. Regenerative's additive healing) · 4C/4D · the registry.
 - Full registry balance diagnostics and combination testing; cross-root stress/performance · after 4C (4F).
-- Real-device performance and sustained play · owner phone tests (builds 34 and 35 determinism verified; build 36 partially played, no determinism result; 0.10.0 needs its own check; Battle View feel, readability and heat not yet phone-tested).
+- Real-device performance and sustained play · owner phone tests (builds 34 and 35 determinism verified; builds 36 and 38 partially played, no determinism result; 0.11.0 needs its own check; Battle View feel, readability and heat not yet phone-tested).
 - **Future design topics (product direction recorded 2026-12-09, NOT decisions; D-059):** future PvE opponents (most may be distinct non-SnapMon creatures) · their art direction (painted / paper-cutout look considered, not selected) · PvE structure (encounters, exploration, enemy types/factions, bosses, progression, rewards) · PvP as a separate possible context. The Battle View's catalogue costumes and placeholder scenery are test assets only.
 - Battle View polish (final scenery, per-ability effects, sound, final enemy assets) · after the owner's 4E-1V review · owner direction.

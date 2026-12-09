@@ -109,7 +109,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   // sampler: every 40 ms the live semantic feedback (age, computed opacity, slot, rect) + loose particles, grouped per element
   const SAMPLE = ms => { window.__sample = new Promise(res => { const g = new Map(), t0 = performance.now(); let parts = 0, maxLive = 0; const through = [];
     const iv = setInterval(() => { const now = performance.now(), fb = window.CombatLab.debug.bvFeedback(); parts += document.querySelectorAll('#cbvFx .cbv-t-p').length; maxLive = Math.max(maxLive, fb.length);
-      for (const f of fb) { const born = Math.round((now - f.age) / 30) * 30, k = [f.cue, f.actor, f.text, born].join('|'); const x = g.get(k) || { cue: f.cue, actor: f.actor, text: f.text, born, s: [] }; x.s.push([f.age, f.opacity, f.slot, f.rect]); g.set(k, x);
+      for (const f of fb) { const born = Math.round(now - f.age), k = String(f.fid); /* one group per element (stable id from the view) */ const x = g.get(k) || { cue: f.cue, actor: f.actor, text: f.text, born, s: [] }; x.s.push([f.age, f.opacity, f.slot, f.rect]); g.set(k, x);
         if (!through.length && f.rect.width) { const el = document.elementFromPoint(f.rect.x + f.rect.width / 2, f.rect.y + f.rect.height / 2); through.push(!!(el && el.closest && el.closest('.cbv-t'))); } }
       if (now - t0 > ms) { clearInterval(iv); res({ groups: [...g.values()], parts, maxLive, through }); } }, 40); }); };
   const NUMCUES = ['dmg', 'crit', 'miss', 'heal', 'absorb', 'energy', 'overheal', 'block', 'label'];
@@ -121,7 +121,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     return { read: read.length, full: full.length, bad }; };
   { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
     await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#cbvField .cbv-a[data-id="B1"]');
-    await page.evaluate(SAMPLE, 2700); await page.tap('#clab [data-c="confirm"]');
+    await page.evaluate(SAMPLE, 3600); await page.tap('#clab [data-c="confirm"]'); // V02: the second hit lands ~0.7 s later
     const r = await page.evaluate(() => window.__sample), L1 = life(r.groups);
     ok(L1.full >= 2 && !L1.bad.length, `damage numbers: fully visible at ~0.7–0.95 s, mid-fade at ~1.5 s, removed by ~2 s (${L1.full} sampled through their whole life)` + (L1.bad.length ? ' — ' + L1.bad.slice(0, 3).join('; ') : ''));
     const nb = r.groups.filter(x => x.actor === 'B1' && ['dmg', 'crit', 'miss'].includes(x.cue));
@@ -152,12 +152,36 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     await page.evaluate(SAMPLE, 3000);
     const r = await page.evaluate(() => window.__sample), Lx = life(r.groups);
     ok(!Lx.bad.length && Lx.full >= 1, `speed ${sp}×: the same 1 s + 1 s wall-clock life (${Lx.full} complete)` + (Lx.bad.length ? ' — ' + Lx.bad.slice(0, 3).join('; ') : ''));
-    await page.tap('#clab [data-c="speed"][data-k="1"]').catch(() => {}); await skipAll(page).catch(() => {}); }
+    await skipAll(page).catch(() => {}); // back to 1× reliably: the speed buttons exist only while playback runs
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 5)); await waitIdle(page); await page.tap('#clab [data-c="auto1"]'); await page.tap('#clab [data-c="speed"][data-k="1"]'); await skipAll(page); }
   { // restart clears the old battle's feedback
     await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page); await page.tap('#clab [data-c="auto1"]'); await page.waitForTimeout(400);
     // the old battle's own elements (the new battle may already show its first spotlight)
     const r = await page.evaluate(() => { const old = [...document.querySelectorAll('#cbvFx .cbv-t')]; window.CombatLab.debug.start('basics', 7); return { before: old.length, left: old.filter(e => e.isConnected).length }; });
     ok(r.before > 0 && r.left === 0, `restart clears the old battle's feedback (${r.before} old elements → ${r.left} left)`); await waitIdle(page); }
+
+  /* ===== 2c. V02: the two hits of Double are distinct impacts ~700 ms apart at 1× (scaled by speed); HP updates per hit ===== */
+  // observable evidence: the times B1's HP text changes on the battlefield (MutationObserver), and the HP shown at each change
+  const WATCH = () => { const el = document.querySelector('#cbvField .cbv-a[data-id="B1"] .cbv-num'); window.__hp = []; const t0 = performance.now();
+    const read = () => { const m = /^(\d+)\//.exec(el.textContent); if (m && (!window.__hp.length || window.__hp[window.__hp.length - 1].hp !== +m[1])) window.__hp.push({ t: performance.now() - t0, hp: +m[1] }); };
+    read(); new MutationObserver(read).observe(el, { childList: true, characterData: true, subtree: true }); };
+  const doubleRun = async () => {
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
+    await page.evaluate(WATCH);
+    await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#cbvField .cbv-a[data-id="B1"]'); await page.tap('#clab [data-c="confirm"]');
+    await waitIdle(page); await page.waitForTimeout(200);
+    const hp = await page.evaluate(() => window.__hp);
+    const dmg = await page.evaluate(() => window.CombatLab.debug.logTail(40).filter(l => /Dummy Brute·B1 takes/.test(l.text)).map(l => +/takes (\d+)/.exec(l.text)[1]));
+    return { hp, dmg };
+  };
+  { const r1 = await doubleRun(), ch = r1.hp.slice(1), gap = ch.length === 2 ? ch[1].t - ch[0].t : null;
+    ok(ch.length === 2 && gap >= 550 && gap <= 950, `1×: B1's HP changes twice, ${gap == null ? '?' : Math.round(gap)} ms apart (target 700 ms)`);
+    ok(r1.dmg.length === 2 && ch.length === 2 && ch[0].hp === r1.hp[0].hp - r1.dmg[0] && ch[1].hp === ch[0].hp - r1.dmg[1], `each impact shows only its own hit: ${r1.hp[0].hp} → ${ch[0] && ch[0].hp} (−${r1.dmg[0]}) → ${ch[1] && ch[1].hp} (−${r1.dmg[1]})`);
+    // 2×: set the speed during one playback (it persists for the lab session), then the same Double
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page); await page.tap('#clab [data-c="auto1"]'); await page.tap('#clab [data-c="speed"][data-k="2"]'); await skipAll(page);
+    const r2 = await doubleRun(), ch2 = r2.hp.slice(1), gap2 = ch2.length === 2 ? ch2[1].t - ch2[0].t : null;
+    ok(ch2.length === 2 && gap2 >= 250 && gap2 <= 520, `2×: the impact interval scales with the speed (${gap2 == null ? '?' : Math.round(gap2)} ms, target 350)`);
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page); await page.tap('#clab [data-c="auto1"]'); await page.tap('#clab [data-c="speed"][data-k="1"]'); await skipAll(page); }
 
   /* ===== 3. DoT preset: overlays at rest = engine state; Skip cancels; tooltips on status icons ===== */
   await page.evaluate(() => window.CombatLab.debug.start('dot', 5)); await waitIdle(page);

@@ -265,6 +265,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 > **[v1.1 · D-060 · D-061 · D-062]** Build 36 quickfix (2026-12-09): a conversion consumes its source and ADDS its whole finite raw budget to the destination Burn/Shock (aligned with its cadence; supersedes the D-047 strongest-packet merge); ordinary reapplication keeps strongest-wins for the ordinary component only; one tick stays one packet, attributed to its largest contributor (D-060). Periodic effects end right after their final functional tick — no tail after the last tick; each Poison cohort ends at its own last tick (D-061, Q12 closed). An explicit extension of a finite / mixed Burn/Shock adds whole ticks repeating its final remaining tick (D-062, supersedes the D-057 refusal).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-064 · D-065 · D-066]** Build 38 refinement (2026-12-09): every eligible positive damage / heal packet rolls ONE uniform integer multiplier within ±15 % (P0 provisional; profile `variance`, 0 = exact, no draw) from a dedicated RNG stream, inside the exact formula before the single final rounding; derived amounts, budgets, conversion, detonation, copy, transfer and extension never roll (D-064). Within one tick each contributing owner keeps its own packet (Shock: per owner per pulse position), one activation and one root (D-065, supersedes the D-060 largest-contributor attribution). Carried finite packets keep adding at the recipient (D-066). D-065 / D-066 await explicit owner confirmation.
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -475,6 +479,18 @@ Product direction recorded with D-059 is NOT a decision: most future PvE opponen
 | D-061 | Periodic effects end after their final functional tick (Q12 closed) |
 | D-062 | Finite-effect extension option C: added ticks repeat the final remaining tick (supersedes the D-057 refusal) |
 | D-063 | V01: transient over-sprite feedback readable 1 s, fade 1 s (Battle View presentation) |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-09: Build 38 targeted combat refinement after a partial Build 38 playtest)
+
+| ID | Decision |
+| --- | --- |
+| D-064 | Universal damage and healing variance, ±15 % provisional default (one roll per eligible packet, dedicated stream) |
+| D-065 | One packet per owner within a shared tick (supersedes the D-060 largest-contributor attribution) — confirmation pending |
+| D-066 | Carried finite packets keep adding at the recipient (D-060 additivity retained) — confirmation pending |
+| D-067 | V02: successive hits of one attack are separate impacts ~700 ms apart (Battle View presentation) |
 
 <!-- v1.1 amendment end -->
 

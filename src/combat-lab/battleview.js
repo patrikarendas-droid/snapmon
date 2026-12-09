@@ -180,7 +180,7 @@
     // a smooth fade to 0 by 2,000 ms, then removal — independent of playback speed, later beats, turns or reactions. Movement
     // (lunge, projectile, AoE band, shake) and loose particles keep their short beat-scaled timing.
     const LIFE = VM().FEEDBACK_LIFE; // { enter, hold, fade } ms
-    const live = new Set(), timers = new Set(), pool = []; let active = 0, evicted = 0; const CAP = 64;
+    const live = new Set(), timers = new Set(), pool = []; let active = 0, evicted = 0, fidSeq = 0; const CAP = 64;
     const owned = []; // live transient elements in creation order (eviction at saturation)
     const slots = {}; // per actor: occupied stacking slots of semantic over-sprite feedback
     const center = id => { const n = nodes[id]; if (!n) return null; const f = field.getBoundingClientRect(), r = n.spr.getBoundingClientRect(); return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height * 0.55, w: r.width, h: r.height, top: r.top - f.top }; };
@@ -193,7 +193,7 @@
         if (!victim) return null; evicted++; drop(victim);
       }
       active++; const el = pool.pop() || document.createElement('span'); el.className = 'cbv-t ' + cls; el.textContent = ''; el.style.cssText = '';
-      el._kind = kind || 'motion'; el._born = performance.now(); el._slot = null; el._anim = null; fxLayer.appendChild(el); owned.push(el); return el;
+      el._kind = kind || 'motion'; el._fid = ++fidSeq; el._born = performance.now(); el._slot = null; el._anim = null; fxLayer.appendChild(el); owned.push(el); return el;
     }
     function give(el) { if (!el || !el.isConnected) return; active--; const i = owned.indexOf(el); if (i >= 0) owned.splice(i, 1);
       if (el._slot) { slots[el._slot.id].delete(el._slot.k); el._slot = null; } el.remove(); if (pool.length < CAP) pool.push(el); }
@@ -269,7 +269,7 @@
     function cancel() { for (const id of timers) clearTimeout(id); timers.clear(); for (const a of [...live]) a.cancel(); live.clear(); for (const el of [...fxLayer.children]) give(el); owned.length = 0; for (const k in slots) slots[k].clear(); active = 0; }
     function destroy() { cancel(); container.innerHTML = ''; pool.length = 0; }
     // live semantic feedback (for tests / diagnostics): kind, actor, age (ms), computed opacity, slot
-    const feedback = () => owned.filter(x => x._kind === 'semantic').map(x => ({ cue: x.dataset.cue, actor: x.dataset.actor, age: Math.round(performance.now() - x._born), opacity: +getComputedStyle(x).opacity, slot: x._slot ? x._slot.k : null, text: x.textContent, rect: x.getBoundingClientRect().toJSON() }));
+    const feedback = () => owned.filter(x => x._kind === 'semantic').map(x => ({ fid: x._fid, cue: x.dataset.cue, actor: x.dataset.actor, age: Math.round(performance.now() - x._born), opacity: +getComputedStyle(x).opacity, slot: x._slot ? x._slot.k : null, text: x.textContent, rect: x.getBoundingClientRect().toJSON() }));
     function stats() { return { actors: Object.keys(nodes).length, transient: fxLayer.children.length, timers: timers.size, animations: live.size, pool: pool.length, evicted, cap: CAP, life: LIFE, overlays: Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, Object.keys(n.ov).concat(n.last.head ? n.last.head.split(',').filter(Boolean) : []).concat(n.shieldOv ? ['shield'] : [])])), descriptors: Object.fromEntries(Object.entries(desc).map(([id, d]) => [id, { source: d.source, render: d.render, pixelated: d.pixelated, aspect: +(+d.aspect).toFixed(3), scale: d.scale, sub: d.sub }])) }; }
     return { render, play, cancel, destroy, stats, feedback, describe: id => desc[id] };
   }

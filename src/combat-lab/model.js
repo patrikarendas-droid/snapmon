@@ -105,6 +105,8 @@
   const tu = t => (t / 1000).toFixed(t % 1000 ? 1 : 0);
   // { cls, text } for a log line, or null for bookkeeping events; cls ∈ turn attack hit miss crit damage heal overheal
   // shield barrier status reaction skip energy defeat chain end
+  // D-064 diagnostics: base raw and the roll of an eligible packet; derived / exact packets say nothing
+  const roll = e => e.variance_bp != null && e.raw_milli != null ? ` [base ${(e.raw_milli / 1000).toFixed(e.raw_milli % 1000 ? 2 : 0)} raw ×${(e.variance_bp / 100).toFixed(2)} %]` : '';
   function logLine(e, nm) {
     const N = nm, T = e.target ? N(e.target) : '';
     switch (e.type) {
@@ -118,9 +120,9 @@
       case 'hit': return { cls: e.crit ? 'crit' : 'hit', text: `${e.crit ? 'CRITICAL hit' : 'Hit'} on ${T} (${e.chance_bp / 100}% chance)` };
       case 'avoided': return { cls: 'miss', text: `MISS — ${T} avoids (${e.chance_bp / 100}% chance)` };
       case 'intercept': return { cls: 'shield', text: `${N(e.actor)} intercepts the hit aimed at ${T}` };
-      case 'damage': return { cls: 'damage', text: `${T} takes ${e.actual} ${e.damage_type}${e.direct ? '' : ' (' + (e.status || e.source) + ')'}${e.absorbed ? ', ' + e.absorbed + ' absorbed' : ''}${e.overkill ? ', overkill ' + e.overkill : ''} → ${e.hp} HP${e.actor ? ' · from ' + N(e.actor) : ''}` };
-      case 'heal': return { cls: 'heal', text: `${T} heals ${e.actual}${e.status ? ' (' + e.status + ')' : ''} → ${e.hp} HP` };
-      case 'overheal': return { cls: 'overheal', text: `${T} overheal ${e.excess}` };
+      case 'damage': return { cls: 'damage', text: `${T} takes ${e.actual} ${e.damage_type}${e.direct ? '' : ' (' + (e.status || e.source) + ')'}${e.absorbed ? ', ' + e.absorbed + ' absorbed' : ''}${e.overkill ? ', overkill ' + e.overkill : ''} → ${e.hp} HP${e.actor ? ' · from ' + N(e.actor) : ''}${roll(e)}` };
+      case 'heal': return { cls: 'heal', text: `${T} heals ${e.actual}${e.status ? ' (' + e.status + ')' : ''} → ${e.hp} HP${roll(e)}` };
+      case 'overheal': return { cls: 'overheal', text: `${T} overheal ${e.excess}${roll(e)}` };
       case 'shield_gain': return { cls: 'shield', text: `${T} gains ${e.actual} Shield${e.overflow ? ' (' + e.overflow + ' over the cap)' : ''} → ${e.total}` };
       case 'shield_overflow': return { cls: 'shield', text: `${T} Shield is full (${e.amount} lost)` };
       case 'shield_absorb': return { cls: 'shield', text: `${T} Shield absorbs ${e.absorbed} → ${e.remaining} left` };
@@ -160,7 +162,8 @@
   // next beat. Pacing (approved P0 seed, D-045): reactions 1–3 of a root at normal pace; 4–10 three times faster;
   // beyond 10 a root's further reactions are compressed into one beat each 10 reactions. Pacing reads events only.
   // provisional presentation tuning (D-054): half of build 34's speed (520 → 1040 ms, 170 → 340 ms); 0.5× / 1× / 2× / 4×
-  const PACE = { base: 1040, fast: 340, compressEvery: 10, after1: 3, after2: 10, speeds: [0.5, 1, 2, 4] };
+  // impact (V02, provisional): the interval between the successive hits of ONE multi-hit attack in the Battle View at 1×
+  const PACE = { base: 1040, fast: 340, impact: 700, compressEvery: 10, after1: 3, after2: 10, speeds: [0.5, 1, 2, 4] };
   // opts.group (Battle View, 4E-1V): the events of ONE attack (action_used + attack_initiated + its hits/misses/
   // direct damage, the attacker's shield absorption) share one beat, so an area attack on 15 targets is one readable
   // moment instead of 30 beats. Order and content of the events are unchanged; only the beat boundaries differ.
@@ -185,10 +188,21 @@
         const key = e.attack || null, joins = grp && grp.beat === beats[beats.length - 1] && grp.phase === phase && (
           (key && key === grp.attack) || (e.type === 'attack_initiated' && !grp.attack && grp.actor === e.actor && !e.called) ||
           ((e.type === 'shield_absorb' || e.type === 'shield_break') && grp.attack && e.actor === grp.actor));
-        if (joins) { grp.beat.events.push(...carry); grp.beat.lines.push(line); if (e.type === 'attack_initiated') grp.attack = e.attack; carry = []; continue; }
+        if (joins) {
+          // V02: a new authored hit index of the SAME attack starts its own impact beat (events and order unchanged); the
+          // previous impact then waits PACE.impact (scaled like other accelerated beats), the last one the attack's own delay.
+          // An area hit (same index on several targets) stays one beat; the engine resolves target by target, so a multi-hit
+          // area attack shows its hits in that order.
+          if (e.hit != null && e.attack && e.attack === grp.attack && grp.hit != null && e.hit !== grp.hit) {
+            grp.beat.delay = phase === 0 ? PACE.impact : Math.round(PACE.impact * PACE.fast / PACE.base);
+            const nb = { events: carry, lines: [line], delay: grp.delay0, phase, impact: e.hit };
+            beats.push(nb); grp.beat = nb; grp.hit = e.hit; carry = []; continue;
+          }
+          if (e.hit != null && e.attack && e.attack === grp.attack && grp.hit == null) grp.hit = e.hit;
+          grp.beat.events.push(...carry); grp.beat.lines.push(line); if (e.type === 'attack_initiated') grp.attack = e.attack; carry = []; continue; }
       }
       beats.push({ events: carry, lines: [line], delay: phase === 0 ? (/^turn/.test(line.cls) ? PACE.base * 0.6 : PACE.base) : PACE.fast, phase }); carry = [];
-      grp = group && (e.type === 'action_used' || e.type === 'attack_initiated') ? { beat: beats[beats.length - 1], actor: e.actor, attack: e.type === 'attack_initiated' ? e.attack : null, phase } : (group && grp && grp.beat === beats[beats.length - 1] ? grp : null);
+      grp = group && (e.type === 'action_used' || e.type === 'attack_initiated') ? { beat: beats[beats.length - 1], actor: e.actor, attack: e.type === 'attack_initiated' ? e.attack : null, phase, hit: null, delay0: beats[beats.length - 1].delay } : (group && grp && grp.beat === beats[beats.length - 1] ? grp : null);
     }
     flushCompressed();
     if (carry.length) { if (beats.length) beats[beats.length - 1].events.push(...carry); else beats.push({ events: carry, lines: [], delay: 0 }); }
@@ -267,6 +281,14 @@
   const ofAtk = pm => `${A(pm)} (${fmtNum(pm / 10)} % of the user's Attack)`;
   const fmtNum = x => Number.isInteger(x) ? String(x) : String(+x.toFixed(3));
   const units = u => `${fmtNum(u)} time units`;
+  // D-064 variance text: the exact BASE range (no sampling, no draw) of `pm` per mille of Attack at Attack `atk`, before
+  // the target's Defense / resistances / shields (they are applied after the roll, then the packet is rounded once)
+  const fmtR = milli => fmtNum(milli / 1000);
+  function varies(P, kind, pm, what, atk) {
+    const r = kind === 'heal' ? P.variance.heal_bp : P.variance.damage_bp, S = atk || P.stats.attack, base = pm * S; // raw milli
+    if (!r) return `${what}: fixed (no variance in this profile).`;
+    return `${what} rolls ×${pct(10000 - r)}–${pct(10000 + r)} independently: ${fmtR(base)} raw base → ${fmtR(base * (10000 - r) / 10000)}–${fmtR(base * (10000 + r) / 10000)} raw at Attack ${S}, before ${kind === 'heal' ? 'healing modifiers' : 'Defense, resistances and shields'}.`;
+  }
   const P_ = prof => (prof || profile()).profile;
   const defaultsOf = P => PVE().effects.defaults(P);
   // what an effect kind does, with its magnitude/duration under profile P. o: the authored op/opts (coefPm, stacks,
@@ -277,11 +299,11 @@
     const coef = k => o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : ST[k].coef_pm;
     const per = `every ${ST.tick_interval} units`;
     switch (kind) {
-      case 'burn': return `Burn: ${A(coef('burn'))} fire damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks, potency fixed when applied). Damage over time ignores accuracy and crits. A stronger Burn replaces a weaker one; reapplying never shortens it. Converted damage is ADDED to a Burn as extra packets (never lost to a stronger Burn). It ends right after its last tick.`;
-      case 'poison': return `Poison${o.stacks ? ' ×' + o.stacks : ''}: each stack deals ${A(coef('poison'))} toxic damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Stacks add up (max ${ST.poison.max_stacks}); new stacks refresh the shared duration; copied stacks keep their own remaining time. Each stack ends right after its last tick.`;
-      case 'bleed': return `Bleed: adds a wound pool of ${A(coef('bleed'))}; ${per} it deals the whole pool as physical damage, then the pool halves (rounded down) until it reaches 0. Pool cap ${fmtNum(ST.bleed.max_pool_hp_bp / 100)} % of max HP.`;
-      case 'shock': return `Shock: ${o.pulses || ST.shock.pulses} separate electric pulses of ${A(coef('shock'))} each ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Each pulse is its own damage packet. Converted damage is added pulse by pulse. It ends right after its last tick.`;
-      case 'regen': return `Regeneration: heals ${A(coef('regen'))} ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). The strongest Regeneration applies. It keeps ticking at full HP (the excess is overheal) and ends right after its last tick.`;
+      case 'burn': return `Burn: ${A(coef('burn'))} fire damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks, potency fixed when applied). ${varies(P, 'damage', coef('burn'), 'Each tick (one packet per owner)')} The stored potency and budget stay fixed. Damage over time ignores accuracy and crits. A stronger Burn replaces a weaker one; reapplying never shortens it. Converted damage is ADDED to a Burn as extra packets (never lost to a stronger Burn). It ends right after its last tick.`;
+      case 'poison': return `Poison${o.stacks ? ' ×' + o.stacks : ''}: each stack deals ${A(coef('poison'))} toxic damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). ${varies(P, 'damage', coef('poison'), 'Each tick, each owner\'s combined packet (not each stack)')} Stacks add up (max ${ST.poison.max_stacks}); new stacks refresh the shared duration; copied stacks keep their own remaining time. Each stack ends right after its last tick.`;
+      case 'bleed': return `Bleed: adds a wound pool of ${A(coef('bleed'))}; ${per} it deals the whole pool as physical damage, then the pool halves (rounded down) until it reaches 0. Pool cap ${fmtNum(ST.bleed.max_pool_hp_bp / 100)} % of max HP. Each tick's packet per owner rolls ×${pct(10000 - P.variance.damage_bp)}–${pct(10000 + P.variance.damage_bp)}; the pool and its halving are not changed by the roll.`;
+      case 'shock': return `Shock: ${o.pulses || ST.shock.pulses} separate electric pulses of ${A(coef('shock'))} each ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Each pulse is its own damage packet (one per owner). ${varies(P, 'damage', coef('shock'), 'Each pulse')} Converted damage is added pulse by pulse. It ends right after its last tick.`;
+      case 'regen': return `Regeneration: heals ${A(coef('regen'))} ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). ${varies(P, 'heal', coef('regen'), 'Each tick')} The strongest Regeneration applies. It keeps ticking at full HP (the excess is overheal) and ends right after its last tick.`;
       case 'strength': return `Strength: Attack +${pct(bp)} for ${units(dur)} (raises direct damage, damage-over-time potency, healing and shields; the strongest Strength applies).`;
       case 'fortification': return `Fortification: Defense +${pct(bp)} for ${units(dur)}.`;
       case 'precision': return `Precision: hit chance +${pct(bp)} for ${units(dur)}.`;
@@ -320,21 +342,24 @@
         const hs = o.hits.map(h => h.basic ? `${ofAtk(P.basic_attack.coef_pm)} ${P.basic_attack.damage_type}` : `${ofAtk(P.magnitudes_pm[h.magnitude])} ${h.type}${h.pen_bp ? ', ignores ' + pct(h.pen_bp) + ' of Defense' : ''}`);
         const tgt = d.target === 'enemy_all' ? 'every enemy' : 'the target';
         const out = [`Direct attack on ${tgt}: ${hs.length > 1 ? hs.length + ' separate hits of ' + (new Set(hs).size === 1 ? hs[0] : hs.join(' + ')) : hs[0]}. Each hit can miss (base hit chance ${pct(P.hit.accuracy_bp)} − target evasion) or crit (${pct(P.hit.crit_chance_bp)} base chance, ×${fmtNum(P.hit.crit_mult_bp / 10000)} damage); Defense reduces it.`];
+        const pms = o.hits.map(h => h.basic ? P.basic_attack.coef_pm : P.magnitudes_pm[h.magnitude]);
+        out.push(new Set(pms).size === 1 ? varies(P, 'damage', pms[0], `Each hit${o.hits.length > 1 ? ' (all ' + o.hits.length + ')' : ''}${d.target === 'enemy_all' ? ' on each target' : ''}`) + ' A crit multiplies the rolled damage.'
+          : pms.map((pm, k) => varies(P, 'damage', pm, `Hit ${k + 1}${d.target === 'enemy_all' ? ' on each target' : ''}`)).join(' ') + ' A crit multiplies the rolled damage.');
         for (const x of o.on_hit || []) out.push('On each landed hit: ' + opText(Object.assign({ to: 'target' }, x), P, d));
         return out.join(' ');
       }
       case 'status': return `${effectText(o.kind, P, o)}${o.to && o.to !== 'target' ? ' (on ' + to + ')' : ''}`;
-      case 'heal': return `Heals ${to} for ${ofAtk(mag)}; healing above max HP is overheal (it can trigger reactions).`;
-      case 'heal_missing': return `Heals ${to} for ${pct(o.bp)} of missing HP.`;
+      case 'heal': return `Heals ${to} for ${ofAtk(mag)}; healing above max HP is overheal (it can trigger reactions). ${o.field ? 'The amount comes from a resolved event: exact, no roll.' : varies(P, 'heal', mag, 'The heal')}`;
+      case 'heal_missing': return `Heals ${to} for ${pct(o.bp)} of missing HP; the heal rolls ×${pct(10000 - P.variance.heal_bp)}–${pct(10000 + P.variance.heal_bp)}.`;
       case 'shield': return `Gives ${to} ${ofAtk(mag)} Shield points: they absorb damage before HP (total cap ${pct(P.protection.shield_cap_hp_bp)} of max HP; each grant lasts ${units(P.protection.shield_lifetime)}).`;
       case 'barrier': return effectText('barrier', P, o);
-      case 'damage': return `Deals ${ofAtk(mag)} ${o.type || 'physical'} non-direct damage to ${to} (no accuracy roll, no crit).`;
-      case 'recoil': return `The user takes ${ofAtk(mag)} ${o.type || 'physical'} recoil damage.`;
+      case 'damage': return `Deals ${ofAtk(mag)} ${o.type || 'physical'} non-direct damage to ${to} (no accuracy roll, no crit). ${o.field ? 'The amount comes from a resolved event: exact, no roll.' : varies(P, 'damage', mag, 'The packet')}`;
+      case 'recoil': return `The user takes ${ofAtk(mag)} ${o.type || 'physical'} recoil damage. ${varies(P, 'damage', mag, 'The packet')}`;
       case 'gauge': return o.delta > 0 ? `Advances ${to}'s action gauge by ${o.delta} % (a turn sooner; no banked turns).` : `Delays ${to}'s action gauge by ${-o.delta} % (blocked by Gauge Lock).`;
       case 'call_basic': return `The first other living teammate immediately makes a basic attack on the same target (a called attack: it costs ${P.chain.cost_called} Chain Capacity and grants no Energy).`;
-      case 'detonate': return `Consumes the target's ${human(o.kind)} and deals ${pct(o.bp || 10000)} of its remaining raw damage at once as non-direct ${o.kind} damage. Nothing happens if the target has no ${human(o.kind)} with damage left.`;
+      case 'detonate': return `Consumes the target's ${human(o.kind)} and deals ${pct(o.bp || 10000)} of its remaining raw damage at once as non-direct ${o.kind} damage. Nothing happens if the target has no ${human(o.kind)} with damage left. Exact: it releases the remaining BASE budget, no variance roll.`;
       case 'convert': { const T = P.statuses.convert_ticks, pul = o.into === 'shock' ? ` of ${P.statuses.shock.pulses} pulses each` : '';
-        return `Consumes ${to}'s ${human(o.kind)} (${o.kind === 'poison' ? 'all of its stacks' : 'the whole effect'}) and converts ${pct(o.ratio_bp || P.statuses.convert_ratio_bp)} of its REMAINING raw damage (damage not dealt yet) into ${human(o.into)} over ${T} ticks${pul}, the first one ${units(P.statuses.tick_interval)} later. Adds that damage to any existing ${human(o.into)} (it is never lost to a stronger one); nothing happens without remaining damage.`; }
+        return `Consumes ${to}'s ${human(o.kind)} (${o.kind === 'poison' ? 'all of its stacks' : 'the whole effect'}) and converts ${pct(o.ratio_bp || P.statuses.convert_ratio_bp)} of its REMAINING raw damage (damage not dealt yet) into ${human(o.into)} over ${T} ticks${pul}, the first one ${units(P.statuses.tick_interval)} later. Adds that damage to any existing ${human(o.into)} (it is never lost to a stronger one); nothing happens without remaining damage. The conversion itself is exact (base budget, no roll); the new ticks roll when they hit, so the realised total can differ from the budget.`; }
       case 'copy': return `Copies the target's ${human(o.kind)} to up to ${o.count || P.statuses.spread_targets} other enemies at ${pct(o.potency_bp || 10000)} potency with its remaining duration (owned by the user). A finite ${human(o.kind)} copies only its remaining packets; an exhausted one is not copied.`;
       case 'transfer': return `Moves ${human(o.kind)} from ${SEL[o.from || 'self']} to ${to} at ${pct(o.ratio_bp || P.statuses.transfer_ratio_bp)} potency and remaining duration.`;
       case 'extend': { const u = o.units || P.statuses.extend_duration, n = Math.floor(u / P.statuses.tick_interval);
@@ -406,7 +431,7 @@
       const detail = [e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.potency && e.kind !== 'poison' ? (e.potency / 1000) + ' raw per tick' : '', e.pulses ? e.pulses + ' pulses' : '', e.bp ? pct(e.bp) : '', e.charges != null ? e.charges + ' charges' : '', e.type ? e.type : ''].filter(Boolean).join(' · ');
       const coh = e.cohorts && e.cohorts.length > 1 ? 'Stacks by expiry: ' + e.cohorts.map(c => `${c.stacks} until t=${c.expiresAt / 1000}`).join(', ') : '';
       const sum = x => fmtNum([].concat(x).reduce((a, b) => a + b, 0) / 1000);
-      const fin = e.packets && e.packets.length ? `${e.finite ? 'Finite: ' : ''}${e.packets.length} tick${e.packets.length === 1 ? '' : 's'} left (${e.packets.map(sum).join(', ')} raw)${e.finite ? `, incl. ${fmtNum(e.finite / 1000)} raw of converted / carried damage${e.ordinary ? ' added to the ordinary ' + fmtNum(e.ordinary.potency / 1000) + ' raw per tick' : ''}` : ''}; it ends after the last one.` : '';
+      const fin = e.packets && e.packets.length ? `${e.finite ? 'Finite: ' : ''}${e.packets.length} tick${e.packets.length === 1 ? '' : 's'} left (${e.packets.map(sum).join(', ')} raw)${e.finite ? `, incl. ${fmtNum(e.finite / 1000)} raw of converted / carried damage${e.ordinary ? ' added to the ordinary ' + fmtNum(e.ordinary.potency / 1000) + ' raw per tick' : ''}` : ''}; it ends after the last one. These are BASE amounts; each packet rolls ×${pct(10000 - P.variance.damage_bp)}–${pct(10000 + P.variance.damage_bp)} when it resolves.` : '';
       return { title: human(e.kind), lines: [effectText(e.kind, P, { bp: e.bp || undefined, type: e.type, charges: e.charges }), detail, fin, left, e.owner ? 'Source: ' + (ctx && ctx.name ? ctx.name(e.owner) : e.owner) : '', coh].filter(Boolean) };
     }
     if (kind === 'passive') { const x = passiveInfo(key, ctx && ctx.profile); return { title: key.replace(/^lab\.p\./, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) + ' (passive, synthetic)', lines: x ? [`Trigger: ${x[0]}.`, `Effect: ${x[1]}.`, x[2] ? `Chain Capacity cost: ${x[2]} per activation (paid by the owner's team).` : 'Costs no Chain Capacity.'] : [key] }; }

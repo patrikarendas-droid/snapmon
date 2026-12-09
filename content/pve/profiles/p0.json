@@ -1,6 +1,6 @@
 {
   "id": "p0",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "PROVISIONAL P0 test assumptions (spec v1.1 section 4; D-001, D-002, D-005, D-010, D-018, D-034). Not balance. Integer units only: per-mille (pm) of the scaling stat for coefficients, basis points (bp) for percentages and multipliers, time units for durations. The \"lab\" block holds fixture-only numbers for synthetic test passives (not the registry).",
   "stats": {
     "hp": 600,
@@ -50,6 +50,10 @@
     "max_hit_bp": 10000,
     "crit_chance_bp": 1000,
     "crit_mult_bp": 15000
+  },
+  "variance": {
+    "damage_bp": 1500,
+    "heal_bp": 1500
   },
   "damage": {
     "defense_constant": 200,
