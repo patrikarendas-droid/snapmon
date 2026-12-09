@@ -27,11 +27,16 @@ item from Open to Resolved with the fixing release/build.
 | Build 14 APK artifact expires 2026-12-24 | Open (historical point; build 15 is archived) | Uploaded with the old 30-day retention | Owner downloads a copy if wanted. |
 | Real Firebase sign-in on the catalogue-only site | Resolved 2026-11-25 (owner: catalogue works on the live site) | Same origin, no domain change | None. |
 | Rolling back below v0.4.3 shows redesigned new monsters as blobs | Known, documented | `docs/RELEASING.md` | None unless rolling back. |
-| Combat Laboratory (4E-1): determinism and responsiveness on the real phone unverified | Open (2026-12-08) | Node = headless Chromium = Android emulator WebView (14 recorded battles, same fingerprints; emulator step 6f). Phone: run the lab's Determinism check (engine 0.7.0: digest `4f3dda394271d497`). `docs/pve/LAB.md` (combat-lab branch) | Owner phone check. |
-| PvE open questions Q8–Q11 (conversion merge, carried Poison duration into a pool, which stacks a partial copy takes, Taunt consumed by a Quick Action) | Open (2026-12-08) | Implemented conservatively, flagged in `docs/pve/ENGINE.md` §16 (combat-lab branch) | Owner decision. |
+| Combat Laboratory (4E-1): responsiveness/feel on the real phone; determinism of the 0.8.0 build | Open (2026-12-09) | Build 34 (0.7.0-4E1) determinism VERIFIED on the owner's phone 2026-12-09 (14/14, `4f3dda394271d497`, 183 ms). The 0.8.0 build: Node = Chromium = emulator; phone check pending (expected `cf0e10283a84850a`). Sustained play, six presets: owner evaluating. `docs/pve/LAB.md` | Owner phone check. |
 | PvE identity needs a canonical `m.obj`; legacy monsters can have none or an inferred one | Open (found 2026-12-08, Phase 4.0b; read-only) | Normal captures are canonical. Null/non-canonical/category-default ids only via v1/v2 saves (backup-code restore), unvalidated stored ids and test-only paths. `docs/pve/OBJECT_ID_INVESTIGATION.md` (combat-lab branch) | Owner decides the integration rule (D-029) before Phase 6; no fix yet. |
 
 ## 6. Resolved issues (with the release that fixed them)
+
+- **PvE open questions Q8–Q11** (conversion merge, carried Poison duration, partial-copy order, Taunt vs Quick Action)
+  – settled by the owner 2026-12-09 and implemented: D-047, D-048, D-049, D-051 (engine 0.8.0-4E1, `d685fed`).
+- **Combat Laboratory turns blended together / ended automatically; strict tie alternation predictable** (owner phone
+  test of build 34) – mandatory End Turn (D-050), turn separation and half-speed playback (D-054), seeded tie priority
+  (D-053); `d685fed`.
 
 - **Combat Laboratory forced the bonus action before the main abilities** (owner phone test of build 31, 2026-12-08) –
   D-046: Quick Action, flexible Main/Quick order, unified dock; engine 0.7.0-4E1 (`45906fd`…`133d354`, combat-lab branch).

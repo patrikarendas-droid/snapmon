@@ -30,3 +30,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   touch input), emulator step 6f (determinism in the real Android WebView = Node, real taps, Back). Real phone: the lab's
   Determinism check — needs phone check. D-046 turn model: `tests/pve-turns.js` (fast suite); browser and emulator
   tests tap both Main/Quick orders and End Turn.
+- **4E-1 consolidated revision (2026-12-09):** Q8–Q10 effects tests with hand-computed values and deliberate engine
+  mutations; End Turn and waiting-integrity tests; D-053 tie draws incl. a 200-seed "never 3 consecutive turns" check;
+  browser hold-to-read tests (four quadrants, release, cancel, scrolling, click suppression). The browser suite can be
+  run locally against `file://…/index.html` (no server) except its release-configuration section, which needs http.
