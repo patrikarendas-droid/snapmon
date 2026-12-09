@@ -204,7 +204,10 @@
             const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
             for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); break; }
           case 'transfer': { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
-          case 'detonate': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (!e) continue; const s = FX().consume(e, 'consume');
+          case 'detonate': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (!e) continue;
+            if (!FX().functional(e)) { FX().declineExhausted(e, null); continue; } // D-057: an exhausted effect is removed, never detonated
+            if (FX().budget(e) <= 0) { ctx.emit('effect_skipped', { actor: a.id, target: t.id, status: e.kind, iid: e.iid, reason: 'no_budget' }); continue; } // nothing to release: no consumption
+            const s = FX().consume(e, 'consume');
             const raw = Math.floor(s.budget * (o.bp || 10000) / 10000); ctx.emit('detonate', { actor: a.id, target: t.id, status: s.kind, iid: s.iid, budget: s.budget, released: raw });
             statusDamage(a.id, t, raw, e.type || (P.statuses[e.kind] && P.statuses[e.kind].type) || 'physical', { source: 'detonation', status: s.kind, iid: s.iid }); } break;
           case 'convert': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (e) FX().convert(e, o.into, { owner: a.id, ratioBp: o.ratio_bp }); } break;

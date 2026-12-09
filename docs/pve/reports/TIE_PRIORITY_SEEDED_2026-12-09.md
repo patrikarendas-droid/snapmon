@@ -49,6 +49,13 @@ independent draw per timestamp a double happens only when consecutive draws diff
 boundaries) and a triple is impossible, because every contested timestamp gives each combatant exactly one turn
 (batching, not a cap). The engine test `tests/pve-engine.js` asserts this over 200 seeds.
 
+> **Correction note (2026-12-09, after the build-35 review; wording only — the measured data above are unchanged, no
+> scheduler change).** The "≈ 25 % of boundaries" above is the probability that one *particular* side (say team A) gets
+> the double turn at a boundary between two contested timestamps. A double turn for *either* side happens when two
+> consecutive draws differ (the second team of timestamp t is the first team of t + 1): for independent fair draws in a
+> synchronized 1v1 that is ≈ 50 % of boundaries combined (≈ 25 % A + ≈ 25 % B). The no-triples-by-tie-alone rule and
+> the rest of the approved turn mechanics are unchanged.
+
 ## Determinism
 
 D4/D5 (`node --expose-gc tools/pve/diagnostics.js`): 0 mismatches across log levels, replay, repeat and fresh processes.

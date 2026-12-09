@@ -135,9 +135,9 @@ for (const p of M.PRESETS) {
   ok(M.logLine({ type: 'turn_start', actor: 'A1', energy: 5 }, nm).cls === 'turnhdr' && M.logLine({ type: 'turn_end', actor: 'A1' }, nm).cls === 'turnend' && M.logLine({ type: 'extra_turn_start', actor: 'A1' }, nm).cls === 'extra', 'turn start / turn end / extra action have their own log classes (visual separators)');
   const s = M.createSession({ preset: 'basics', seed: 7 }), v = s.battle.view(), a = v.actors[0];
   const ta = M.tip('action', 'lab.heavy', a, { t: v.t, option: s.st.request.options.find(o => o.action === 'lab.heavy') });
-  ok(/Main Action · 5 Energy · cooldown 200 units/.test(ta.lines[0]) && ta.lines.some(l => /2A physical/.test(l)) && /Available now|Unavailable now/.test(ta.lines[ta.lines.length - 1]), 'action window: category, cost, cooldown, scaling, current availability');
-  const tq = M.tip('action', 'lab.spark', a, { t: v.t }); ok(/^Quick Action · 1 Energy/.test(tq.lines[0]) && /energy/i.test(tq.lines[1]), 'Quick Action window says Quick Action and what it does');
-  ok(M.human('gauge_lock') === 'Gauge Lock' && M.human('strength') === 'Strength' && /by 25 %/.test(M.effectInfo('strength')), 'readable effect names and purposes from the profile (Strength +25 %)');
+  ok(/^Main Action \(exactly one per turn\) · 5 Energy · cooldown 200 time units · target: one enemy/.test(ta.lines[0]) && ta.lines.some(l => /2A \(200 % of the user's Attack\) physical, ignores 20 % of Defense/.test(l)) && ta.lines.some(l => /^(Available now|Unavailable now)/.test(l)), 'action window: category, cost, cooldown, scaling, current availability');
+  const tq = M.tip('action', 'lab.spark', a, { t: v.t }); ok(/^Quick Action \(at most one per turn, before or after the Main Action\) · 1 Energy/.test(tq.lines[0]) && /^\+2 Energy for the user/.test(tq.lines[1]), 'Quick Action window says Quick Action and what it does');
+  ok(M.human('gauge_lock') === 'Gauge Lock' && M.human('strength') === 'Strength' && /Attack \+25 % for 200 time units/.test(M.effectInfo('strength')), 'readable effect names and purposes from the profile (Strength +25 %)');
   const tp = M.tip('passive', 'lab.p.volley'); ok(/Trigger:/.test(tp.lines[0]) && /cost: 2/.test(tp.lines[2]), 'passive window: trigger, effect and Chain Capacity cost');
   const tsp = M.tip('stat', 'speed', a, { t: 0 }); ok(/not seconds/.test(tsp.lines[1]), 'speed window explains simulated time units'); }
 
@@ -154,6 +154,29 @@ for (const p of M.PRESETS) {
   ok(files.length === 3 && bad.length === 0, `the lab files (${files.length}) never touch storage, the save, native bridges or the network` + (bad.length ? ': ' + bad.join(', ') : ''));
   ok(!/Math\.random|Date\.now|performance\./.test(src('src/combat-lab/model.js')), 'the model uses no Math.random or clocks (only the host UI picks a fresh seed and times the engine)');
   ok(/if \(typeof DEV_TOOLS === 'undefined' \|\| DEV_TOOLS !== true\) return false;\s*\n\s*if \(!api \|\| typeof api\.devOn !== 'function' \|\| api\.devOn\(\) !== true\) return false;/.test(fs.readFileSync(path.join(ROOT, 'src/combat-lab/host.js'), 'utf8')), 'the host refuses to open unless DEV_TOOLS is true and the developer tools are unlocked'); }
+
+/* ---------- self-contained tooltips (owner-approved 2026-12-09): every action/effect/passive explained from the profile ---------- */
+{ const E = require('../src/pve/index.js'), P0 = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../content/pve/profiles/p0.json'), 'utf8'));
+  const bad = t => /undefined|NaN|\[object|null/.test(t);
+  const ids = Object.keys(E.actions.REGISTRY), problems = [];
+  for (const id of ids) { const t = M.tip('action', id, null, {}); const text = [t.title, ...t.lines].join(' ');
+    if (bad(text) || t.lines.length < 3 || !/Energy|free/.test(t.lines[0]) || !/target:/.test(t.lines[0])) problems.push(id); }
+  ok(!problems.length, `every registry action (${ids.length}) has a complete tooltip: category, cost, cooldown, target and what each op does (problems: ${problems.join(', ') || 'none'})`);
+  const chill = M.tip('action', 'lab.chill', null, {}).lines.join(' '), freeze = M.tip('action', 'lab.freeze', null, {}).lines.join(' ');
+  ok(/−25 %/.test(chill) && /200 time units/.test(chill) && !/−-/.test(chill), 'Chill explains the real effect: action-gauge progression −25 % for 200 time units (no "−-25" sign error)');
+  ok(/pauses for 100 time units/.test(freeze) && /not reset/.test(freeze) && /cooldown 200/.test(freeze) && /5 Energy/.test(freeze), 'Freeze: pauses the gauge for 100 time units, gauge kept; 5 Energy, cooldown 200');
+  const kinds = Object.keys(E.effects.KINDS).filter(k => M.effectText(k, M.profile().profile) === M.human(k));
+  ok(!kinds.length, 'every effect kind has a real explanation (no bare name): ' + (kinds.join(', ') || 'all ' + Object.keys(E.effects.KINDS).length));
+  const pas = Object.keys(E.passives.LAB).filter(k => !M.passiveInfo(k));
+  ok(!pas.length, 'every synthetic passive has trigger/effect/cost text');
+  const over = E.profile.resolve(P0, { timeline: { chill_rate_bp: -5000 }, statuses: { default_duration: 300 }, controls: { freeze_duration: 150 }, costs: { low: 3 } });
+  const c2 = M.tip('action', 'lab.chill', null, { profile: over }).lines.join(' '), f2 = M.tip('action', 'lab.freeze', null, { profile: over }).lines.join(' ');
+  ok(/−50 %/.test(c2) && /300 time units/.test(c2) && /3 Energy/.test(c2) && /pauses for 150/.test(f2), 'a profile override changes the tooltip numbers (Chill −50 % for 300, cost 3; Freeze 150): no stale constants');
+  const b = E.battle.createBattle({ scenario: { teams: { A: [{}], B: [{}] }, labEvents: [{ at: 0, op: 'status', actor: 'B1', kind: 'burn', owner: 'A1', params: { schedule: [5000, 5000, 4000] } }] }, profile: M.profile(), seed: 1 });
+  b.advance(); const vv = b.view(), e = vv.actors[1].effects[0], et = M.tip('effect', e, null, { t: vv.t }).lines.join(' ');
+  ok(vv.t === 100000 && /Finite: 2 packets left \(5, 4 raw\)/.test(et) && /ends after the last one/.test(et), 'a live finite Burn tooltip lists its remaining packets and says it ends after the last one');
+  const un = M.tip('action', 'lab.heavy', null, { t: 0, option: { legal: false, reason: 'energy' } }).lines.join(' ');
+  ok(/Unavailable now: not enough Energy/.test(un), 'unavailable actions explain why'); }
 
 console.log(errors.length ? `\n${errors.length} Combat Laboratory check(s) FAILED` : '\nall Combat Laboratory checks passed');
 process.exit(errors.length ? 1 : 0);
