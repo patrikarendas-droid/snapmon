@@ -43,3 +43,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
 - **Build 36 quickfix (2026-12-09):** hand-computed D-060–D-062 tests in `tests/pve-effects.js` (additive conversion
   incl. the owner's examples, Q12 last-tick expiry for Burn/Shock/Regen/Poison cohorts, final-tick extension); V01
   lifecycle in `tests/e2e-combat-lab-visual.js` by sampled opacity (not screenshots) and in emulator step 6f.
+- **Build 38 refinement (2026-12-09):** `tests/pve-variance.js` (fast suite: distribution, placement, eligibility,
+  exclusions, no draws at 0 / in views, termination + replay at ±15 %); the other PvE arithmetic suites run with explicit
+  zero variance; V02 impact split in `tests/combat-lab-visual.js`, measured HP-change timing in the browser test and the
+  emulator step; `tools/pve/bias-report.js --profile` for variance on/off comparisons.
