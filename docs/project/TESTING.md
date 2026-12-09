@@ -40,3 +40,6 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   bounded pure cues, grouped beats); `tests/e2e-combat-lab-visual.js` (browser suite: Battle View by touch, 412/360/320
   px, reduced motion, Battle = Technical = Node fingerprints, teardown, save isolation); emulator step 6f adds a Battle
   View real-tap battle. Animation feel and heat: needs phone check.
+- **Build 36 quickfix (2026-12-09):** hand-computed D-060–D-062 tests in `tests/pve-effects.js` (additive conversion
+  incl. the owner's examples, Q12 last-tick expiry for Burn/Shock/Regen/Poison cohorts, final-tick extension); V01
+  lifecycle in `tests/e2e-combat-lab-visual.js` by sampled opacity (not screenshots) and in emulator step 6f.

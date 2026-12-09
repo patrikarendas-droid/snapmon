@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-09 (4E-1 corrections + 4E-1V Battle View after the build-35 phone test). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-09 (Build 36 targeted quickfix). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** Android game (owner decision 2026-11-24); the website is the developer catalogue only (browser game
   retired 2026-11-25; live website v0.6.0, production `5d9e1af`).
@@ -17,9 +17,9 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `4622d56` (from `aaec121`). Normative
-  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-059 (owner
-  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.9.0-4E1**, profile
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `0d95920` (from `aaec121`). Normative
+  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-063 (owner
+  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.10.0-4E1**, profile
   `p0@0.2.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
   fixtures only — no family/group registry yet. Hunting combat unchanged and separate.
 - **Done:** 4.0a/4.0b/4A/4B accepted (2026-12-08). **Phase 4E-1** phone lab (Settings → Developer & testing → Combat
@@ -28,21 +28,23 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   finite effects removed, never copied/transferred/extended/detonated; generic extension of a finite schedule declined
   — for owner review), **D-058** complete explanations, **D-059 / 4E-1V** developer-only **Battle View** (default)
   beside the Technical View, same engine: synthetic actors in catalogue appearances, generic visual descriptors, draft
-  animations, status overlays. **Open:** Q12 (ordinary Burn/Poison end at last tick?). Product direction, NOT
-  decisions: future PvE opponents mostly non-SnapMon; paper-cutout look considered; PvE structure undecided.
-- **Latest CI/APK:** CI run 36 (`48301819950`) green: fast suite incl. Battle View tests; debug APK build 36
-  (versionCode 1036, +24.9 KB); release config + release APK without `src/pve`/`src/combat-lab`; emulator determinism
-  `b822008ae4e5b1fa` = Node, Battle View real tap, update/recovery drill.
+  animations, status overlays. Build 36 quickfix: **D-060** additive conversion, **D-061** effects end after their
+  final tick (Q12 closed), **D-062** final-tick extension, **D-063** Battle View feedback 1 s + 1 s. No open engine
+  question. Product direction, NOT decisions: future PvE opponents mostly non-SnapMon; paper-cutout look considered;
+  PvE structure undecided.
+- **Latest CI/APK:** CI run 38 (`48343769041`) green: debug APK build 38 (versionCode 1038); release APK without
+  `src/pve`/`src/combat-lab`; emulator determinism `20b5241acd44e5e6` = Node, V01 sampled. (Run 37: test bug, see log.)
 - **Phone evidence:** builds 34 and 35 Determinism check MATCH 14/14 = Node on the owner's phone (2026-12-09; 183 /
-  234 ms). Build 36 (engine 0.9.0-4E1): needs phone check; expected digest `b822008ae4e5b1fa`.
-- **Owner still to test:** build 36 — Battle View (readability, animation feel, chains, status layering, targeting,
-  boss/swarm, heat), tooltips (D-058), the D-057 corrections, End Turn flow and pacing in both views; sustained play.
+  234 ms). Build 36: partially played (Battle View "looks good so far"; numbers vanished too fast → V01), no
+  determinism result. Next build (engine 0.10.0-4E1): needs phone check; expected digest `20b5241acd44e5e6`.
+- **Owner still to test:** the quickfix build — 2 s feedback with rapid hits, status expiry/overlays, conversion,
+  extension, both views, End Turn, boss/swarm, heat; sustained play.
 - **Deferred (milestone · prerequisite):** Alchemical Poison/Bleed conversion (4D · owner review of the exact policy);
   stronger Taunt variants (future design); primaryEffect review before Resonant Relic (4D); legacy object IDs (Phase
   6); called-attack eligibility, authored exceptions, full registry balance/combination and cross-root stress tests
-  (4C–4F); real-device performance; authored extension rule for finite effects (with that ability); future PvE
+  (4C–4F); real-device performance; authored damage additions beyond D-062 (with that ability); future PvE
   opponents/art/structure (design topics, D-059). Full list: `docs/pve/README.md`.
-- **Next:** owner phone test of build 36 + approval of the revised **4E-1 / 4E-1V** (and Q12) → only then 4C → 4D → 4E-2 →
+- **Next:** owner phone test of the quickfix build + approval of the revised **4E-1 / 4E-1V** → only then 4C → 4D → 4E-2 →
   4F, each with an owner gate.
 - **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the
   default branch's `CLAUDE.md` and `pages.yml`); any merge, release, tag, deployment.
@@ -194,6 +196,23 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   boss + swarm, reduced motion, teardown, save isolation), e2e-nav, e2e-devtools, e2e-village-lab; local release build
   holds no `src/pve`/`src/combat-lab` (dev source +≈45 KB). CI run 36 (`48301819950`, `4622d56`) green: fast suite incl. `combat-lab-visual` (92) and browser `e2e-combat-lab` + `e2e-combat-lab-visual`; debug APK build 36 (versionCode 1036, 72,722,397 bytes, +24,858 vs build 35); release configuration + unsigned release APK pass `--expect-release` (DEV_TOOLS false, no `src/pve`/`src/combat-lab`); emulator: determinism 14/14 = Node (`b822008ae4e5b1fa`, 1984 ms; emulator, not a phone), Battle View sprites + real tap on a field enemy + WebView battle replayed in Node, update/recovery drill (the emulator sampling caught no transient animation element; the browser test did). Needs phone check. Next: owner
   phone test + approval of the revised 4E-1 / 4E-1V and Q12; 4C only after approval.
+- **2026-12-09 — Build 36 targeted quickfix (D-060–D-063)** (`feature/android-combat-lab` `4bca1b1` + emulator-check fix `0d95920`, engine 0.10.0-4E1).
+  Owner brief saved verbatim. Partial Build 36 playtest only (Battle View "looks good so far"; damage numbers vanished
+  too quickly); no Build 36 determinism result. D-060: conversion ADDS its whole budget (Burn/Shock = ordinary component
+  with strongest-wins + finite contributions with owners; one packet per tick attributed to its largest contributor —
+  for owner review, as is additive merging of carried finite packets); hand-worked [100]+90 → [130,30,30],
+  [100,100,100]+90 → [130,130,130]. D-061 (Q12 closed): Burn/Shock/Regen removed right after their last tick in that
+  tick root; Poison cohorts at their own last tick. D-062: extension repeats the final remaining tick ([130,30,30] +
+  200 → [130,30,30,30,30]); part of an interval adds nothing (P0 extends by one interval). D-063 (V01): over-sprite
+  feedback 180 ms entrance, readable to 1 s, fade to 2 s, wall clock (provisional interpretation), stacked slots, cap 64
+  with counted eviction, 24 numbers per beat (was 8, so a 15-target sweep shows all 15). Tooltips state rate, source
+  consumed, remaining raw, additive rule and final-tick extension from profile data. Changed test expectations with
+  dated notes: Q12 expiry times (damage unchanged), the D-047 strongest-wins block → D-060, the D-057 extension refusal
+  → D-062. Expected digest `20b5241acd44e5e6`: 14/14 outcomes unchanged, 11 fingerprints changed by the in-tick expiry.
+  Tests run locally: fast logic suite exit 0 (pve-effects 155 hand-computed checks); browser e2e-combat-lab (68),
+  e2e-combat-lab-visual (54, incl. sampled 1 s/1.5 s/2 s opacity, 4×/0.5×, reduced motion, swarm 15 numbers, Skip/
+  restart clearing), e2e-nav. CI: run 37 (`48333871890`, `4bca1b1`) — fast suite and APK build green, emulator V01 check FAILED because the sampler counted bursts (0.55 opacity by design) as numbers; test fixed in `0d95920`. Run 38 (`48343769041`, `0d95920`) green: debug APK build 38 (versionCode 1038, 72,726,709 bytes, +28,312 vs build 36), release config + unsigned release APK pass `--expect-release` (DEV_TOOLS false), emulator determinism 14/14 = Node (`20b5241acd44e5e6`, 2878 ms; emulator, not a phone), V01 in the WebView (numbers 1.00 near 1 s, 0.50–0.65 near 1.5 s, none visible after 2.15 s), Battle View real tap, update/recovery drill. Needs phone check.
+  Next: owner phone test + 4E-1 / 4E-1V approval; 4C only after approval.
 
 ## History volumes
 
