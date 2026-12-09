@@ -1036,3 +1036,100 @@ Avoid turning the forecast into a fixed-round display. Combat remains a dynamic 
 
 The timeline must remain compact, horizontally navigable and readable on small Android screens.
 ```
+
+## 2026-12-09 — Phase 4E-1 corrections and Visual Combat Laboratory v1 brief (owner, after the build-35 phone test)
+
+Source: `sources/Owner_Phase_4E1_Corrections_and_4E1V_Visual_Lab_Brief_2026-12-09.txt` (verbatim). The brief also asked for a wording correction in the tie-priority report (dated note
+in `reports/TIE_PRIORITY_SEEDED_2026-12-09.md`; data and scheduler unchanged) — not a decision.
+
+### D-057 · Functional status principle; generic extension of a finite schedule declined [4E-1 corrections (engine 0.9.0)]
+
+- **Rule:** An active effect must still be able to perform its gameplay function. A finite packet schedule (converted
+  Burn/Shock) is trimmed to the packets that fit its lifetime, trailing zero packets are dropped and an all-zero schedule
+  is not applied (`status_ignored` reason `empty`); when its last positive packet has resolved the effect is removed at
+  once (`status_remove` reason `exhausted`), never left as an empty status with empty ticks. An exhausted effect is never
+  copied, transferred, extended, detonated or converted (`status_ignored` reason `exhausted`; detonation consumes
+  nothing). Copy/transfer carry only the remaining packets of a schedule (no fallback to an ordinary potency); a carried
+  payload that cannot tick on the recipient is declined (`no_packets`, the original is kept); Poison cohorts with less
+  than one tick interval left are not carried. A detonation with no remaining budget is skipped (`effect_skipped`
+  `no_budget`) without consuming the effect. **Conservative extension policy (implementation proposal for owner
+  review):** a generic `extend` of a finite schedule is declined (`status_ignored` reason `finite_schedule`, no empty time,
+  no potency fallback); ordinary ticking effects still gain ticks at their ordinary potency. Extra packets for a finite
+  effect must be defined by an authored mechanic (deferred, with that ability). Conditional, protective, control and
+  resource effects waiting for a valid trigger stay active (Barrier/Taunt/interception while charges remain, Bleed while
+  its pool remains, Poison while stacks remain); a zero intermediate packet before a later positive packet is not
+  exhaustion. Defect reproduced against engine 0.8.0: a converted Burn whose packets were spent could be copied (the copy
+  fell back to its potency 5), produced empty ticks at 550/650 and could be detonated with budget 0.
+- **Changed test expectation (dated 2026-12-09):** copying a mixed Poison pool no longer carries the 8 stacks with 80
+  units left (they could never tick on the recipient); a new scenario keeps cohort independence for cohorts that can tick.
+- **Open owner question Q12:** an ORDINARY Burn refreshed to a later expiry (e.g. 400 with its last tick at 350) and a
+  Poison cohort whose last tick falls before its expiry keep an end interval with no further tick, as the approved
+  D-010/D-048 duration rules define. Removing that tail would change those approved durations, so it is kept and asked:
+  should an ordinary effect end at its last possible tick? (Copy, transfer and detonation of such a tail already create
+  no damage.)
+- **Spec:** §4.5 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Phase_4E1_Corrections_and_4E1V_Visual_Lab_Brief_2026-12-09.txt):**
+
+```text
+A. Functional status effect principle (owner approved)
+Every active effect must still be capable of performing its intended gameplay function. A Burn or Shock whose finite damage packets are exhausted must not linger as a fake active damaging effect. An exhausted effect must not subsequently be copied, transferred, extended or detonated to recreate damage. Apply this principle across existing statuses, including finite damage/heal schedules, charges, stacks, pools and conditional effects. A conditional effect waiting for its valid trigger is still functional; an effect with future positive packets is not exhausted merely because an intermediate tick is zero, a target is temporarily immune, or mitigation/overheal reduces actual HP change to zero. Do not remove legitimate conditional, protective, control or resource effects just because they have not triggered yet.
+
+Ordinary Burn duration extensions still add ticks at ordinary potency under existing rules. Converted Burn/Shock merging preserves the approved D-047 finite raw budget; do not reintroduce accidental budget multiplication or potency fallback. An explicitly authored extension that adds damage/healing can be a legitimate synergy, but its additional packets/potency must be defined by that mechanic. Do not simply add empty time to a finite schedule. Where no approved extra-packet rule exists, the conservative implementation is to decline a generic extension of a finite effect (with an accurate reason and no false activation cost where the existing no-op rule applies), rather than fabricate potency or leave an empty status. This conservative policy is an implementation proposal: if the current approved rules require a different behavior, surface the exact conflict and propose a meaningful extension rule for owner review before introducing new damage. Record the unresolved choice of authored extension potency as a deferred design detail if needed; it must not prevent removing exhausted effects now.
+
+Source review of Build 35 found a concrete risk in src/pve/effects.js carried(): when e.schedule exists but e.ticksDone has reached its length, the code can fall back to ordinary e.potency on copy/transfer. Reproduce the issue with a regression fixture against the old engine. Fix all related paths, not just display. Preserve schedule/source attribution, scaled durations, deterministic rounding, valid tick ordering, Poison cohort behavior and cap/newest rules. Audit actual implementations of cleanse, detonate, consume, refresh, extend, copy and transfer. Avoid empty status ticks/reaction triggers. Make sure removal is correctly logged and visuals terminate. Keep Q8-Q11 decisions otherwise unchanged.
+```
+
+### D-058 · Complete, self-contained ability and effect explanations [4E-1 corrections]
+
+- **Rule:** Every action, effect, passive and resource explanation in the lab is generated from ONE source
+  (`src/combat-lab/model.js`: `describeAction`, `effectText`, `opText`, `passiveInfo`) that reads the actual action
+  definition, the active profile (overrides included) and the engine effect defaults (`effects.defaults(P)`); no second
+  table of numbers. An action explanation states slot, cost, cooldown, target, every operation with its magnitude and
+  duration in simulated time units, resource changes, triggers and restrictions (Silence, Taunt); an applied effect is
+  explained by what it does, e.g. Chill: −25 % action-gauge progression for 200 units; Freeze: gauge paused for 100
+  units, then it resumes without reset. Live effects show their remaining finite packets. Both views use the same
+  explanations and the same hold-to-read windows (450 ms, unchanged).
+- **Spec:** Lab presentation (no rule change).
+- **Owner decision (verbatim, Owner_Phase_4E1_Corrections_and_4E1V_Visual_Lab_Brief_2026-12-09.txt):**
+
+```text
+B. Complete self-contained ability tooltips (owner approved)
+The owner long-pressed Chill in Build 35 and saw only 'Target: one enemy. Chill', which is insufficient. Every existing ability tooltip must explain what the ability actually does, including the gameplay meaning and magnitude/duration of each applied effect, rather than naming the effect without explanation. Use the actual resolved action definitions, profile and engine metadata as source of truth; avoid a second independent set of numeric constants. For example, Chill reduces action-gauge progression by 25% for 200 simulated time units under current P0 values; Freeze pauses it for 100 time units, then progression resumes without resetting accumulated gauge. Verify actual values before displaying. Include costs, cooldowns, targeting, scaling, resource changes, triggers and restrictions as applicable. Explain simulated time, human-readable status names and conditional modifiers. Audit every current fixture action and relevant passive/status/resource/stat explanation, including multi-effect actions and unavailable/used actions. Use the same reusable explanation source in both technical and visual modes, suitable for the future actual registry. Preserve hold-to-read behavior (450 ms provisional; release/cancel dismisses, no action execution, exact finger-relative quadrant anchoring and screen-safe clamping, scroll/tap preserved).
+```
+
+### D-059 · Limited Visual Combat Laboratory v1 (4E-1V); generic actor visuals [4E-1V (owner approval pending)]
+
+- **Rule:** A developer-only Battle View is added beside the Technical View in the Combat Laboratory. Both run the same
+  engine, profile, presets, seeds, decisions, replay/export and diagnostics; the view never changes a result. Synthetic
+  test actors wear real catalogue SnapMon appearances (a deterministic presentation-only mapping per preset/seed/slot),
+  labelled as such — not legal PvE builds and not final PvE content. **Architecture:** combat actors stay logical engine
+  actors; their look comes from a separate visual descriptor (source, render kind, image, aspect, anchor, scale, facing,
+  per-asset pixelated sampling) produced by a provider; the catalogue provider is one of them and a placeholder vector
+  descriptor shows the seam for future non-catalogue, non-pixel, non-square assets. Prototype assets are placeholders.
+  Draft animations and status overlays are derived only from recorded events and engine snapshots.
+- **Product direction (recorded, NOT decisions):** most future PvE opponents may be distinct non-SnapMon creatures; a
+  contrasting painted / illustrated, paper-cutout-like look is being considered but has NOT been selected; how PvE is
+  structured (encounters, exploration, enemy types/factions, bosses, progression, rewards) is undecided; PvP is a separate
+  possible context. Player SnapMon keep their curated appearances.
+- **Spec:** §5.5 index and §8 roadmap — marked v1.1 amendments.
+- **Owner decision (verbatim, Owner_Phase_4E1_Corrections_and_4E1V_Visual_Lab_Brief_2026-12-09.txt):**
+
+```text
+2. IMPORTANT PRODUCT DIRECTION — NOT FINAL PvE ART OR CONTENT
+
+The owner clarifies that the ultimate PvE opponents will not necessarily be SnapMon: the current direction is that most enemies will be distinct non-SnapMon creatures. This is a direction and architectural constraint, not a finalized enemy catalogue, encounter system or art specification. The owner is considering a contrasting detailed painted/illustrated, paper-cutout-like look for these opponents rather than pixel art, but has NOT selected this art direction. The owner has not yet decided how PvE itself will be structured (encounters, exploration, enemy types/factions, bosses, progression, rewards, etc.). Record these as future design topics, not implemented decisions. PvP is a separate possible context; do not infer its design from this task.
+
+Existing player SnapMon retain their curated appearances. In the prototype, using catalogue SnapMon on both sides is a convenient test asset choice only; label the presets synthetic. Do not interpret that as final PvE being SnapMon-versus-SnapMon. Do not create a new enemy catalogue, generate permanent enemy art, define enemy factions, world structure, progression or rewards, or commit to a final visual direction.
+
+Design the visual adapter around generic battle actors with independent visual descriptors/assets, rather than assuming every actor has a canonical object ID, rarity, catalogue record, player ownership, inheritance, pixel sprite or fixed square sprite dimensions. The actor/visual mapping is presentation-only: logical combat actor IDs and rules stay in the shared engine. Keep a clean seam for later raster/illustrated/cutout assets, varying aspect ratios, anchors, scale, facing, and enemy sizes. Use per-asset pixelated sampling for the existing pixel sprites; do not enforce pixelation globally. Allow later nonpixel rendering without building a speculative asset pipeline or new enemy system now. Effects and target coordinates must work with different sprite sizes. A boss can be larger visually without implying a stat change. Include at least one test with a generic non-catalogue visual descriptor/placeholder to demonstrate the separation, not as final enemy art.
+```
+
+```text
+4. VISUAL COMBAT LABORATORY v1 — LIMITED SCOPE
+
+Add a developer-only Battle View alongside the existing Technical View in the Combat Laboratory. Both use the same actual PvE engine, P0 profile, synthetic fixtures, targeting rules, seeds, decisions, replay/export, and diagnostics. Do not create a separate simulator. Use all seven existing presets (Basics & Energy, Speed & Timeline, Damage over time & Control, Healing/Shields/Defence, Prism Circuit, Boss 3v1, Swarm 3v15). Where feasible let the owner select the view before the battle and toggle at a safe decision boundary without resetting state; if mid-battle switching is not safely practical in v1, support choosing the view at battle start and explain the limitation. Same replay should be renderable in either view. No duplicate game state or simulation path.
+
+Use a small stable mapping of actual existing catalogue monster appearances/names/rarity visuals to synthetic test actors. Reuse existing approved sprite rendering/data where possible without changing any curated asset or hunting behavior. Keep the mapping deterministic for a preset/seed; sprite/appearance choice must not affect engine RNG, actor identity, stats or fingerprint. Make clear these are synthetic combatants wearing real SnapMon appearances, NOT actual legal PvE builds. Do not implement real monster selection, legal rarity/loadout/inheritance/specialization editing or the 86 real actives yet. Those depend on 4C, 4D and 4E-2 as planned. No save access/mutation, captured-monster integration, progression or training requirements.
+
+Present a recognizably game-like, compact, portrait-phone battlefield with simple placeholder scenery, actual sprites on opposing sides, accessible labels, HP/Shield/Energy, readable status icons, current actor and eligible-target emphasis. Use meaningful spatial separation and simple placement; no tactical grid/positioning mechanics. Keep the timeline grouped by timestamp, action categories, mandatory manual End Turn and clear turn boundaries. Keep hold-to-read tooltips and tap-to-inspect; detailed technical information and full log must remain accessible without dominating the battle view. For 3v15, use an adaptable dense layout/scroll or another compact presentation that keeps every legal target reachable, including the final enemy. Avoid overlapping touch targets, tiny illegible labels or offscreen-only actions. Support the actual Android viewport/safe areas, Back navigation and the existing diagnostic/replay flow. No need for final backgrounds or polished UI art.
+```

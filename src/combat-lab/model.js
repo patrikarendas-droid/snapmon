@@ -161,8 +161,12 @@
   // beyond 10 a root's further reactions are compressed into one beat each 10 reactions. Pacing reads events only.
   // provisional presentation tuning (D-054): half of build 34's speed (520 → 1040 ms, 170 → 340 ms); 0.5× / 1× / 2× / 4×
   const PACE = { base: 1040, fast: 340, compressEvery: 10, after1: 3, after2: 10, speeds: [0.5, 1, 2, 4] };
-  function plan(events, nm) {
-    const beats = []; let carry = [], reactions = 0, root = null, compressed = null;
+  // opts.group (Battle View, 4E-1V): the events of ONE attack (action_used + attack_initiated + its hits/misses/
+  // direct damage, the attacker's shield absorption) share one beat, so an area attack on 15 targets is one readable
+  // moment instead of 30 beats. Order and content of the events are unchanged; only the beat boundaries differ.
+  function plan(events, nm, opts) {
+    const group = !!(opts && opts.group);
+    const beats = []; let carry = [], reactions = 0, root = null, compressed = null, grp = null;
     const flushCompressed = () => { if (compressed) { beats.push({ events: compressed.events, lines: compressed.lines, delay: PACE.fast, compressed: compressed.count }); compressed = null; } };
     for (const e of events) {
       if (e.type === 'root_open') { flushCompressed(); root = e.root; reactions = 0; }
@@ -177,7 +181,14 @@
         if (e.type === 'reaction' || e.type === 'called_attack') { compressed.count++; if (compressed.count >= PACE.compressEvery) flushCompressed(); }
         continue;
       }
+      if (group) {
+        const key = e.attack || null, joins = grp && grp.beat === beats[beats.length - 1] && grp.phase === phase && (
+          (key && key === grp.attack) || (e.type === 'attack_initiated' && !grp.attack && grp.actor === e.actor && !e.called) ||
+          ((e.type === 'shield_absorb' || e.type === 'shield_break') && grp.attack && e.actor === grp.actor));
+        if (joins) { grp.beat.events.push(...carry); grp.beat.lines.push(line); if (e.type === 'attack_initiated') grp.attack = e.attack; carry = []; continue; }
+      }
       beats.push({ events: carry, lines: [line], delay: phase === 0 ? (/^turn/.test(line.cls) ? PACE.base * 0.6 : PACE.base) : PACE.fast, phase }); carry = [];
+      grp = group && (e.type === 'action_used' || e.type === 'attack_initiated') ? { beat: beats[beats.length - 1], actor: e.actor, attack: e.type === 'attack_initiated' ? e.attack : null, phase } : (group && grp && grp.beat === beats[beats.length - 1] ? grp : null);
     }
     flushCompressed();
     if (carry.length) { if (beats.length) beats[beats.length - 1].events.push(...carry); else beats.push({ events: carry, lines: [], delay: 0 }); }
@@ -349,7 +360,7 @@
     const single = d.target === 'enemy' && ops.some(o => ['attack', 'damage', 'status', 'detonate'].includes(o.op));
     if (single || d.basic) restrictions.push('While Taunted, a single-target offensive action must target the taunter.');
     if (d.taunt) restrictions.push('The target must then attack the user (Taunt).');
-    return { title: actionName(id), header, lines, restrictions, summary: (d.slot === 'quick' ? 'Quick Action. ' : 'Main Action. ') + lines.join(' ') };
+    return { title: actionName(id), header, lines, restrictions, summary: (d.slot === 'quick' ? 'Quick Action. ' : 'Main Action. ') + 'Target: ' + (TARGETS[d.target] || d.target) + '. ' + lines.join(' ') };
   }
   // compat: plain effect description by kind (profile defaults)
   function effectInfo(kind, prof) { return effectText(kind, P_(prof)); }

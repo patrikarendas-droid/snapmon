@@ -411,7 +411,8 @@ const READ_RICH = `want => { ${PAGE_CANON}
       `determinism: ${wv.matches}/${wv.total} recorded battles in the Android WebView give exactly the Node fingerprints and event counts (digest ${wv.digest} = Node ${nodeDet.digest})`);
     note(`combat lab determinism check in the emulator WebView: ${wv.ms.toFixed(0)} ms for ${wv.total} full battles + replays (wall ${Date.now() - t0} ms; emulator, NOT a phone)`);
     // a battle with real taps
-    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await sleep(1500);
+    // the real-tap checks below use the Technical View (4E-1V made the Battle View the default; it has its own section)
+    await page.evaluate(() => { window.CombatLab.debug.setMode('technical'); window.CombatLab.debug.start('basics', 7); }); await sleep(1500);
     await page.evaluate(() => window.CombatLab.debug.skip()); await sleep(300);
     tryAdb('shell uiautomator dump /sdcard/ui.xml');
     const wvb = (tryAdb('shell cat /sdcard/ui.xml').match(/class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]/) || [0, 0, 0]).slice(1).map(Number);
@@ -468,6 +469,25 @@ const READ_RICH = `want => { ${PAGE_CANON}
     const meas = await page.evaluate(() => window.CombatLab.debug.measures());
     const ms = meas.map(m => m.engineMs).sort((a, b) => a - b);
     note(`combat lab engine time per decision in the emulator WebView: median ${ms[ms.length >> 1].toFixed(1)} ms, max ${ms[ms.length - 1].toFixed(1)} ms over ${ms.length} decisions (the auto-played remainder is one long decision; emulator, NOT a phone)`);
+    // 4E-1V Battle View in the real WebView: catalogue sprites render, a REAL tap on an enemy on the field targets it,
+    // the attack animates, the same engine gives the same fingerprint (presentation only)
+    await page.evaluate(() => { window.CombatLab.debug.setMode('battle'); window.CombatLab.debug.start('basics', 7); }); x = await settle();
+    const bvF = await page.evaluate(() => { const f = document.getElementById('cbvField'); return f ? { n: f.querySelectorAll('.cbv-a').length, imgs: [...f.querySelectorAll('.cbv-img')].filter(i => i.complete && i.naturalWidth > 0).length } : null; });
+    ok(bvF && bvF.n === 4 && bvF.imgs === 4, `Battle View in the real WebView: 4 actors with rendered catalogue sprites (${bvF && bvF.imgs})`);
+    x = await toA1();
+    await realTap('#clab .clab-act[data-k="basic"]');
+    { const t3 = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-tgt')].map(c => c.dataset.id)); if (t3.length) await realTap(`#cbvField .cbv-a[data-id="${t3[0]}"]`); }
+    const selB = await page.evaluate(() => window.CombatLab.debug.state().sel);
+    ok(selB && selB.action === 'basic' && selB.targets && selB.targets[0][0] === 'B', 'Battle View: a REAL tap on a highlighted enemy on the battlefield selects it as the target');
+    await realTap('#clab [data-c="confirm"]'); await sleep(350); shot('emulator-combat-lab-battle-view');
+    let bvMax = 0; for (let i = 0; i < 15; i++) { const b2 = await page.evaluate(() => window.CombatLab.debug.bv()); bvMax = Math.max(bvMax, b2.transient); await sleep(120); }
+    x = await settle(); await sleep(1200); const bvRest = await page.evaluate(() => window.CombatLab.debug.bv());
+    ok(bvMax <= 64 && bvRest.transient === 0 && bvRest.timers === 0, `Battle View: transient visuals bounded (max ${bvMax}) and gone at rest`);
+    await page.evaluate(() => { document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });
+    for (let i = 0; i < 60; i++) { const y = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (y.status === 'ended' && !y.playing) break; await sleep(250); }
+    const fpB = await page.evaluate(() => window.CombatLab.debug.fingerprint()), recB = await page.evaluate(() => window.CombatLab.debug.record());
+    const nodeB = PE.sim.replay(recB, LM.profile());
+    ok(nodeB.ok && nodeB.fingerprint === fpB, `a Battle View battle in the WebView replays in Node to the same fingerprint (${fpB})`);
     fs.writeFileSync(path.join(outDir, 'combat-lab-emulator.json'), JSON.stringify({ note: 'Android emulator WebView — NOT phone measurements', determinism: { ms: wv.ms, digest: wv.digest, matches: wv.matches, total: wv.total }, decisions: meas }, null, 1));
     shot('emulator-combat-lab-outcome');
     const b1 = await pressBack(page, 900), s1 = await page.evaluate(() => window.CombatLab.debug.state());

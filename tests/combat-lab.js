@@ -148,10 +148,16 @@ for (const p of M.PRESETS) {
   const game = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const clash = cls.filter(c => !/^(clab|cbl)-/.test(c) && c !== 'clab' || new RegExp('\\.' + c.replace(/-/g, '\\-') + '(?![\\w-])').test(game));
   ok(cls.length > 30 && clash.length === 0, `all ${cls.length} lab CSS classes are prefixed clab-/cbl- and none is styled by the game` + (clash.length ? ': ' + clash.join(', ') : '')); }
+{ // 4E-1V Battle View stylesheet: every class prefixed cbv- and unknown to the game
+  const bv = fs.readFileSync(path.join(ROOT, 'src/combat-lab/battleview.js'), 'utf8'), css = bv.slice(bv.indexOf('const CSS = `'), bv.indexOf('`;', bv.indexOf('const CSS = `')));
+  const cls = [...new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(m => m[1]))].filter(c => !/^\d/.test(c));
+  const game = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const clash = cls.filter(c => !/^cbv-/.test(c) || new RegExp('\\.' + c.replace(/-/g, '\\-') + '(?![\\w-])').test(game));
+  ok(cls.length > 30 && clash.length === 0, `all ${cls.length} Battle View CSS classes are prefixed cbv- and none is styled by the game` + (clash.length ? ': ' + clash.join(', ') : '')); }
 { const files = fs.readdirSync(path.join(ROOT, 'src/combat-lab')).map(f => 'src/combat-lab/' + f);
   const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   const bad = files.filter(f => /localStorage|sessionStorage|indexedDB|SaveStore|saveState|persist\(|__snapmon|SNAPMON_NATIVE|Capacitor|fetch\(|XMLHttpRequest|\bS\.(monsters|coins|items|settings)/.test(src(f)));
-  ok(files.length === 3 && bad.length === 0, `the lab files (${files.length}) never touch storage, the save, native bridges or the network` + (bad.length ? ': ' + bad.join(', ') : ''));
+  ok(files.length === 5 && bad.length === 0, `the lab files (${files.length}) never touch storage, the save, native bridges or the network` + (bad.length ? ': ' + bad.join(', ') : ''));
   ok(!/Math\.random|Date\.now|performance\./.test(src('src/combat-lab/model.js')), 'the model uses no Math.random or clocks (only the host UI picks a fresh seed and times the engine)');
   ok(/if \(typeof DEV_TOOLS === 'undefined' \|\| DEV_TOOLS !== true\) return false;\s*\n\s*if \(!api \|\| typeof api\.devOn !== 'function' \|\| api\.devOn\(\) !== true\) return false;/.test(fs.readFileSync(path.join(ROOT, 'src/combat-lab/host.js'), 'utf8')), 'the host refuses to open unless DEV_TOOLS is true and the developer tools are unlocked'); }
 

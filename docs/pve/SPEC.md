@@ -257,6 +257,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 > **[v1.1 · D-047 · D-048 · D-049]** Conversion merge (supersedes the D-040 floor-mean merge): a converted finite schedule merges by tick position on the existing instance's cadence, stronger packet kept, weaker lost, never extended at the old potency; no packets beyond a finite schedule (D-047). Copied/transferred Poison keeps each stack's own remaining duration; ordinary stacks keep their shared refresh; cohorts expire separately (supersedes D-039's max(current, carried)) (D-048). A partial Poison copy takes the newest stacks first; a capped recipient keeps the newest of a batch (D-049).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-057]** Functional status principle (2026-12-09): every active effect must still be able to perform its gameplay function. A finite (converted) Burn/Shock ends at its last positive packet; an exhausted effect is never kept, copied, transferred, extended, detonated or converted. A generic extension of a finite schedule is declined (no empty time, no potency fallback) until an authored rule defines extra packets. Conditional, protective, control and resource effects waiting for a valid trigger stay active; a zero intermediate packet before a positive one is not exhaustion (D-057).
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -442,6 +446,19 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-054 | Turn separation and slower playback in the lab (provisional presentation) |
 | D-055 | Hold-to-read information windows |
 | D-056 | Timeline grouped by timestamp |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-09: 4E-1 corrections and the limited Visual Combat Laboratory v1 after the build-35 phone test)
+
+| ID | Decision |
+| --- | --- |
+| D-057 | Functional status principle: exhausted effects never linger or recreate damage; generic extension of a finite schedule declined |
+| D-058 | Complete, self-contained ability and effect explanations from the actual definitions and profile |
+| D-059 | Limited developer-only Battle View (4E-1V) on the same engine; generic actor visuals separate from SnapMon catalogue identity |
+
+Product direction recorded with D-059 is NOT a decision: most future PvE opponents may be distinct non-SnapMon creatures; a painted / paper-cutout look is being considered but not selected; PvE structure is undecided.
 
 <!-- v1.1 amendment end -->
 
@@ -1320,6 +1337,10 @@ Developer-only isolated environment, same modular PvE engine eventually used in 
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-028]** Approved order: 4.0a → template → 4.0b → 4A → 4B → 4E-1 → 4C → 4D → 4E-2 → 4F, each with an owner gate (D-028).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-059]** Roadmap with the visual prototype: 4E-1 corrections → 4E-1V limited Visual Combat Laboratory (developer-only Battle View beside the Technical View, same engine, synthetic actors wearing real SnapMon appearances; owner approval pending) → 4C → 4D → 4E-2 → 4F → later balancing and live integration. Both lab views are kept for later milestones; no gate is skipped (D-059).
 <!-- v1.1 amendment end -->
 
 Stage gates: tests, explicit report and Git rollback checkpoint; owner approval before scope expansion. Current repo status and safe branch/checkpoints must be verified by Claude in planning. Preserve the existing developer catalogue website, village/hunt behavior and Android update workflow. No code change, commit, branch creation or deployment during the first planning-only review; no changes to signing, app identifiers, release artifacts, permissions, Firebase, save schema or production metadata. The current CLAUDE.md requires Android debug APK builds from development work, not a merge into Pages; no forced push, history rewrite, moved tags or release/milestone publication without explicit approval. Keep package ID `io.github.patrikarendas.snapmon.dev`, stable dev signing and increasing versionCode; never disclose signing secrets, reset, clear or uninstall on the owner’s phone. Rollback uses an older code revision built as a new update with higher versionCode after backup, not uninstalling. Existing tests (including save compatibility, rules trace, Android packaging and emulator checks) remain protected; CI-green does not imply phone-verified. Confirm exact current branch, checkpoint, test scripts and recovery procedures before implementation. Do not merge the laboratory into the public Pages branch to produce an APK. If tests run on the lab branch later, keep clear isolation and regression tests; preserve recovery instructions and document actual changes in DEVELOPMENT_JOURNAL.md. Do not assume prior Build 22/26 or branch head is current without verifying.

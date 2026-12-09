@@ -1270,7 +1270,7 @@ function combatLabHTML() {
       <button class="btn small ecto" data-act="combatLab">Open Combat Laboratory</button></div>`;
 }
 const CLAB_FILES = ['pve/core.js', 'pve/profile.js', 'pve/damage.js', 'pve/actions.js', 'pve/effects.js', 'pve/ops.js', 'pve/chain.js', 'pve/passives.js', 'pve/battle.js', 'pve/sim.js', 'pve/scenarios.js', 'pve/profile-p0.js',
-  'combat-lab/model.js', 'combat-lab/expected.js', 'combat-lab/host.js'];
+  'combat-lab/model.js', 'combat-lab/expected.js', 'combat-lab/visual-model.js', 'combat-lab/battleview.js', 'combat-lab/host.js'];
 let clabLoading = null;
 function loadCombatLab() {
   if (!clabLoading) clabLoading = CLAB_FILES.reduce((p, f) => p.then(() => new Promise((res, rej) => {

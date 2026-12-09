@@ -1,9 +1,11 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.8.0-4E1`), revised twice after the owner's
-phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test) and the consolidated revision D-047–D-056
+Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.9.0-4E1`), revised after each of the owner's
+phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
-timeline, hold-to-read windows). Waiting for the owner gate. **Developer-only, experimental, memory-only.**
+timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
+D-058 complete explanations) plus the limited **Battle View** (4E-1V, D-059; see "Battle View" below). Waiting for the
+owner gate. **Developer-only, experimental, memory-only.**
 
 ## Entry and isolation
 
@@ -76,6 +78,59 @@ team A (blue); team B (red) is the engine AI.
   lower-left → bottom-left, upper-right → top-right, upper-left → top-left (usable screen without status/navigation
   bars); it flips or is clamped when it would not fit. Release hides it at once; nothing is selected or executed. A
   short tap works as before; moving the finger before the window appears scrolls normally.
+- **Complete explanations (D-058):** every window is self-contained and generated from the actual action definition,
+  the active profile (overrides included) and the engine's effect defaults — one source for both views (`model.js`
+  `describeAction` / `effectText` / `passiveInfo`). An action lists slot, cost, cooldown, target, each operation with its
+  magnitude and duration in time units, resource changes and restrictions; an applied effect says what it does
+  (e.g. Chill: −25 % gauge progression for 200 units; Freeze: gauge paused 100 units, then resumes without reset); a live
+  finite Burn/Shock lists its remaining packets ("Finite: 2 packets left (5, 4 raw)").
+
+## Views: Technical View and Battle View (D-059)
+
+The presets screen has a **View** choice: *Battle View* (default) or *Technical View*. The ☰ menu switches the view at
+rest (not while playback runs — Skip first); the session, its events and its state stay the same, nothing restarts.
+Replay, export, Verify replay and the determinism check work in either view. Both views use the same engine, decisions,
+dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-to-read windows.
+
+## Battle View (4E-1V, provisional draft presentation)
+
+- **Battlefield** (`src/combat-lab/battleview.js`): a compact portrait field with placeholder scenery, team B at the
+  top, team A at the bottom, then Chain Capacity, timeline and a shorter log (Full log as before), then the dock. The
+  field says: "Synthetic test combatants wearing real SnapMon appearances — not PvE builds or final art".
+- **Actors:** each synthetic actor wears a real catalogue appearance (object + rarity) from a small fixed pool,
+  assigned deterministically per preset / seed / slot with a local hash (`visual-model.js` `assign`; never engine RNG,
+  never engine input, not in the replay record). The sprite is drawn by the game's own `makeDNA` + `renderSprite` into a
+  lab-local cache (the game's sprite cache and curated data are not touched); the curated name and rarity are shown
+  under the test name. Boss = drawn 1.6× (presentation only), swarm minions 0.62×; dense zones (> 6) use small cells and
+  hide names/numbers on short screens (HP bar and status icons stay). Each actor is a button: tap = target / inspect.
+- **Actor visual descriptors (the asset seam):** the view never assumes a catalogue id, rarity, ownership or a square
+  pixel sprite. A provider turns a costume into a descriptor `{source, render, src, aspect, anchor, scale, facing,
+  pixelated, label, sub}`; pixelated sampling is per asset. Providers: `snapmon-catalogue` and `placeholder` (a vector
+  SVG, non-square, not pixelated — shown in a test, not final art). Future illustrated / cut-out enemies plug in as a new
+  provider. Effects anchor to each actor's own box, so sizes and aspect ratios may differ.
+- **Status layers:** (1) an application burst on apply / stack / refresh (flame, splash, frost, spark, motes, …) and a
+  pulse on each tick; (2) a persistent overlay while the effect is active — one per status KIND (never one per Poison
+  stack), at most 5 per actor by priority, zones feet / body / aura / head (fumes, flames, arcs, ice, haze, glow, aura,
+  wisps, target ring, hex, mirror); plus a shield bubble while Shield > 0 and small status icons (hold to read). The
+  overlay state is reduced from the recorded events at the playback position and replaced by the engine snapshot at
+  every segment end, Skip, view switch and replay (the engine is the authority; tested equal at every segment end).
+- **Draft cue vocabulary** (`visual-model.js` `cuesFor`, pure: events → cues): turn spotlight, cast glow, melee lunge
+  or projectile by damage type, MISS + dodge, crit flash, BLOCKED, floating numbers (damage, crit, absorbed, heal,
+  overheal, +Energy; max 8 per beat), hit shake, bursts, shield gain / break, cleanse text, detonation blast, defeat
+  fade, reaction / called-attack marker, gauge rise / sink / freeze.
+- **Pacing choices (provisional, for owner feedback):** the Battle View groups one attack's events (action, attack,
+  hit / miss, damage, its shield events) into ONE beat, so an attack reads as one motion instead of 4–6 separate beats
+  (the Technical View keeps one beat per event). The beat delays are unchanged (1,040 ms; reactions 4–10 at 340 ms;
+  compression after 10). Each beat's animations run inside its own delay (window = min(85 % of the delay, 720 ms /
+  speed)), so no animation adds waiting; compressed beats show no animation, only the state. Trade-off: fewer, fuller
+  beats make long turns shorter (measured on a swarm battle: 924 → 401 beats) but several numbers can appear together.
+- **Integrity:** cues are computed from events already resolved; no callback decides anything. Speed, Skip, waiting,
+  inspection, view switches, pause / resume and Back do not change results (tested: Battle View = Technical View =
+  Node fingerprints). Skip, Back, restart, leaving and a hidden page cancel every transient element, timer and
+  animation at once.
+- **Limits:** transient elements come from a pool capped at 64; only transform / opacity animations (WAAPI), no blur or
+  full-screen filters, no network assets, no sound. **Reduced motion** (system setting): no idle bob, no lunge, shake or
+  particles — short fades only.
 
 ## Playback (D-045, D-054; provisional pacing)
 
@@ -93,7 +148,7 @@ team A (blue); team B (red) is the engine AI.
 
 - **Copy diagnostics + replay:** one JSON with compact diagnostics (`synthetic: true`, preset, seed, engine, profile
   hash, outcome, events, roots, fingerprint, chain statistics, per-actor numbers) and the replay record
-  (`snapmon-pve-replay-3`; build-31 `-1` and build-34 `-2` records are refused with an explanation). It replays with `node tools/pve/sim.js --replay <file>` or *Replay from clipboard text*.
+  (`snapmon-pve-replay-3`; build-31 `-1` and build-34 `-2` records are refused with an explanation; build-35 records (engine 0.8.0-4E1) are refused because the engine version differs — D-057 changed effect results). It replays with `node tools/pve/sim.js --replay <file>` or *Replay from clipboard text*.
 - **Verify replay:** re-runs the recorded decisions with `sim.replay` and compares the fingerprint.
 - **Determinism check** (presets screen): 14 fixed recorded battles (every preset × seeds 1 and 2; AI policies) are
   re-run and compared with the results Node computed for this build (`src/combat-lab/expected.js`, generated by
@@ -106,6 +161,7 @@ team A (blue); team B (red) is the engine AI.
 |---|---|---|---|
 | 34 (versionCode 1034) | 0.7.0-4E1 | 2026-12-09: installed; Basics & Energy 2v2 played, "generally works as intended"; Determinism check MATCH 14/14 in 183 ms (Android 17, Chrome/WebView 158.0.8127.92; the emulator took ≈ 1.75 s for the same check) | `4f3dda394271d497` = Node |
 | 35 (versionCode 1035) | 0.8.0-4E1 | 2026-12-09: Determinism check MATCH 14/14 in 234 ms (same phone: Android 17, WebView 158.0.8127.92). Gameplay of the revision (End Turn, presentation, tooltips) still being evaluated | `cf0e10283a84850a` = Node |
+| next build (4E-1 corrections + 4E-1V) | 0.9.0-4E1 | NOT yet phone-verified. Expected determinism digest `b822008ae4e5b1fa` (Node). The 14 recorded battles do not exercise the D-057 paths: with the old version string they give the build-35 digest `cf0e10283a84850a`; the digest changed only because the engine version is part of each fingerprint. | `b822008ae4e5b1fa` expected |
 
 The 183 ms (build 34; a later re-run took 228 ms) and 234 ms (build 35) figures are single measurements on one phone for those 14 battles; it says nothing about other devices, the
 future full ability registry or rendering performance. The other six presets, sustained play and overall feel are
@@ -122,14 +178,28 @@ still being evaluated by the owner.
 - Turn model: `tests/pve-turns.js` (D-046 order, D-050 mandatory End Turn, waiting changes nothing, Taunt either order);
   the browser test taps both orders, End turn disabled/enabled, waiting, Skip, effective stats, timeline groups and
   long-press windows in all four quadrants; the emulator step taps both orders, End turn and a real long press.
+- `node tests/combat-lab-visual.js` — Battle View model in Node: deterministic costumes from real catalogue ids, no
+  effect on fingerprints or replay records; the placeholder descriptor seam; overlay state reduced from events = engine
+  snapshot at every segment end (7 presets × 7 seed/AI-policy runs, 22 status kinds); cues bounded, pure, only real
+  actors; grouped beats keep every event once and in order; isolation.
+- `node tests/e2e-combat-lab-visual.js <url> <shots>` — headless Chromium with touch (not a phone): Battle View default;
+  rendered sprites; a turn by tapping the enemy on the field; animations bounded and gone at rest; Skip and a hidden page
+  cancel them; overlays = engine state at rest; Technical ↔ Battle switch keeps the session; Battle View = Technical
+  View = Node fingerprints (prism, boss); hold-to-read on a status icon; boss and 15-foe swarm at 412/360/320 px;
+  reduced motion; a placeholder actor; Back, teardown, save isolation.
 - Emulator step 6f (`tools/android/emulator-smoke.js`, CI): determinism in the real Android WebView = Node fingerprints,
-  real taps for action/target/Confirm, the WebView battle replayed in Node, hardware Back, timings (emulator ≠ phone).
+  real taps for action/target/Confirm (Technical View), a Battle View battle with a REAL tap on an enemy on the field
+  (sprites rendered, animations bounded, replayed in Node), the WebView battle replayed in Node, hardware Back, timings
+  (emulator ≠ phone).
 
 ## Limitations (4E-1)
 
 - No build editor, no custom rosters, no batch simulation UI (4E-2). Presets are fixed in `model.js`.
-- Prototype presentation: no sprites or animations beyond a card flash and outlines; HP/Shield/Energy follow event
-  payloads, effect chips and the timeline update at the end of each segment (one per resolved decision).
+- Technical View: no sprites or animations beyond a card flash and outlines; HP/Shield/Energy follow event payloads,
+  effect chips and the timeline update at the end of each segment (one per resolved decision).
+- Battle View (4E-1V) is a draft: placeholder scenery, generic VFX shapes, no per-ability cinematics, no sound, no final
+  art; actors are synthetic test actors in borrowed catalogue appearances. The view cannot be switched while playback
+  runs (Skip first). Animation feel, readability and heat on the phone are not verified yet.
 - Hold-to-read windows cover actions, effects, stats, Energy, Shield, resources and passives; specialization windows
   will use the same mechanism when specializations exist (not implemented). Pacing and the 450 ms hold are provisional.
 - Auto-play computes the whole remaining battle at once (one long engine step) and then plays it back.

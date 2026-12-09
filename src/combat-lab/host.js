@@ -11,6 +11,8 @@
 (function () {
   'use strict';
   const M = () => window.CombatLabModel;
+  const VM = () => window.CombatLabVisualModel, BV = () => window.CombatLabBattleView; // Battle View (4E-1V)
+  let lastMode = 'battle'; // presentation choice, memory only (Technical View | Battle View); never saved
   let host = null; // the game's small API from ui.js: { devOn, busy, toast, onExit }
   let L = null;    // live lab state; null when closed
 
@@ -108,6 +110,10 @@
   .clab-p{color:#c9c2e4;font-size:13px;margin:6px 0}
   .clab-input{min-height:44px;border-radius:10px;border:1px solid #3a3160;background:#0f0c19;color:#f1ecff;padding:0 10px;width:130px;font:inherit}
   .clab-ok{color:#7cf5a0;font-weight:700} .clab-bad{color:#ff5d73;font-weight:700}
+  .clab-seg{display:inline-flex;border:1px solid #3a3160;border-radius:11px;overflow:hidden}
+  .clab-seg button{min-height:44px;padding:0 12px;border:0;background:#221b38;cursor:pointer}
+  .clab-seg button.cbl-on{background:#3b2a7a;color:#7cf5d3;font-weight:700}
+  .clab-bvmode .clab-log{max-height:24vh}
   `;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -127,17 +133,19 @@
     const style = document.createElement('style'); style.id = 'clab-style'; style.textContent = CSS; document.head.appendChild(style);
     const root = document.createElement('div'); root.id = 'clab'; root.className = 'clab'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Combat Laboratory (experimental)');
     document.body.appendChild(root);
-    L = { root, style, listeners: [], screen: 'chooser', s: null, timer: null, playing: null, speed: 1, sel: null, sheet: null, log: [], seed: 1 + Math.floor(Math.random() * 99999), logFull: false, measures: [] };
+    L = { root, style, listeners: [], screen: 'chooser', s: null, timer: null, playing: null, speed: 1, sel: null, sheet: null, log: [], seed: 1 + Math.floor(Math.random() * 99999), logFull: false, measures: [], mode: lastMode, bv: null, fx: null };
     on(root, 'click', onClick);
+    on(document, 'visibilitychange', () => { if (document.hidden && L && L.bv) L.bv.cancel(); }); // transient visuals only; state is re-rendered
     Tip.bind(root);
     showChooser();
     return true;
   }
   function on(el, ev, fn, opt) { el.addEventListener(ev, fn, opt); L.listeners.push([el, ev, fn, opt]); }
   function stopPlayback() { if (L && L.timer) { clearTimeout(L.timer); L.timer = null; } }
+  function dropBV() { if (L && L.bv) { L.bv.destroy(); L.bv = null; } }
   function close() {
     if (!L) return;
-    stopPlayback(); Tip.hide();
+    stopPlayback(); Tip.hide(); dropBV();
     for (const [el, ev, fn, opt] of L.listeners) el.removeEventListener(ev, fn, opt);
     L.root.remove(); L.style.remove();
     L = null;
@@ -149,19 +157,21 @@
     Tip.hide();
     if (L.sheet) { closeSheet(); return 'handled'; }
     if (L.screen === 'battle' && L.sel && L.sel.action) { L.sel = null; renderDock(); renderTeams(); return 'handled'; }
-    if (L.screen !== 'chooser') { stopPlayback(); L.playing = null; showChooser(); return 'handled'; }
+    if (L.screen !== 'chooser') { stopPlayback(); dropBV(); L.playing = null; showChooser(); return 'handled'; }
     close(); return 'handled';
   }
 
   /* ---------------- chooser ---------------- */
   function showChooser(msg) {
-    stopPlayback(); L.screen = 'chooser'; L.s = null; L.sel = null; L.playing = null;
+    stopPlayback(); dropBV(); L.screen = 'chooser'; L.s = null; L.sel = null; L.playing = null;
     const P = M().PRESETS;
     L.root.innerHTML = `<header class="clab-top"><button class="clab-btn" data-c="close" aria-label="Close">‹</button>
         <div class="clab-title"><b>Combat Laboratory <span class="clab-badge">EXPERIMENTAL</span></b><span>engine ${esc(window.PVE.battle.ENGINE_VERSION)} · profile ${esc(M().profile().record.id)}@${esc(M().profile().record.version)}</span></div></header>
       <div class="clab-main" id="clabMain">
         <p class="clab-p">The real PvE engine with <b>synthetic test presets</b>: abstract combatants and lab abilities, not monster builds. You command team A (blue); team B (red) is played by the engine's AI. Nothing here is saved or affects your game.</p>
         ${msg ? `<p class="clab-p clab-bad" id="clabMsg">${esc(msg)}</p>` : ''}
+        <div class="clab-row"><span class="clab-p">View</span><span class="clab-seg" role="group" aria-label="Presentation"><button data-c="mode" data-k="battle" class="${L.mode === 'battle' ? 'cbl-on' : ''}" aria-pressed="${L.mode === 'battle'}">Battle View</button><button data-c="mode" data-k="technical" class="${L.mode === 'technical' ? 'cbl-on' : ''}" aria-pressed="${L.mode === 'technical'}">Technical View</button></span></div>
+        <p class="clab-p"><small>Both views run the same engine, decisions, replay and diagnostics. Battle View is a draft visual prototype: synthetic test combatants wearing real SnapMon appearances (not PvE builds, not final art).</small></p>
         <div class="clab-row"><label for="clabSeed" class="clab-p">Seed</label><input class="clab-input" id="clabSeed" inputmode="numeric" value="${L.seed}"><button class="clab-btn" data-c="rseed">New seed</button></div>
         ${P.map(p => `<button class="clab-opt" data-c="preset" data-k="${p.id}"><b>${esc(p.title)}</b><span>${esc(p.goal)}</span><i>TEST PRESET · ${p.scenario.teams.A.length} vs ${p.scenario.teams.B.length}</i></button>`).join('')}
         <div class="clab-h">Tools</div>
@@ -177,22 +187,35 @@
     let s;
     try { s = script ? M().replaySession(script) : M().createSession({ preset: presetId, seed }); } catch (e) { showChooser('Could not start: ' + e.message); return; }
     L.s = s; L.seed = s.seed; L.screen = 'battle'; L.sel = null; L.tl = s.battle.timeline(12); L.log = []; L.chain = M().chainTracker(); L.inspect = null; L.replayOf = script || null;
-    L.view = s.battle.view(); L.disp = dispFrom(L.view); L.nm = M().namer(L.view);
-    L.root.innerHTML = `<header class="clab-top"><button class="clab-btn" data-c="back" aria-label="Back to presets">‹</button>
-        <div class="clab-title"><b>${esc(s.preset.title)} <span class="clab-badge">TEST PRESET</span></b><span id="clabSub"></span></div>
-        <button class="clab-btn" data-c="menu" aria-label="Menu">☰</button></header>
-      <div class="clab-main" id="clabMain">
-        <div class="clab-h"><span>Team B (AI)</span><span id="clabBInfo"></span></div><div class="clab-team" id="clabB"></div>
-        <div class="clab-h"><span>Next turns</span><span id="clabT"></span></div><div class="clab-tl" id="clabTL"></div>
-        <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>
-        <div class="clab-h"><span>Team A (you)</span><span id="clabAInfo"></span></div><div class="clab-team" id="clabA"></div>
-        <div class="clab-h"><span>Combat log</span><button class="clab-btn" data-c="logFull" style="min-height:32px">Full log</button></div><div class="clab-log" id="clabLog"></div>
-      </div>
-      <div class="clab-dock" id="clabDock"></div>`;
+    L.view = s.battle.view(); L.disp = dispFrom(L.view); L.nm = M().namer(L.view); L.fx = VM() ? VM().fromView(L.view) : null;
+    L.costumes = VM() ? VM().assign(s.preset.id, s.seed, s.preset.scenario) : null; // presentation only; the engine never sees it
+    layout();
     if (script) L.s.auto.A = true;
     L.curActor = null; L.curExtra = false;
     advanceLoop();
   }
+  // the battle screen for the current presentation mode. Safe to call again at any idle boundary (view switch): it only
+  // rebuilds DOM from the lab state; it never touches the session, the engine or the recorded events.
+  function layout() {
+    const s = L.s; dropBV();
+    const battle = L.mode === 'battle' && !!(VM() && BV());
+    L.root.innerHTML = `<header class="clab-top"><button class="clab-btn" data-c="back" aria-label="Back to presets">‹</button>
+        <div class="clab-title"><b>${esc(s.preset.title)} <span class="clab-badge">TEST PRESET</span></b><span id="clabSub"></span></div>
+        <button class="clab-btn" data-c="menu" aria-label="Menu">☰</button></header>
+      <div class="clab-main${battle ? ' clab-bvmode' : ''}" id="clabMain">
+        ${battle ? `<div id="clabField"></div>
+        <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>
+        <div class="clab-h"><span>Next turns</span><span id="clabT"></span></div><div class="clab-tl" id="clabTL"></div>`
+        : `<div class="clab-h"><span>Team B (AI)</span><span id="clabBInfo"></span></div><div class="clab-team" id="clabB"></div>
+        <div class="clab-h"><span>Next turns</span><span id="clabT"></span></div><div class="clab-tl" id="clabTL"></div>
+        <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>
+        <div class="clab-h"><span>Team A (you)</span><span id="clabAInfo"></span></div><div class="clab-team" id="clabA"></div>`}
+        <div class="clab-h"><span>Combat log</span><button class="clab-btn" data-c="logFull" style="min-height:32px">Full log</button></div><div class="clab-log" id="clabLog"></div>
+      </div>
+      <div class="clab-dock" id="clabDock"></div>`;
+    if (battle) L.bv = BV().mount($('#clabField'), { view: L.view, costumes: L.costumes });
+  }
+  const grouped = () => !!L.bv; // Battle View groups one attack's events into one beat (model.plan opts.group)
   // after every decision: let the AI / script decide as long as it is not the player's turn, then play back
   // D-054: the engine resolves every pending automatic decision first (presentation never changes it), but the result is
   // cut into SEGMENTS — one per resolved decision — each with the engine view and forecast taken right after it, so the
@@ -210,12 +233,12 @@
     L.measures.push({ engineMs: performance.now() - t0, events: segs.reduce((n, x) => n + x.events.length, 0) }); if (L.measures.length > 200) L.measures.shift();
     L.afterView = s.battle.view();
     L.segs = segs; L.segAt = 0; L.beats = []; L.beatAt = 0;
-    L.playing = segs.length ? { total: segs.reduce((n, x) => n + M().plan(x.events, L.nm).length, 0), done: 0 } : null;
-    if (!L.playing) { L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = s.battle.timeline(12); if (s.st.status === 'decision') L.curActor = s.st.request.actor; renderAll(); return; }
+    L.playing = segs.length ? { total: segs.reduce((n, x) => n + M().plan(x.events, L.nm, { group: grouped() }).length, 0), done: 0 } : null;
+    if (!L.playing) { L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); if (s.st.status === 'decision') L.curActor = s.st.request.actor; renderAll(); return; }
     nextSegment(); renderAll(); playNext();
   }
-  function nextSegment() { const g = L.segs[L.segAt++]; L.seg = g; L.beats = M().plan(g.events, L.nm); L.beatAt = 0; }
-  function finishSegment() { L.view = L.seg.view; L.disp = dispFrom(L.view); L.tl = L.seg.tl; } // authoritative state at that point
+  function nextSegment() { const g = L.segs[L.segAt++]; L.seg = g; L.beats = M().plan(g.events, L.nm, { group: grouped() }); L.beatAt = 0; }
+  function finishSegment() { L.view = L.seg.view; L.disp = dispFrom(L.view); L.tl = L.seg.tl; if (VM()) L.fx = VM().fromView(L.view); } // authoritative state at that point
   function playNext() {
     if (!L || !L.playing) return;
     while (L.beatAt >= L.beats.length) { finishSegment(); if (L.segAt >= L.segs.length) return endPlayback(); nextSegment(); renderTeams(); renderTimeline(); renderSub(); }
@@ -227,7 +250,7 @@
   function applyBeat(b) {
     const flash = new Set();
     for (const e of b.events) {
-      L.chain.feed(e); applyDisp(e);
+      L.chain.feed(e); applyDisp(e); if (L.fx) VM().reduce(L.fx, e);
       if (e.type === 'turn_start') { L.curActor = e.actor; L.curExtra = false; } else if (e.type === 'turn_end') L.curActor = null;
       else if (e.type === 'extra_turn_start') { L.curActor = e.actor; L.curExtra = true; } else if (e.type === 'extra_turn_end') L.curExtra = false;
       const line = M().logLine(e, L.nm);
@@ -236,19 +259,21 @@
     }
     if (b.compressed) L.log.push({ t: b.events[b.events.length - 1].t, cls: 'chain', text: `… ${b.compressed} more reactions (compressed; chain length ${L.chain.length})` });
     if (L.log.length > 4000) L.log.splice(0, L.log.length - 4000);
-    L.beat = b.compressed ? `chain ×${L.chain.length} (fast-forward)` : (b.lines[0] ? b.lines[0].text : '');
+    L.beat = b.compressed ? `chain ×${L.chain.length} (fast-forward)` : (b.lines[0] ? b.lines[0].text : '') + (b.lines.length > 1 ? ` (+${b.lines.length - 1})` : '');
     renderTeams(flash); renderChain(); renderLog(); renderDock();
+    if (L.bv && !L.skipping) L.bv.play(VM().cuesFor(b.events, { actionOf: id => VM().actionStyle(window.PVE.actions.REGISTRY[id]) }), b.compressed ? 0 : VM().windowMs(b.delay, L.speed));
   }
   // Skip: everything already resolved is shown at once — up to the next decision (for the player: their own completed
   // action state, since the engine stops there until End Turn)
   function skipPlayback() {
-    stopPlayback();
+    stopPlayback(); if (L.bv) L.bv.cancel(); L.skipping = true;
     while (L.playing) { while (L.beatAt < L.beats.length) { L.playing.done++; applyBeat(L.beats[L.beatAt++]); } finishSegment(); if (L.segAt >= L.segs.length) break; nextSegment(); }
+    L.skipping = false;
     endPlayback();
   }
   function endPlayback() {
     stopPlayback(); L.playing = null; L.beat = '';
-    L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = L.s.battle.timeline(12); // authoritative engine state
+    L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = L.s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); // authoritative engine state
     if (L.s.st.status === 'decision') { L.curActor = L.s.st.request.actor; L.curExtra = !!L.s.st.request.extra; }
     renderAll();
     if (L.s.st.status === 'decision' && M().autoDecision(L.s)) advanceLoop(); // auto-play switched on during playback
@@ -290,6 +315,7 @@
   function renderTeams(flash) {
     const v = Object.assign({}, L.playing ? L.view : L.afterView || L.view);
     v.pendingActor = !L.playing && L.s.st.status === 'decision' ? L.s.st.request.actor : null;
+    if (L.bv) { L.bv.render({ view: v, disp: L.disp, fx: L.fx || {}, cur: L.playing ? L.curActor : null, pending: v.pendingActor, targets: L.sel && L.sel.targetsFlat, selected: L.sel && L.sel.targets }); return; }
     for (const side of ['A', 'B']) {
       const list = v.actors.filter(a => a.side === side), el = $('#clab' + side); if (!el) continue;
       el.classList.toggle('cbl-dense', list.length > 6);
@@ -412,6 +438,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (c === 'back') return back();
     if (c === 'rseed') { L.seed = 1 + Math.floor(Math.random() * 99999); const i = $('#clabSeed'); if (i) i.value = L.seed; return; }
     if (c === 'preset') return start(k, readSeed());
+    if (c === 'mode') return setMode(k);
     if (c === 'determinism') return runDeterminism();
     if (c === 'importReplay') return importSheet();
     if (c === 'sheetClose') return closeSheet();
@@ -438,6 +465,14 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (c === 'auto1') { const s = L.s, side = s.st.request.actor[0]; const d = s.ai[side](Object.assign({ actorSide: side }, s.st.request), s.battle.view()); return submit(d); }
   }
 
+  // switch Technical ↔ Battle View at a safe boundary (not while playback runs): same session, same events and state
+  function setMode(k) {
+    if (!L || !['battle', 'technical'].includes(k)) return false;
+    if (L.screen === 'chooser') { L.mode = lastMode = k; showChooser(); return true; }
+    if (L.playing) { host.toast && host.toast('Switch the view after the playback (or Skip first).', 'bad'); return false; }
+    L.mode = lastMode = k; closeSheet(); layout(); L.fx = VM() ? VM().fromView(L.afterView || L.view) : null; renderAll(); return true;
+  }
+
   /* ---------------- sheets ---------------- */
   function sheet(html) { closeSheet(); const d = document.createElement('div'); d.className = 'clab-sheet'; d.id = 'clabSheet'; d.innerHTML = `<div>${html}</div>`; d.addEventListener('click', e => { if (e.target === d) closeSheet(); }); L.root.appendChild(d); L.sheet = d; }
   function closeSheet() { if (L && L.sheet) { L.sheet.remove(); L.sheet = null; } }
@@ -446,6 +481,8 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     sheet(`<h3>${esc(s.preset.title)} · seed ${s.seed}</h3><p class="clab-p">${esc(s.preset.goal)}</p>
       <div class="clab-row"><button class="clab-btn" data-c="restart">Restart (same seed)</button><button class="clab-btn" data-c="newseed">New seed</button><button class="clab-btn" data-c="replay">Watch replay</button></div>
       <div class="clab-row" style="margin-top:6px"><button class="clab-btn" data-c="verify">Verify replay</button><button class="clab-btn" data-c="export">Copy diagnostics + replay</button><button class="clab-btn${s.auto.A ? ' cbl-on' : ''}" data-c="autoA">Auto-play team A: ${s.auto.A ? 'on' : 'off'}</button></div>
+      <div class="clab-row" style="margin-top:6px"><span class="clab-p" style="margin:0">View</span><span class="clab-seg" role="group" aria-label="Presentation"><button data-c="mode" data-k="battle" class="${L.mode === 'battle' ? 'cbl-on' : ''}" ${L.playing ? 'disabled' : ''}>Battle View</button><button data-c="mode" data-k="technical" class="${L.mode === 'technical' ? 'cbl-on' : ''}" ${L.playing ? 'disabled' : ''}>Technical View</button></span></div>
+      ${L.playing ? '<p class="clab-p"><small>The view can be switched at a decision point (after playback, or press Skip first). Switching never changes the battle.</small></p>' : ''}
       <div class="clab-row" style="margin-top:6px"><button class="clab-btn" data-c="back">Presets</button><button class="clab-btn" data-c="sheetClose">Close</button></div>
       <p class="clab-p">Engine time for the last decisions: ${esc(perfText())}</p>`);
   }
@@ -579,7 +616,8 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
       state: () => L && { screen: L.screen, preset: L.s && L.s.preset.id, seed: L.s && L.s.seed, status: L.s && L.s.st.status, request: L.s && L.s.st.request && { actor: L.s.st.request.actor, slot: L.s.st.request.slot, t: L.s.st.request.t, extra: L.s.st.request.extra, used: L.s.st.request.used, canEnd: L.s.st.request.canEnd, complete: L.s.st.request.complete },
         playing: !!L.playing, beats: L.beats ? L.beats.length : 0, beatAt: L.beatAt, sheet: !!L.sheet, sel: L.sel && { action: L.sel.action, targets: L.sel.targets }, log: L.log.length, listeners: L.listeners.length, speed: L.speed, auto: L.s && L.s.auto, chain: L.chain && { length: L.chain.length, left: L.chain.left, last: L.chain.last } },
       start: (p, seed) => L && start(p, seed), decide: d => L && !L.playing && L.s && L.s.st.status === 'decision' && (submit(d), true), view: () => L && L.s && L.s.battle.view(), skip: () => L && L.playing && skipPlayback(), fingerprint: () => L && L.s && L.s.battle.fingerprint(), record: () => L && L.s && L.s.battle.record(),
-      determinism: () => L && M().determinism(window.CombatLabExpected), tip: () => Tip.state(), segments: () => L && L.segs ? L.segs.length : 0, curActor: () => L && L.curActor, measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),
+      determinism: () => L && M().determinism(window.CombatLabExpected), tip: () => Tip.state(),
+      mode: () => L && L.mode, setMode: k => L && setMode(k), bv: () => L && L.bv && L.bv.stats(), fx: () => L && L.fx && JSON.parse(JSON.stringify(L.fx)), costumes: () => L && L.costumes, segments: () => L && L.segs ? L.segs.length : 0, curActor: () => L && L.curActor, measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),
     },
   };
 })();

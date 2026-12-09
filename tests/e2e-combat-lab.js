@@ -1,4 +1,4 @@
-// Combat Laboratory (Phase 4E-1, developer-only) in headless Chromium with touch input, on the shared game code.
+// Combat Laboratory (Phase 4E-1, developer-only) — TECHNICAL VIEW — in headless Chromium with touch input, on the shared game code.
 // NOT a phone or Android WebView test (the emulator step and the owner's phone checklist cover those). Covers:
 //   • reachable only through Settings → Developer & testing when the tools are unlocked; refused during a battle;
 //     refused with DEV_TOOLS forced off even when the lab scripts are injected and opened directly
@@ -74,6 +74,11 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   const chooser = await page.evaluate(() => ({ opts: document.querySelectorAll('#clab [data-c="preset"]').length, txt: document.querySelector('#clab').innerText }));
   ok(chooser.opts === 7 && /synthetic test presets/i.test(chooser.txt) && (chooser.txt.match(/TEST PRESET/g) || []).length === 7 && /Nothing here is saved/.test(chooser.txt), 'chooser: 7 presets, each labelled TEST PRESET; synthetic and memory-only nature stated');
   await shot(page, 'chooser-412');
+  // 4E-1V: the chooser offers Battle View (default) and Technical View; this test covers the Technical View
+  // (tests/e2e-combat-lab-visual.js covers the Battle View on the same engine)
+  ok(await page.evaluate(() => window.CombatLab.debug.mode()) === 'battle' && !!(await page.$('#clab [data-c="mode"][data-k="technical"]')), 'chooser: View choice offered, Battle View by default');
+  await page.tap('#clab [data-c="mode"][data-k="technical"]');
+  ok(await page.evaluate(() => window.CombatLab.debug.mode()) === 'technical', 'chooser: Technical View selected by touch');
 
   /* ===== 2. a manual turn by touch ===== */
   await page.fill('#clabSeed', '7');
@@ -325,7 +330,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     ({ ctx, page } = await open(vp));
     await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devUnlocked = true; S.settings.devOpen = true; window.__snapmon.actions.settings(); });
     await page.tap('#combatLabCard [data-act="combatLab"]'); await page.waitForFunction(() => window.CombatLab && window.CombatLab.isOpen());
-    await page.evaluate(() => window.CombatLab.debug.start('swarm', 2)); await waitIdle(page);
+    await page.evaluate(() => { window.CombatLab.debug.setMode('technical'); window.CombatLab.debug.start('swarm', 2); }); await waitIdle(page);
     const lay = await page.evaluate(() => { const root = document.getElementById('clab'), main = document.getElementById('clabMain'), dock = document.getElementById('clabDock').getBoundingClientRect();
       const over = [...root.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !el.closest('.clab-tl'); }).map(el => el.className).slice(0, 5);
       main.scrollTop = 10000; const scrolled = main.scrollTop;

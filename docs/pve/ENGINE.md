@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-09: **engine 0.8.0-4E1; Phase 4E-1 consolidated revision after the build-34 phone test (D-047–D-056: Q8–Q11 settled, mandatory End Turn, seeded tie priority, lab presentation), waiting for the owner gate.**
+Status 2026-12-09: **engine 0.9.0-4E1; Phase 4E-1 corrections after the build-35 phone test (D-057 functional status principle, D-058 explanations) plus the presentation-only 4E-1V Battle View (D-059), waiting for the owner gate.** (Before: 0.8.0-4E1, consolidated revision D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -236,7 +236,28 @@ magnitude, type, charges.
 - **Remaining budget:** Poison = Σ per stack potency × its own remaining ticks (D-048); a converted (scheduled) Burn/Shock = Σ of its remaining scheduled packets; Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
   Bleed = Σ of its decay sequence.
 - **Removal reasons:** expiry (`status_expire`), cleanse, dispel, consume, transfer, replacement, depleted, convert,
-  defeat (`effects_cleared` with a snapshot).
+  exhausted (D-057), defeat (`effects_cleared` with a snapshot).
+- **Functional status principle (D-057, engine 0.9.0):** `functional(e)` — a schedule has a future positive packet
+  within its lifetime; a Bleed pool > 0; Poison has stacks; Barrier / Taunt / interception have charges; every other
+  effect (conditional, protective, control, resource) is functional while active. Consequences:
+  - apply: a schedule is trimmed to the packets that fit the duration (ticks × interval), trailing zero packets are
+    dropped, the duration becomes packets × interval; an all-zero schedule is not applied (`status_ignored` `empty`);
+  - finite merge: the merged schedule is trimmed the same way; nothing left → removed as `exhausted`;
+  - tick: once a schedule's last positive packet has resolved the effect is removed at once (`status_remove`
+    `exhausted`) — no empty ticks, no status left until a later expiry;
+  - extend: a finite schedule is NOT extended (`status_ignored` `finite_schedule`; an exhausted one `exhausted`) — the
+    conservative policy until an authored mechanic defines extra packets; ordinary ticking effects still gain ticks;
+  - copy / transfer / convert / detonate of a non-functional effect: declined (`status_ignored` `exhausted`), nothing
+    consumed; copy / transfer carry only `packetsLeft` of a schedule (never the potency as a fallback); a ticking
+    payload with less than one interval left, or Poison cohorts with less than one interval left, are not carried
+    (`no_packets` when nothing remains; the original stays);
+  - detonate with remaining budget 0: `effect_skipped` `no_budget`, the effect is kept;
+  - a zero intermediate packet before a later positive packet is not exhaustion (the later packet still ticks and
+    still counts for detonation).
+  - Open owner question Q12 (§16): an ordinary Burn refreshed past its last possible tick, or a Poison cohort, keeps its
+    approved duration (D-010 / D-048) with a final interval without a tick.
+- **Defaults for explanations:** `effects.defaults(P)` returns the same `bp(kind)` / `duration(kind)` that `install`
+  uses, so the lab's explanations (D-058) never hold a second copy of the numbers.
 
 ## 9. Protection
 
@@ -310,7 +331,7 @@ magnitude, type, charges.
 | Attacks | `attack_initiated` (attempt; `called`), `hit` (chance_bp, crit), `avoided`, `critical_hit` |
 | Protection | `intercept`, `barrier_block`, `shield_absorb` (grants), `shield_break`, `shield_gain` / `shield_overflow` / `shield_expire` |
 | Damage and healing | `damage` (only positive HP loss: amount, absorbed, actual, overkill, direct, source, damage_type, marked), `heal`, `overheal`, `defeat` (+ marks), `effects_cleared` |
-| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty), `status_stack_expire` (Poison cohort, D-048), `detonate` |
+| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty / finite_schedule / exhausted / no_packets; D-057), `status_stack_expire` (Poison cohort, D-048), `detonate` |
 | Resources and timeline | `resource_gain` / `resource_spend` / `resource_transfer`, `energy_gain` / `energy_spend` / `energy_transfer`, `rate_change`, `gauge_shift`, `gauge_shift_blocked`, `gauge_paused` / `gauge_resumed` |
 | Chain | `reaction`, `reaction_skip`, `reserve_release`, `called_attack`, `extra_turn_start` / `extra_turn_end` |
 | Turns and roots | `end_turn_chosen` (End Turn with the Quick Action unused; D-046), `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
@@ -366,7 +387,15 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 ## 16. Questions for the owner
 
 Answered at the 4B gate: Q1 → D-038, Q2 → D-040 (deferred to 4D), Q3 → D-041, Q4 → D-042, Q5–Q7 → D-043.
-Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, Q11 → D-051. **No open engine question.**
+Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, Q11 → D-051.
+
+**Open (2026-12-09, D-057): Q12 — ordinary-effect tails.** An ORDINARY Burn refreshed to max(remaining, new) can end
+after its last possible tick (e.g. last tick 350, expiry 400), and a Poison cohort can too. D-057 removes exhausted
+FINITE schedules at once; the ordinary durations are approved rules (D-010, D-048), so they were kept. Copy, transfer
+and detonation of such a tail already create no damage. Question: should an ordinary effect also end at its last
+possible tick (shorter visible duration, otherwise identical), or keep its approved expiry?
+**Proposal awaiting review:** the conservative `finite_schedule` decline of generic extensions (D-057); an authored
+extension rule with extra packets is defined with that ability.
 
 Deferred (not blockers): Alchemical Poison/Bleed conversion normalization (Phase 4D, owner review first); stronger Taunt
 variants that forbid Quick Actions (design possibility, D-051); authored abilities that extend or add damage to a finite

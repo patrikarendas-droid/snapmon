@@ -1,0 +1,240 @@
+// Combat Laboratory — BATTLE VIEW (Phase 4E-1V, developer-only) in headless Chromium with touch input, on the shared
+// game code and the same engine as the Technical View. NOT a phone or Android WebView test. Covers:
+//   • Battle View is the default view; synthetic actors wear real catalogue appearances (pixel sprites rendered by the
+//     game's own makeDNA/renderSprite into a lab-local cache) with a visible "not final art" note
+//   • a manual turn by TAP on the battlefield (choose action → tap the highlighted enemy → Confirm), draft animations
+//     (bounded transient pool), overlays = engine state at rest, Skip and hidden-page cancel every transient visual
+//   • playback integrity: the same decisions give the same fingerprint in Battle View, Technical View and Node
+//   • switching views at rest keeps the session; hold-to-read tooltips on status icons; reduced motion
+//   • layout at 412 / 360 / 320 px (boss + 15-foe swarm): no horizontal overflow, field and dock visible
+//   • a placeholder (non-catalogue, non-pixel) descriptor renders through the same seam
+//   • Back + teardown leave no layer, style or listener; save isolation: storage + backup code unchanged
+// Usage: node tests/e2e-combat-lab-visual.js <index.html URL> <screenshot dir>
+'use strict';
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const E = require('../src/pve/index.js'), M = require('../src/combat-lab/model.js');
+const [URL_, outDir0] = process.argv.slice(2);
+const URL = URL_ || 'http://localhost:8765/index.html', outDir = path.join(outDir0 || 'shots', 'combat-lab-visual');
+fs.mkdirSync(outDir, { recursive: true });
+const errors = [];
+const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
+
+(async () => {
+  const b = await chromium.launch();
+  const pageErrors = [];
+  async function open(vp, opts = {}) {
+    const ctx = await b.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, opts.ctx || {}));
+    await ctx.addInitScript(() => {
+      window.__ls = 0;
+      for (const T of [window, document]) { const add = T.addEventListener.bind(T), rem = T.removeEventListener.bind(T); T.addEventListener = (...a) => { window.__ls++; return add(...a); }; T.removeEventListener = (...a) => { window.__ls--; return rem(...a); }; }
+    });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => pageErrors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') pageErrors.push('console: ' + m.text()); });
+    await page.goto(URL); await page.waitForFunction(() => window.__snapmon && window.SnapmonNav);
+    const cdp = await ctx.newCDPSession(page);
+    return { ctx, page, cdp };
+  }
+  const st = page => page.evaluate(() => window.CombatLab && window.CombatLab.debug.state());
+  const shot = (page, name) => page.screenshot({ path: path.join(outDir, name + '.png') });
+  const waitIdle = page => page.waitForFunction(() => { const s = window.CombatLab.debug.state(); return s && !s.playing; }, null, { timeout: 60000 });
+  const skipAll = async page => { await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); };
+  const openLab = async page => {
+    await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devUnlocked = true; S.settings.devOpen = true; window.__snapmon.actions.settings(); });
+    await page.tap('#combatLabCard [data-act="combatLab"]');
+    await page.waitForFunction(() => window.CombatLab && window.CombatLab.isOpen(), null, { timeout: 10000 });
+  };
+  const SNAP = () => {
+    const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+    const strip = s => { const c = JSON.parse(s); delete c.lastTick; delete c.hp; return JSON.stringify(c); };
+    const out = {}; for (const k of Object.keys(ls).sort()) out[k] = k === 'snapmon.save.v1' ? strip(ls[k]) : ls[k];
+    return JSON.stringify({ keys: Object.keys(ls).sort(), out, code: exportSave(window.__snapmon.S).length });
+  };
+  const SEED = () => {
+    const S = freshState(); S.level = 5; S.coins = 777; S.hunterName = 'Visual Tester';
+    for (const [obj, r] of [['mug', 'common'], ['teddy', 'legendary']]) { const m = createMonster(S, { obj, rarity: r, word: OBJECTS[obj].name }); m.id = 'seed_' + obj; S.monsters.push(m); }
+    S.hp = hunterStats(S).maxHp; window.__snapmon.S = S; saveState(S); render();
+  };
+  const fieldInfo = page => page.evaluate(() => {
+    const f = document.getElementById('cbvField'); if (!f) return null;
+    const cards = [...f.querySelectorAll('.cbv-a')], imgs = [...f.querySelectorAll('.cbv-img')];
+    return { cards: cards.length, ids: cards.map(c => c.dataset.id), imgsOk: imgs.filter(i => i.complete && i.naturalWidth > 0).length, px: f.querySelectorAll('.cbv-img.cbv-px').length,
+      note: (f.querySelector('.cbv-note') || {}).textContent || '', subs: [...f.querySelectorAll('.cbv-sub')].map(s => s.textContent),
+      ovs: [...f.querySelectorAll('.cbv-ov[data-kind]')].map(o => o.closest('.cbv-a').dataset.id + ':' + o.dataset.kind).sort(),
+      bars: [...f.querySelectorAll('.cbv-bar')].filter(x => x.getBoundingClientRect().height >= 4).length };
+  });
+
+  /* ===== 1. default view, costumes, field ===== */
+  let { ctx, page, cdp } = await open({ width: 412, height: 870 });
+  await page.evaluate(SEED);
+  await page.evaluate(() => { const S = window.__snapmon.S; S.settings.devUnlocked = true; S.settings.devOpen = true; saveState(S); persist(true); });
+  const snap0 = await page.evaluate(SNAP), ls0 = await page.evaluate(() => window.__ls);
+  await openLab(page);
+  ok(await page.evaluate(() => window.CombatLab.debug.mode()) === 'battle' && /Battle View/.test(await page.textContent('#clab')), 'Battle View is the default presentation; the chooser offers the View choice');
+  await page.fill('#clabSeed', '7');
+  await page.tap('#clab [data-c="preset"][data-k="basics"]'); await waitIdle(page);
+  let fi = await fieldInfo(page);
+  ok(fi && fi.cards === 4 && fi.imgsOk === 4 && fi.px === 4, `battlefield shows 4 actors with rendered pixel sprites (${fi && fi.imgsOk} loaded)`);
+  ok(/real SnapMon appearances/.test(fi.note) && /not PvE builds or final art/.test(fi.note), 'the field says these are synthetic test combatants wearing real appearances, not final art');
+  ok(fi.subs.every(s => / · (Common|Uncommon|Rare|Epic|Legendary)$/.test(s)), `each actor names its catalogue appearance + rarity (${fi.subs.join(' | ')})`);
+  ok(fi.bars === 4, 'every actor shows an HP bar');
+  const cost = await page.evaluate(() => window.CombatLab.debug.costumes());
+  ok(Object.values(cost).every(c => c.source === 'snapmon-catalogue' && c.obj), 'costumes come from the catalogue appearance provider');
+  ok(await page.evaluate(() => !!document.getElementById('cbv-style') && !document.getElementById('clabTL') === false), 'battle layout: field + chain + timeline + log');
+  await shot(page, 'battle-basics-412');
+
+  /* ===== 2. a manual turn by tap on the battlefield, draft animations, bounded pool ===== */
+  await page.tap('#clab .clab-act[data-k="basic"]');
+  const hl = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-tgt')].map(c => c.dataset.id));
+  ok(hl.length === 2 && hl.every(id => id[0] === 'B'), `choosing Basic attack highlights the legal enemy actors on the field (${hl})`);
+  await page.tap('#cbvField .cbv-a[data-id="B1"]');
+  const seld = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-sel')].map(c => c.dataset.id));
+  ok(seld.length === 1 && seld[0] === 'B1', 'tapping an enemy on the field selects it as the target');
+  await page.tap('#clab [data-c="confirm"]');
+  let maxT = 0, maxA = 0, sawNum = false, shotMid = false;
+  for (let i = 0; i < 40; i++) {
+    const s = await page.evaluate(() => ({ bv: window.CombatLab.debug.bv(), playing: window.CombatLab.debug.state().playing, num: !!document.querySelector('#cbvFx .cbv-t-num') }));
+    maxT = Math.max(maxT, s.bv.transient); maxA = Math.max(maxA, s.bv.animations); sawNum = sawNum || s.num;
+    if (s.num && !shotMid) { await shot(page, 'battle-hit-412'); shotMid = true; }
+    if (!s.playing) break; await page.waitForTimeout(60);
+  }
+  ok(maxT > 0 && sawNum, `the attack plays a draft animation with floating damage numbers (max ${maxT} transient elements)`);
+  ok(maxT <= 64 && maxA <= 200, `transient visuals stay bounded (pool ≤ 64; seen ${maxT}, ${maxA} animations)`);
+  await waitIdle(page); await page.waitForTimeout(900);
+  let bvs = await page.evaluate(() => window.CombatLab.debug.bv());
+  ok(bvs.transient === 0 && bvs.timers === 0 && bvs.animations === 0, 'at rest no transient element, timer or animation is left');
+
+  /* ===== 3. DoT preset: overlays at rest = engine state; Skip cancels; tooltips on status icons ===== */
+  await page.evaluate(() => window.CombatLab.debug.start('dot', 5)); await waitIdle(page);
+  await page.tap('#clab [data-c="menu"]'); await page.tap('#clab [data-c="autoA"]');
+  let skipChecked = false, statusShot = false;
+  for (let i = 0; i < 60; i++) {
+    const s = await st(page); if (s.status === 'ended' && !s.playing) break;
+    if (s.playing && !skipChecked) {
+      await page.waitForTimeout(250);
+      if ((await page.evaluate(() => window.CombatLab.debug.bv().transient)) > 0) {
+        await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page);
+        bvs = await page.evaluate(() => window.CombatLab.debug.bv());
+        ok(bvs.transient === 0 && bvs.timers === 0 && bvs.animations === 0, 'Skip cancels every transient animation, timer and element at once');
+        skipChecked = true;
+      }
+    }
+    const idle = await page.evaluate(() => { const s = window.CombatLab.debug.state(); return !s.playing; });
+    if (idle) {
+      const cmp = await page.evaluate(() => { const v = window.CombatLab.debug.view(), want = []; for (const a of v.actors) if (a.alive) for (const k of new Set(a.effects.map(e => e.kind))) want.push(a.id + ':' + k);
+        const got = [...document.querySelectorAll('#cbvField .cbv-ov[data-kind]')].map(o => o.closest('.cbv-a').dataset.id + ':' + o.dataset.kind);
+        return { want: want.sort(), got: got.sort() }; });
+      const ovOk = cmp.got.every(x => cmp.want.includes(x)) && cmp.want.every(x => cmp.got.includes(x) || cmp.got.filter(g => g.startsWith(x.split(':')[0] + ':')).length >= 5);
+      if (!ovOk) { ok(false, `overlays at rest match the engine state (want ${cmp.want} got ${cmp.got})`); break; }
+      if (cmp.want.length && !statusShot) { await shot(page, 'battle-status-412'); statusShot = true; }
+    }
+    await page.waitForTimeout(120);
+    if ((await st(page)).playing) await skipAll(page);
+  }
+  ok(skipChecked, 'Skip was exercised during an animated beat');
+  ok(statusShot, 'persistent status overlays appeared and matched the engine state at every rest point');
+  // view switch at rest: same session, same state
+  const fpBattle = await page.evaluate(() => window.CombatLab.debug.fingerprint()), tB = await page.evaluate(() => window.CombatLab.debug.view().t);
+  await page.tap('#clab [data-c="menu"]'); await page.tap('#clab [data-c="mode"][data-k="technical"]');
+  ok(await page.evaluate(() => window.CombatLab.debug.mode()) === 'technical' && !!(await page.$('#clabTL')) && !(await page.$('#cbvField')) && await page.evaluate(() => window.CombatLab.debug.fingerprint()) === fpBattle && await page.evaluate(() => window.CombatLab.debug.view().t) === tB,
+    'switching to Technical View at rest keeps the same session and state (no battlefield, same fingerprint)');
+  await page.evaluate(() => window.CombatLab.debug.setMode('battle'));
+
+  /* ===== 4. playback integrity: Battle View = Technical View = Node ===== */
+  const runAuto = async (mode, preset, seed) => {
+    await page.evaluate(([m, p, sd]) => { window.CombatLab.debug.setMode(m); window.CombatLab.debug.start(p, sd); }, [mode, preset, seed]); await waitIdle(page);
+    await page.tap('#clab [data-c="menu"]'); await page.tap('#clab [data-c="autoA"]');
+    for (let i = 0; i < 80 && ((await st(page)).status !== 'ended' || (await st(page)).playing); i++) { await page.waitForTimeout(i % 4 ? 30 : 400); if ((await st(page)).playing) await skipAll(page); }
+    return page.evaluate(() => ({ fp: window.CombatLab.debug.fingerprint(), rec: window.CombatLab.debug.record(), st: window.CombatLab.debug.state().status }));
+  };
+  for (const [p, sd] of [['prism', 2], ['boss', 4]]) {
+    const vb = await runAuto('battle', p, sd), vt = await runAuto('technical', p, sd);
+    const node = E.sim.replay(vb.rec, M.profile());
+    ok(vb.st === 'ended' && vb.fp === vt.fp && node.ok && node.fingerprint === vb.fp, `${p} seed ${sd}: Battle View, Technical View and Node give the same fingerprint (${vb.fp})`);
+  }
+  await page.evaluate(() => window.CombatLab.debug.setMode('battle'));
+
+  /* ===== 5. hold-to-read on a status icon ===== */
+  { await page.evaluate(() => window.CombatLab.debug.start('dot', 5)); await waitIdle(page);
+    let found = null;
+    for (let i = 0; i < 12 && !found; i++) {
+      found = await page.evaluate(() => { const e = document.querySelector('#cbvField .cbv-ic[data-tip]'); return e ? e.getAttribute('data-tip') : null; });
+      if (found) break;
+      const s = await st(page); if (s.status !== 'decision') break;
+      await page.tap('#clab [data-c="auto1"]'); await waitIdle(page);
+    }
+    ok(!!found, `a status icon on the field carries a tooltip (${found})`);
+    if (found) {
+      const r = await page.evaluate(sel => { const e = document.querySelector(sel); e.scrollIntoView({ block: 'nearest' }); return e.getBoundingClientRect().toJSON(); }, `#cbvField .cbv-ic[data-tip="${found}"]`);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), id: 1 }] });
+      await page.waitForTimeout(300); const early = await page.evaluate(() => window.CombatLab.debug.tip());
+      await page.waitForTimeout(400); const t = await page.evaluate(() => window.CombatLab.debug.tip()); const txt = await page.evaluate(() => (document.querySelector('#clabTip') || {}).innerText || '');
+      await shot(page, 'battle-tooltip-412');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(100);
+      ok(!early.visible && t.visible && /t=|time units|ends|Finite|potency|per tick|raw/i.test(txt), `holding (450 ms) a status icon opens its complete explanation ("${txt.split('\n')[0]}")`);
+      ok(!(await page.evaluate(() => window.CombatLab.debug.tip())).visible && !(await page.$('#clabSheet')), 'release hides it; the swallowed click opens nothing');
+    }
+    // hidden page cancels transient visuals
+    const s = await st(page);
+    if (s.status === 'decision') { await page.tap('#clab [data-c="auto1"]'); await page.waitForTimeout(200);
+      await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+      const h = await page.evaluate(() => window.CombatLab.debug.bv());
+      await page.evaluate(() => { delete document.hidden; });
+      ok(h.transient === 0 && h.timers === 0 && h.animations === 0, 'a hidden page cancels all transient visuals immediately');
+      await waitIdle(page); }
+  }
+
+  /* ===== 6. Back, teardown, save isolation ===== */
+  await page.evaluate(() => window.SnapmonNav.back());
+  ok((await st(page)).screen === 'chooser', 'Back from the battlefield returns to the presets');
+  await page.evaluate(() => window.SnapmonNav.back()); await page.waitForTimeout(200);
+  ok(await page.evaluate(() => !document.getElementById('clab') && !document.getElementById('clab-style') && !document.getElementById('cbvField') && !document.querySelector('.cbv-t')) && await page.evaluate(() => window.__ls) === ls0,
+    'teardown: no lab layer, no battlefield, no transient element, no leftover window/document listeners');
+  ok(await page.evaluate(SNAP) === snap0, 'save isolation: storage and backup code unchanged by every Battle View action');
+  await ctx.close();
+
+  /* ===== 7. layout 412 / 360 / 320, boss + swarm; reduced motion at 320 ===== */
+  for (const vp of [{ width: 412, height: 870 }, { width: 360, height: 740 }, { width: 320, height: 568 }]) {
+    const reduce = vp.width === 320;
+    ({ ctx, page } = await open(vp, reduce ? { ctx: { reducedMotion: 'reduce' } } : {}));
+    await openLab(page);
+    for (const p of ['boss', 'swarm']) {
+      await page.evaluate(p => window.CombatLab.debug.start(p, 2), p); await waitIdle(page);
+      const lay = await page.evaluate(() => { const root = document.getElementById('clab'), f = document.getElementById('cbvField').getBoundingClientRect(), dock = document.getElementById('clabDock').getBoundingClientRect();
+        const over = [...root.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !el.closest('.clab-tl') && !el.closest('#cbvFx'); }).map(el => el.className).slice(0, 5);
+        const cards = [...document.querySelectorAll('#cbvField .cbv-a')].map(c => c.getBoundingClientRect()), inside = cards.every(r => r.left >= f.left - 1 && r.right <= f.right + 1);
+        return { over, inside, n: cards.length, fieldH: f.height, dockTop: dock.top, h: innerHeight, sw: document.documentElement.scrollWidth, w: innerWidth }; });
+      ok(lay.over.length === 0 && lay.sw <= lay.w && lay.inside, `${vp.width}px ${p}: no horizontal overflow; all ${lay.n} actors inside the field` + (lay.over.length ? ' — ' + lay.over.join(', ') : ''));
+      ok(lay.fieldH > 150 && lay.fieldH < lay.h * 0.8 && lay.dockTop < lay.h, `${vp.width}px ${p}: field ${Math.round(lay.fieldH)} px leaves the action dock on screen`);
+      await shot(page, `battle-${p}-${vp.width}`);
+    }
+    if (reduce) {
+      await page.tap('#clab [data-c="auto1"]'); let maxA = 0, bob = 0;
+      for (let i = 0; i < 30; i++) { const s = await page.evaluate(() => ({ a: window.CombatLab.debug.bv().animations, p: window.CombatLab.debug.state().playing })); maxA = Math.max(maxA, s.a); if (!s.p) break; await page.waitForTimeout(80); }
+      bob = await page.evaluate(() => document.querySelectorAll('#cbvField .cbv-bob').length);
+      ok(bob === 0 && maxA <= 24, `reduced motion: no idle bob, no lunges/shakes/particles (max ${maxA} simple fades)`);
+      await waitIdle(page);
+    }
+    await ctx.close();
+  }
+
+  /* ===== 8. the descriptor seam: a placeholder (non-catalogue, non-pixel) actor ===== */
+  ({ ctx, page } = await open({ width: 360, height: 740 }));
+  await openLab(page);
+  const ph = await page.evaluate(() => {
+    const BV = window.CombatLabBattleView, VM = window.CombatLabVisualModel, host = document.createElement('div'); document.body.appendChild(host);
+    const view = { t: 0, actors: [{ id: 'A1', side: 'A', name: 'Hero', hp: 10, maxHp: 10, energy: 0, alive: true, effects: [], shield: 0 }, { id: 'B1', side: 'B', name: 'Test creature', hp: 10, maxHp: 10, energy: 0, alive: true, effects: [], shield: 0 }] };
+    const inst = BV.mount(host, { view, costumes: { A1: { source: 'snapmon-catalogue', obj: 'owl', rarity: 'epic', role: 'hero', scale: 1, label: 'Hero' }, B1: { source: 'placeholder', label: 'Test creature', aspect: 1.5, scale: 1 } } });
+    const st = inst.stats(); const img = host.querySelector('[data-id="B1"] .cbv-img');
+    const r = { a: st.descriptors.A1, b: st.descriptors.B1, px: img.classList.contains('cbv-px'), svg: /^data:image\/svg/.test(img.getAttribute('src')) };
+    inst.destroy(); host.remove(); return r;
+  });
+  ok(ph.a.source === 'snapmon-catalogue' && ph.b.source === 'placeholder' && !ph.b.pixelated && !ph.px && ph.svg, 'a placeholder actor (vector, not pixelated) renders through the same descriptor seam beside a catalogue sprite');
+  await ctx.close();
+
+  ok(pageErrors.length === 0, 'no page errors' + (pageErrors.length ? ': ' + pageErrors.slice(0, 5).join(' | ') : ''));
+  await b.close();
+  console.log(errors.length ? `\n${errors.length} Battle View browser check(s) FAILED` : '\nall Battle View browser checks passed');
+  process.exit(errors.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
