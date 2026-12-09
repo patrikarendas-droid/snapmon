@@ -36,9 +36,9 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   `src/pve`/`src/combat-lab`; emulator determinism `20b5241acd44e5e6` = Node, V01 sampled. (Run 37: test bug, see log.)
 - **Phone evidence:** builds 34 and 35 Determinism check MATCH 14/14 = Node on the owner's phone (2026-12-09; 183 /
   234 ms). Build 36: partially played (Battle View "looks good so far"; numbers vanished too fast → V01), no
-  determinism result. Next build (engine 0.10.0-4E1): needs phone check; expected digest `20b5241acd44e5e6`.
-- **Owner still to test:** the quickfix build — 2 s feedback with rapid hits, status expiry/overlays, conversion,
-  extension, both views, End Turn, boss/swarm, heat; sustained play.
+  determinism result. Build 38 (engine 0.10.0-4E1): needs phone check; expected digest `20b5241acd44e5e6`.
+- **Owner still to test:** build 38 — 2 s feedback, status expiry, conversion, extension, both views, End Turn,
+  boss/swarm, heat.
 - **Deferred (milestone · prerequisite):** Alchemical Poison/Bleed conversion (4D · owner review of the exact policy);
   stronger Taunt variants (future design); primaryEffect review before Resonant Relic (4D); legacy object IDs (Phase
   6); called-attack eligibility, authored exceptions, full registry balance/combination and cross-root stress tests
