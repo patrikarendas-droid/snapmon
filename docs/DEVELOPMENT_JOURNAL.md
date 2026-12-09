@@ -17,7 +17,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `d685fed` (from `aaec121`). Normative
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `80e305f` (from `aaec121`). Normative
   `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-056 (owner
   text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.8.0-4E1**, profile
   `p0@0.2.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
@@ -29,10 +29,10 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   effective stats, grouped timeline, hold-to-read windows. **Settled:** Q1–Q11; no open engine question.
 - **Latest CI/APK:** CI run 35 (`48269743769`) green: fast suite incl. browser `e2e-combat-lab` (End turn, Skip, tooltips in four quadrants, 412/360/320 px), village/nav/save-compat; debug APK build 35; release configuration + unsigned release APK without `src/pve`/`src/combat-lab`; emulator: determinism 14/14 = Node (`cf0e10283a84850a`), real taps for both orders, the turn waits until End turn, real long press shows/hides the window without acting, save unchanged. Artifact `SnapMon-Dev-APK-0.6.0-build-35` — NOT a recovery point.
 - **Phone evidence:** build 34 (engine 0.7.0-4E1) verified by the owner 2026-12-09 — Basics & Energy played, Determinism
-  check MATCH 14/14, digest `4f3dda394271d497` = Node, 183 ms (Android 17, WebView 158). The new build is NOT
-  phone-verified: expected digest `cf0e10283a84850a`.
-- **Owner still to test:** the new build (End Turn flow, turn separation, pacing, stats, timeline, hold-to-read
-  windows, Determinism check) and the six other presets; sustained play and feel.
+  check MATCH 14/14, digest `4f3dda394271d497` = Node, 183 ms (Android 17, WebView 158). Build 35 (engine 0.8.0-4E1)
+  verified the same way 2026-12-09: MATCH 14/14, digest `cf0e10283a84850a` = Node, 234 ms.
+- **Owner still to test:** build 35 gameplay (End Turn flow, turn separation, pacing, stats, timeline, hold-to-read
+  windows) and the six other presets; sustained play and feel.
 - **Deferred (milestone · prerequisite):** Alchemical Poison/Bleed conversion (4D · owner review of the exact policy);
   stronger Taunt variants (future design); primaryEffect review before Resonant Relic (4D); legacy object IDs (Phase
   6); called-attack eligibility, authored exceptions, full registry balance/combination and cross-root stress tests
@@ -164,6 +164,11 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   without `src/pve`/`src/combat-lab`. Report `docs/pve/reports/TIE_PRIORITY_SEEDED_2026-12-09.md`: mirrors 48–53.7 %,
   side-swap gap 4.7 → 1.0–1.4 points, equal-Speed 1v1 max 2 consecutive turns. CI run 35 (`48269743769`) green: fast suite incl. browser `e2e-combat-lab` (End turn, Skip, tooltips in four quadrants, 412/360/320 px), village/nav/save-compat; debug APK build 35; release configuration + unsigned release APK without `src/pve`/`src/combat-lab`; emulator: determinism 14/14 = Node (`cf0e10283a84850a`), real taps for both orders, the turn waits until End turn, real long press shows/hides the window without acting, save unchanged. Phone: new build not tested
   (needs phone check; expected digest `cf0e10283a84850a`). Next: owner phone test + 4E-1 gate; 4C only after approval.
+- **2026-12-09 — Build 35 real-phone determinism verified** (`feature/android-combat-lab` `80e305f`, docs only). Owner ran
+  the lab's Determinism check on build 35 (engine 0.8.0-4E1): MATCH 14/14, digest `cf0e10283a84850a` = Node, 234 ms
+  (Android 17, WebView 158.0.8127.92). A re-run on build 34 before updating gave 14/14 `4f3dda394271d497` in 228 ms.
+  Recorded in `docs/pve/LAB.md` and `ENGINE.md` §16. Gameplay of the revision still being evaluated. Next: owner
+  playtest + 4E-1 approval; 4C only after approval.
 
 ## History volumes
 
