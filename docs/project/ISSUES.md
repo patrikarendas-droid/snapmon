@@ -28,9 +28,14 @@ item from Open to Resolved with the fixing release/build.
 | Real Firebase sign-in on the catalogue-only site | Resolved 2026-11-25 (owner: catalogue works on the live site) | Same origin, no domain change | None. |
 | Rolling back below v0.4.3 shows redesigned new monsters as blobs | Known, documented | `docs/RELEASING.md` | None unless rolling back. |
 | Combat Laboratory (4E-1): responsiveness/feel on the real phone | Open (2026-12-09) | Determinism VERIFIED on the owner's phone for build 34 (`4f3dda394271d497`) and build 35 / engine 0.8.0-4E1 (`cf0e10283a84850a`, 234 ms). Sustained play, the six other presets and the revision's gameplay: owner evaluating. `docs/pve/LAB.md` | Owner playtest. |
+| PvE Q12: ordinary Burn/Poison keep an end interval without a tick | Open (2026-12-09, D-057) | Approved D-010/D-048 durations kept; finite schedules end at their last packet; tails create no damage when copied/transferred/detonated. `docs/pve/ENGINE.md` §16 | Owner decides. |
+| Battle View (4E-1V) feel, readability and heat on the real phone | Open (2026-12-09) | CI/emulator/Chromium evidence only; build 36 needs phone check. `docs/pve/LAB.md` | Owner playtest. |
 | PvE identity needs a canonical `m.obj`; legacy monsters can have none or an inferred one | Open (found 2026-12-08, Phase 4.0b; read-only) | Normal captures are canonical. Null/non-canonical/category-default ids only via v1/v2 saves (backup-code restore), unvalidated stored ids and test-only paths. `docs/pve/OBJECT_ID_INVESTIGATION.md` (combat-lab branch) | Owner decides the integration rule (D-029) before Phase 6; no fix yet. |
 
 ## 6. Resolved issues (with the release that fixed them)
+
+- **Exhausted finite Burn/Shock could be copied, extended, detonated or tick empty; tooltips named effects without
+  explaining them** (owner build-35 review, 2026-12-09) – D-057, D-058; engine 0.9.0-4E1 (`b065781`).
 
 - **PvE open questions Q8–Q11** (conversion merge, carried Poison duration, partial-copy order, Taunt vs Quick Action)
   – settled by the owner 2026-12-09 and implemented: D-047, D-048, D-049, D-051 (engine 0.8.0-4E1, `d685fed`).

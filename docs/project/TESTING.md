@@ -34,3 +34,9 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   mutations; End Turn and waiting-integrity tests; D-053 tie draws incl. a 200-seed "never 3 consecutive turns" check;
   browser hold-to-read tests (four quadrants, release, cancel, scrolling, click suppression). The browser suite can be
   run locally against `file://…/index.html` (no server) except its release-configuration section, which needs http.
+- **4E-1 corrections + 4E-1V Battle View (2026-12-09):** D-057 hand-computed tests in `tests/pve-effects.js` (exhausted
+  finite effects, declined extension, zero intermediate packets, conditional effects); complete-tooltip tests in
+  `tests/combat-lab.js`; `tests/combat-lab-visual.js` (fast suite: costumes, descriptor seam, overlays = engine snapshot,
+  bounded pure cues, grouped beats); `tests/e2e-combat-lab-visual.js` (browser suite: Battle View by touch, 412/360/320
+  px, reduced motion, Battle = Technical = Node fingerprints, teardown, save isolation); emulator step 6f adds a Battle
+  View real-tap battle. Animation feel and heat: needs phone check.
