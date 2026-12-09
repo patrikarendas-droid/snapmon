@@ -261,6 +261,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 > **[v1.1 · D-057]** Functional status principle (2026-12-09): every active effect must still be able to perform its gameplay function. A finite (converted) Burn/Shock ends at its last positive packet; an exhausted effect is never kept, copied, transferred, extended, detonated or converted. A generic extension of a finite schedule is declined (no empty time, no potency fallback) until an authored rule defines extra packets. Conditional, protective, control and resource effects waiting for a valid trigger stay active; a zero intermediate packet before a positive one is not exhaustion (D-057).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-060 · D-061 · D-062]** Build 36 quickfix (2026-12-09): a conversion consumes its source and ADDS its whole finite raw budget to the destination Burn/Shock (aligned with its cadence; supersedes the D-047 strongest-packet merge); ordinary reapplication keeps strongest-wins for the ordinary component only; one tick stays one packet, attributed to its largest contributor (D-060). Periodic effects end right after their final functional tick — no tail after the last tick; each Poison cohort ends at its own last tick (D-061, Q12 closed). An explicit extension of a finite / mixed Burn/Shock adds whole ticks repeating its final remaining tick (D-062, supersedes the D-057 refusal).
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -459,6 +463,18 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | D-059 | Limited developer-only Battle View (4E-1V) on the same engine; generic actor visuals separate from SnapMon catalogue identity |
 
 Product direction recorded with D-059 is NOT a decision: most future PvE opponents may be distinct non-SnapMon creatures; a painted / paper-cutout look is being considered but not selected; PvE structure is undecided.
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-09: Build 36 targeted quickfix after a partial Build 36 playtest)
+
+| ID | Decision |
+| --- | --- |
+| D-060 | Additive, budget-preserving conversion (supersedes the D-047 strongest-packet merge where it discarded converted damage) |
+| D-061 | Periodic effects end after their final functional tick (Q12 closed) |
+| D-062 | Finite-effect extension option C: added ticks repeat the final remaining tick (supersedes the D-057 refusal) |
+| D-063 | V01: transient over-sprite feedback readable 1 s, fade 1 s (Battle View presentation) |
 
 <!-- v1.1 amendment end -->
 

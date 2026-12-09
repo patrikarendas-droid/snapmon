@@ -1133,3 +1133,127 @@ Use a small stable mapping of actual existing catalogue monster appearances/name
 
 Present a recognizably game-like, compact, portrait-phone battlefield with simple placeholder scenery, actual sprites on opposing sides, accessible labels, HP/Shield/Energy, readable status icons, current actor and eligible-target emphasis. Use meaningful spatial separation and simple placement; no tactical grid/positioning mechanics. Keep the timeline grouped by timestamp, action categories, mandatory manual End Turn and clear turn boundaries. Keep hold-to-read tooltips and tap-to-inspect; detailed technical information and full log must remain accessible without dominating the battle view. For 3v15, use an adaptable dense layout/scroll or another compact presentation that keeps every legal target reachable, including the final enemy. Avoid overlapping touch targets, tiny illegible labels or offscreen-only actions. Support the actual Android viewport/safe areas, Back navigation and the existing diagnostic/replay flow. No need for final backgrounds or polished UI art.
 ```
+
+## 2026-12-09 — Build 36 targeted quickfix (owner, partial Build 36 playtest)
+
+Source: `sources/Owner_Build36_Targeted_Quickfix_2026-12-09.txt` (verbatim). The owner has started playing Build 36's Battle View ("looks good so
+far"); no Build 36 determinism result and no completed playtest yet — this is NOT an approval of 4E-1 / 4E-1V.
+
+### D-060 · Additive, budget-preserving conversion (supersedes the D-047 strongest-packet merge where it discarded converted damage) [quickfix (engine 0.10.0)]
+
+- **Rule:** A conversion consumes its source once and adds its ENTIRE calculated raw budget (remaining raw × the authored
+  rate, P0 60 %, split over the authored ticks by the unchanged largest-remainder rule) to the destination Burn/Shock,
+  whether or not the destination is active and however strong it is. On an active destination the packets align with
+  its cadence (position k = its k-th upcoming tick; Shock pulse by pulse); a fresh destination starts one interval later
+  (no immediate tick). Hand-worked: [100] (one tick left) + 90 → [130, 30, 30] = 190; [100, 100, 100] + 90 → [130, 130,
+  130] = 390. Repeated conversions keep adding. **Representation:** one logical Burn/Shock/Regen per holder with an
+  ORDINARY component (potency, pulses, owner, nominal duration; ordinary reapplication = strongest wins + duration max,
+  D-010, for this component only) and FINITE contributions per upcoming tick ({ owner, raw }); converted damage is never
+  promoted into the ordinary potency. **One tick = one packet** (one status activation, one root, the existing
+  mitigation / minimum-1 / reaction contracts): Burn = the sum; Shock = the pulse-by-pulse sum (pulse count = the
+  longest component, never multiplied).
+- **Attribution (implementation choice, for owner review):** a packet with several owners is attributed to the owner
+  contributing the most raw to that packet (ties: the earlier component, the ordinary one first); for Shock every pulse
+  of that tick. The alternative — one packet per owner per tick, as Poison does — would add damage events, separate
+  minimum-1 rounding and extra passive triggers, so it was not chosen without a decision.
+- **Carried finite packets (implementation choice, for owner review):** copy / transfer carry both components with the
+  existing ratios and remaining-time rules; carried finite packets are ADDED at the recipient (the one finite
+  accounting rule), carried ordinary potency follows strongest-wins there.
+- **Supersedes:** D-047's strongest-wins / lost-packet merge. Its budget rules (finite raw budget, no fallback to an
+  ordinary potency after finite packets, no extra ticks) stay. No conversion into Poison / Bleed (Alchemical, 4D).
+- **Spec:** §4.5 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Build36_Targeted_Quickfix_2026-12-09.txt):**
+
+```text
+2. APPROVED CONVERSION REVISION — ADDITIVE, BUDGET-PRESERVING
+
+Supersede the overlapping strongest-packet-wins conversion rule (D-047) where it discards incoming converted damage. Owner: "yes I just wanted to say option 3 sounds best. When player converts, its good to have full conversion potency I think. Conversion rate has to be clearly explained btw in tooltip".
+
+Ordinary Burn retains its existing strongest-potency and duration-refresh rules; ordinary Shock retains its approved ordinary reapplication rules. Conversion is a deliberate exception. It consumes the source effect and contributes the ENTIRE calculated converted raw budget to the destination effect, regardless of whether that destination is already active. The 60% P0 rate and three-tick example are not new balance changes; use the actual authored rate, packet count and profile. Do not confuse preserving 100% of the calculated conversion budget with a 100% conversion rate. Preserve existing rounding/residual allocation policy and ownership/attribution contracts.
+
+Hand-worked acceptance example (raw damage, before mitigation): existing Burn [100] with one tick remaining; Poison remaining raw budget 150; conversion at 60% gives 90 = [30,30,30]. Result [130,30,30], total 190. NOT [100,30,30] (160), NOT [100,100,100] (300). With existing Burn [100,100,100], result [130,130,130], total 390. Preserve existing remaining raw budget + incoming converted raw budget exactly in the absence of another explicit manipulation. Do not restart consumed packets or invent extra ticks. Align with existing destination tick cadence when it exists; fresh destination uses normal first-tick scheduling (no immediate bonus tick). Preserve full incoming budget even when destination is stronger. Apply to supported conversions into Burn and Shock, including conversion onto already converted/mixed effects and repeated conversions.
+
+Keep one logical status per approved status rules, but retain sufficient packet/component provenance so ordinary potency/refresh cannot accidentally multiply finite converted contributions or discard them through a strongest-wins merge. A recommended representation is an ordinary component and finite attributed contributions or equivalent; no mandate to redesign the engine if a smaller correct solution exists. Ordinary reapplications retain ordinary strongest-wins semantics for the ordinary component only. Converted contributions are not promoted into ordinary potency. Preserve source/owner rules and the intended number of status activations/pulses, Chain Capacity roots and damage/mitigation contracts; do not treat each bookkeeping component as a new independent root or grant extra unintended passive activations. Explicitly document attribution and rounding when two owners overlap, especially Shock. If a consequential interaction is genuinely undefined (for example conflicting attribution/pulse semantics), flag it for owner decision rather than silently making a balance change. No conversion into Poison/Bleed yet: their normalization remains deferred to Alchemical in 4D.
+```
+
+### D-061 · Periodic effects end after their final functional tick (Q12 closed) [quickfix (engine 0.10.0)]
+
+- **Rule:** The D-057 functional principle also governs ordinary effects. A Burn / Shock / Regen ends right after its
+  last tick ("pops its last damage and then disappears"): its expiry is its last tick, and it is removed in that tick's
+  own root, after the packet and before any reaction to it (no separate expiry root, no tail). Each Poison cohort ends at
+  its own last eligible tick (pruned in that tick; the rest continue; the effect goes with its last cohort); Bleed ends
+  when its pool is used up. A refreshed nominal duration (D-010, D-048) still decides how many ticks there are; only the
+  tail after the last tick is gone (example: last tick 350, nominal 400 → ends at 350). A duration that is not a whole
+  number of intervals adds no fill-in tick. A scheduled heal stays functional at full HP; mitigation, a zero intermediate
+  packet or a waiting trigger is not exhaustion. An application that would get no tick at all is not applied
+  (`status_ignored` `no_ticks`); carried Poison stacks that cannot reach a tick on the recipient's cadence are not added.
+  Snapshots and tooltips show the functional end. Copy / transfer keep carrying the nominal remaining duration (unchanged
+  D-039 / D-048 rule); the source can no longer be copied once it is gone.
+- **Spec:** §4.5 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Build36_Targeted_Quickfix_2026-12-09.txt):**
+
+```text
+3. Q12 — PERIODIC EFFECTS END AFTER FINAL FUNCTIONAL TICK
+
+Owner: "for Q12 effects should pop their last damage and then disappear". Close Q12 with this decision. D-057 universal functional-status principle applies to ordinary and converted effects, including independently expiring Poison cohorts. After its last scheduled functional damage tick resolves, an ordinary Burn/Shock must disappear, even if its previously advertised nominal expiry was later. Example: last tick at 350, nominal expiry 400 -> effect ends at 350 after the tick, not 400. Each Poison cohort ends at its own last eligible tick; the remaining cohorts continue unchanged; remove Poison entirely when the last cohort is gone. Bleed ends when its remaining pool is exhausted. Apply the same functional rule to periodic healing such as Regen: a scheduled heal remains functional even if currently at full HP, and a conditional effect remains functional while awaiting its legitimate trigger. Do not remove control, mark, guard, charge or other effects merely because they have not triggered yet, or remove a damage effect simply because a tick was mitigated/blocked or a zero packet precedes a later positive one. Exhaustion means no remaining functional scheduled work or other authored function, not zero actual HP loss this instant.
+
+Ensure the final tick, its legitimate reactions and expiry are ordered consistently with the existing tick-before-expiry-before-turn contract. No added instant damage tick to fill a fractional duration. No trailing inactive period during which a consumed/exhausted effect can be copied, transferred, converted, detonated, extended or count as an active status. Remove icons and persistent VFX at the corresponding playback event; retain final transient damage feedback under section 5. Ensure remaining-duration tooltips and snapshots reflect actual functional expiry, not a phantom tail. Audit cohort pruning, refresh/extension and copy/transfer handling for zero eligible ticks, same-timestamp ordering, stale queue entries, and exhausted-state manipulation. Preserve existing transfer/copy ratios, cap 20 and newest-first rules except where an approved decision explicitly changes a result; report any changed fixture with reason.
+```
+
+### D-062 · Finite-effect extension, option C: added ticks repeat the final remaining tick (supersedes the D-057 refusal) [quickfix (engine 0.10.0)]
+
+- **Rule:** An explicit duration extension of a still-functional Burn / Shock holding finite (converted / carried)
+  packets adds floor(extension ÷ tick interval) ticks, each a copy of its FINAL remaining tick — the same components,
+  owners and pulses (not a maximum, an average, the original Burn strength or a tick already dealt). If that final tick
+  includes the ordinary component, the ordinary component continues for the added ticks. Example: [130, 30, 30] + 200
+  units → [130, 30, 30, 30, 30] (190 → 250). Repeated extensions continue the terminal potency (intended synergy). A part
+  of an interval adds nothing (`status_ignored` `partial_tick`; P0 extensions are 100 units = one interval, so no
+  current ability is affected). An ordinary-only Burn/Shock extends its nominal duration at its ordinary potency as
+  before (so two partial extensions can still add up to one ordinary tick); Poison moves every cohort (D-048). An
+  expired effect cannot be extended or revived; ordinary refresh / copy / transfer never add terminal ticks.
+- **Spec:** §4.5 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Build36_Targeted_Quickfix_2026-12-09.txt):**
+
+```text
+4. FINITE EFFECT EXTENSION — OPTION C APPROVED
+
+Owner response to the proposed final-scheduled-tick rule: "yes C absolutely". Supersede Build 36's generic refusal of extension on live finite Burn/Shock. A valid explicit duration-extension ability can intentionally increase the damage budget of a still-functional converted/mixed effect. Append the additional eligible ticks at the potency of its FINAL remaining scheduled functional tick, not maximum, average, original Burn strength or the last tick already dealt.
+
+Acceptance example: [130,30,30] plus 200 simulated units (tick interval 100) -> [130,30,30,30,30], total 190 -> 250. Existing packets unchanged. Repeated legitimate extensions may continue the terminal potency; this is intentional synergy. A terminal tick can include multiple attributed/pulse contributions; preserve the terminal packet composition and appropriate attribution, not an artificial summed potency multiplied across pulses. An expired effect cannot be extended or revived. A converted effect cannot acquire an inactive trailing duration.
+
+Use the actual authored extension duration and tick interval. The example uses whole intervals. For an extension shorter than a full new tick, do not invent a free additional tick or a nonfunctional tail; document the handling and flag any unresolved fractional-duration/accumulation rule if it matters to an existing authored ability. Ordinary duration extension continues ordinary potency according to the existing rules. Poison extension still extends each independent cohort, not a newly merged shared expiry. Do not let ordinary refresh/copy/transfer bypass finite accounting; only a genuine authorized extension adds the terminal tick budget. Keep future authored exceptions explicit and owner-reviewed. No speculative registry mechanics.
+
+Update ability/effect tooltips in BOTH views using actual engine/ability/profile data. Conversion must state source consumed, actual conversion percentage, remaining RAW damage (not already dealt damage), number of ticks/pulses, additive behavior with an existing destination, and relevant targeting/cost/cooldown. Example: "Consumes Poison and converts 60% of its remaining raw damage into Burn over 3 ticks. Adds that damage to any existing Burn." Use actual scope (all stacks vs selected amount) and numbers, not hardcoded example values. Extension must explain added ticks retain the last scheduled tick's potency for converted effects. Keep full prior tooltip coverage and gesture behavior.
+```
+
+### D-063 · V01 transient over-sprite feedback: readable 1 s, fade 1 s (approved presentation feedback) [quickfix (Battle View)]
+
+- **Rule (implementation):** every short-lived cue drawn over a sprite in the Battle View — damage / DoT-tick / heal /
+  shield / Energy numbers, MISS / BLOCKED / crit, status apply / tick / cleanse labels and bursts, reaction, defeat and
+  turn bursts — has its own life: a quick entrance (180 ms), fully readable until 1,000 ms, a smooth fade to 0 by
+  2,000 ms, then removal. Movement (lunge, projectile, AoE band, shake) and loose particles keep their short beat-scaled
+  timing; persistent status overlays follow the engine state. **Wall clock (provisional interpretation):** the 1 s + 1 s
+  do not scale with playback speed, add no simulation or playback delay and never block decisions or AI; later beats,
+  turns and reactions never cut an earlier cue short. Skip, restart, view switch, Back, a hidden app and teardown clear
+  them at once. Rapid cues on one actor take compact slots above it (4 rows, then a second column left / right; modest
+  jitter from a local hash; clamped inside the field). Compressed chain beats stay compressed (no animation storm).
+  Reduced motion: a static hold + fade. **Bounds:** at most 64 transient elements; at saturation motion and particles are
+  dropped first, then the oldest burst, then (only with 64 readable cues on screen) the oldest number (counted in the
+  view's stats); up to 24 numbers per beat (raised from 8 so a whole 15-target sweep shows every number); the log keeps
+  everything.
+- **Spec:** Lab presentation (no rule change).
+- **Owner feedback (verbatim, Owner_Build36_Targeted_Quickfix_2026-12-09.txt):**
+
+```text
+5. V01 — UNIVERSAL TRANSIENT OVER-SPRITE FEEDBACK
+
+Owner feedback: "when hits land and damage shows up, the animation is good enough for now, but it disappears very quickly. Its ok if it appears quick, but I propose it to stay for one second and then fade out during another second. Quick successive damages should stack on top with a bit of variety in their xy positioning(never too extreme) for each additional damage display. And those also each follow the 1 second show 1 second fade out rule."
+
+Owner clarified: "this behaviour should go for every damage or status or basically any anymation that displays over the sprites and are short lived. (ofc not for poison states, but for poison dmg ticks yes)".
+
+Implement a reusable transient feedback lifecycle in Battle View. Preserve current attack/projectile/impact motion timing and draft VFX; do not redesign the battlefield or create bespoke assets. Distinguish semantic over-actor feedback (numbers, labels, status application/tick bursts or short-lived indicators, etc.) from movement/projectile travel/impact trajectories and persistent state overlays. Allow a short natural entrance or burst, then ensure the readable feedback or remaining visual cue holds for 1,000 ms and fades smoothly to zero over the next 1,000 ms; remove it at ~2,000 ms. No need to freeze a moving weapon/projectile or retain a dense burst of particles at full intensity. Apply to direct damage, every shown DoT tick, healing, shield gain/loss, miss/dodge/block/crit indicators, status apply/removal, resource change, passive activation and other existing brief above/on-sprite feedback where applicable. Do not invent notifications for nonexistent mechanics or duplicate existing messages unnecessarily.
+
+Each visible cue has an independent creation time and lifetime; later beats, turns, attacks and reactions must not cancel earlier numbers or shorten their hold/fade. No new simulation or playback delay, no wait for fade before choosing actions or advancing AI. Interpret the owner-specified 1+1 seconds as wall-clock visual lifetime, independent of playback speed (provisional presentation interpretation; explicitly report if implementation differs). Keep current chain acceleration, intentional compression and Skip. Compressed beats remain compressed; do not replay every omitted packet as a new visual storm. Non-compressed feedback must follow the lifecycle. Skip, view switch, Back, restart, replay restart, backgrounding and teardown safely clear obsolete transients; no late callbacks, leaks or stale sprites. Persistent status visuals follow actual active effect state, not the two-second rule; remove them at expiry/cleanse/consumption/defeat according to existing semantics. Final damage numbers may remain briefly after the status overlay disappears.
+
+For rapid successive cues on one actor: use compact collision-aware slots/offsets around its visible sprite, with modest horizontal jitter and vertical stacking, separate each cue enough to read. Reuse slots when cues expire. Avoid extreme displacement, clipping, obscuring nearby actors or hiding controls/timeline. On 320/360/412 px and dense swarm layouts keep target association clear. Preserve readable damage values and signs; retain semantic colors/critical distinction and reduced-motion behavior (static hold + fade is sufficient). Cosmetic positioning must not consume combat RNG or change results/replay. Existing 64-transient cap and reuse/cleanup safeguards must remain effective; if saturation requires a bounded overflow summary/omission, preserve full log and actual health changes, document what is omitted and test it. Do not silently drop routine hits or truncate visible lifetimes merely because the next beat starts. Keep animations lightweight.
+```

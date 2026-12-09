@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-09: **engine 0.9.0-4E1; Phase 4E-1 corrections after the build-35 phone test (D-057 functional status principle, D-058 explanations) plus the presentation-only 4E-1V Battle View (D-059), waiting for the owner gate.** (Before: 0.8.0-4E1, consolidated revision D-047–D-056.)
+Status 2026-12-09: **engine 0.10.0-4E1; Build 36 targeted quickfix (D-060 additive conversion, D-061 effects end after their final tick — Q12 closed, D-062 final-tick extension, D-063 Battle View feedback life), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -200,8 +200,8 @@ magnitude, type, charges.
 
 | Rule | Kinds | Behaviour |
 |---|---|---|
-| strongest | Burn, Regeneration | one instance; a stronger potency replaces potency **and owner**; duration = max(remaining, new); the next tick is unchanged (D-010) |
-| pulses | Shock | one instance; the stronger packet (pulses × potency) wins; duration max |
+| strongest | Burn, Regeneration | one instance with an ORDINARY component (D-060): a stronger potency replaces potency **and owner**; nominal duration = max(remaining, new); the next tick is unchanged (D-010) — plus finite contributions (below) |
+| pulses | Shock | one instance; ordinary component: the stronger packet (pulses × potency) wins; duration max — plus finite contributions |
 | stacks | Poison | per-stack owner, potency, insertion number and expiry. Ordinary stacks share one expiry, refreshed to max(current, now + 400) when an ordinary application adds stacks; copied/transferred stacks keep their own remaining time (cohorts, D-048); ticks aggregate per source over the active stacks; each cohort prunes at its expiry (`status_stack_expire`); cap 20 over all cohorts, the newest of a batch accepted (D-049); 0 added → no refresh, `status_ignored` |
 | pool | Bleed | whole-unit pool (raw rounded half up, min 1, cap 3 × max HP) with owner shares; no duration; removed at 0 (`depleted`) |
 | owner | Strength, Fortification, Precision, Focus, Evasion, Guard, Haste, Reflect, Resistance (per type), Vulnerability, Exposure, Chill, Hunt, Target | one instance per owner; same owner refreshes; the strongest live instance applies |
@@ -227,35 +227,51 @@ magnitude, type, charges.
   - convert (Burn / Shock only): total = floor(budget × 60 %), split over 3 ticks (Shock 9 pulse packets) by largest
     remainder, residual to the earliest packets, no minimum potency → the raw sum equals the total; `status_convert`
     event; total 0 applies nothing. Final mitigated rounding (min 1 HP per positive packet) is separate.
-  - **finite merge (D-047, supersedes the D-040 floor mean):** a schedule meeting an existing Burn/Shock (or any
-    application meeting a scheduled one) merges by position on the existing cadence — position k = its k-th upcoming
-    tick; stronger packet (raw sum of pulses) kept, ties keep the existing one, the weaker is lost (`status_refresh`
-    with `merge: 'finite'`, `schedule`, `lost`); positions only one side has keep that packet and its owner; expiry =
-    last packet; an ordinary application onto a scheduled instance counts as n packets of its potency (n = ticks a fresh
-    instance would get). No packets after a schedule ends (no fallback); `extend` adds time but no packets.
-- **Remaining budget:** Poison = Σ per stack potency × its own remaining ticks (D-048); a converted (scheduled) Burn/Shock = Σ of its remaining scheduled packets; Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
+  - **components and additive finite packets (D-060, supersedes the D-047 strongest-packet merge, engine 0.10.0):** a
+    Burn / Shock / Regen holds an ORDINARY component (`potency`, `pulses`, `ordOwner`, nominal `ordExp`) and FINITE
+    contributions `fin` — per upcoming tick a list of `{ owner, raw }` (Shock: a pulse list). A conversion, a carried
+    finite payload (copy / transfer) or a final-tick extension ADDS contributions at the positions of the existing
+    cadence (position k = the k-th upcoming tick; a fresh instance starts one interval later); nothing is discarded,
+    nothing is promoted into the ordinary potency. Ordinary (re)application changes only the ordinary component
+    (strongest wins, nominal duration max); when the ordinary component has no tick left it is cleared and a new
+    ordinary application starts it fresh. `status_refresh` with `merge: 'additive'`, `added` (raw milli), `schedule`
+    (the combined upcoming packets) and `finite` (finite raw still to come).
+  - **one packet per tick:** the tick's components are combined — Burn / Regen: the sum; Shock: pulse by pulse (pulse
+    count = the longest component) — and resolve as ONE activation (one root, one `status_tick`, one damage / heal call
+    per packet or pulse as before). Attribution: the owner contributing the most raw to that packet (ties → the earlier
+    component, the ordinary one first); open for owner review against a Poison-style "one packet per owner".
+- **Remaining budget:** Poison = Σ per stack potency × its own remaining ticks (D-048); Burn / Shock = Σ of the combined upcoming packets (ordinary + finite);
   Bleed = Σ of its decay sequence.
 - **Removal reasons:** expiry (`status_expire`), cleanse, dispel, consume, transfer, replacement, depleted, convert,
-  exhausted (D-057), defeat (`effects_cleared` with a snapshot).
-- **Functional status principle (D-057, engine 0.9.0):** `functional(e)` — a schedule has a future positive packet
-  within its lifetime; a Bleed pool > 0; Poison has stacks; Barrier / Taunt / interception have charges; every other
-  effect (conditional, protective, control, resource) is functional while active. Consequences:
-  - apply: a schedule is trimmed to the packets that fit the duration (ticks × interval), trailing zero packets are
-    dropped, the duration becomes packets × interval; an all-zero schedule is not applied (`status_ignored` `empty`);
-  - finite merge: the merged schedule is trimmed the same way; nothing left → removed as `exhausted`;
-  - tick: once a schedule's last positive packet has resolved the effect is removed at once (`status_remove`
-    `exhausted`) — no empty ticks, no status left until a later expiry;
-  - extend: a finite schedule is NOT extended (`status_ignored` `finite_schedule`; an exhausted one `exhausted`) — the
-    conservative policy until an authored mechanic defines extra packets; ordinary ticking effects still gain ticks;
+  exhausted (D-057), defeat (`effects_cleared` with a snapshot). A Burn / Shock / Regen / Poison reaches `status_expire`
+  inside its final tick root (D-061), not in a separate expiry root.
+- **Functional status principle (D-057; D-061 / D-062, engine 0.10.0):** `functional(e)` — a Burn / Shock / Regen has
+  an upcoming positive packet; a Bleed pool > 0; Poison has stacks; Barrier / Taunt / interception have charges; every
+  other effect (conditional, protective, control, resource) is functional while active. Consequences:
+  - apply: finite packets are trimmed to those that fit their lifetime on the destination cadence, trailing empty
+    packets dropped; an all-zero finite payload is not applied (`status_ignored` `empty`); an application that would
+    get NO tick at all is not applied (`status_ignored` `no_ticks`);
+  - **end after the final tick (D-061, Q12):** `expiresAt` of a Burn / Shock / Regen is its LAST upcoming tick
+    (ordinary ticks = ticks up to the nominal `ordExp` on the cadence; finite = `fin.length`); after that tick's packet
+    resolves the effect is removed in the same tick root (`status_expire`), before any reaction. A Poison stack's
+    functional end is its last eligible tick on the pool's grid (`effEnd`); the cohort is pruned in that tick
+    (`status_stack_expire`), the effect goes with its last cohort. Nominal durations (`ordExp`, Poison `shared` / `exp`)
+    are kept internally: they decide the tick count and refresh / extension, and copy / transfer still carry the nominal
+    remaining duration (D-039 / D-048). Carried Poison stacks that reach no tick on the recipient's cadence are not added
+    (`status_ignored` `no_packets`);
+  - tick: if only zero packets remain the effect is removed as `exhausted` (D-057);
+  - **extend (D-062, option C):** a functional Burn / Shock with finite packets gains floor(by ÷ interval) ticks, each a
+    copy of its final remaining tick (components, owners, pulses); the ordinary component continues if it is part of
+    that tick; a remainder smaller than one interval adds nothing (`status_ignored` `partial_tick`); `status_extend`
+    reports `ticks` and the combined `schedule`. Ordinary-only Burn / Shock / Regen: nominal `ordExp` + by (ordinary
+    ticks); Poison: every cohort + by (D-048); other kinds: `expiresAt` + by;
   - copy / transfer / convert / detonate of a non-functional effect: declined (`status_ignored` `exhausted`), nothing
-    consumed; copy / transfer carry only `packetsLeft` of a schedule (never the potency as a fallback); a ticking
-    payload with less than one interval left, or Poison cohorts with less than one interval left, are not carried
-    (`no_packets` when nothing remains; the original stays);
-  - detonate with remaining budget 0: `effect_skipped` `no_budget`, the effect is kept;
-  - a zero intermediate packet before a later positive packet is not exhaustion (the later packet still ticks and
-    still counts for detonation).
-  - Open owner question Q12 (§16): an ordinary Burn refreshed past its last possible tick, or a Poison cohort, keeps its
-    approved duration (D-010 / D-048) with a final interval without a tick.
+    consumed; copy / transfer carry the ordinary component (if it still has ticks; dropped if less than one interval
+    remains) and the finite contributions scaled one by one (never the potency as a fallback);
+  - detonate with remaining budget 0: `effect_skipped` `no_budget`, the effect is kept (defensive; with D-061 a
+    functional Burn / Shock always has budget);
+  - a zero intermediate packet before a later positive packet, mitigation of a tick (shield, resistance) or a waiting
+    trigger is not exhaustion; a Regen keeps ticking at full HP.
 - **Defaults for explanations:** `effects.defaults(P)` returns the same `bp(kind)` / `duration(kind)` that `install`
   uses, so the lab's explanations (D-058) never hold a second copy of the numbers.
 
@@ -331,7 +347,7 @@ magnitude, type, charges.
 | Attacks | `attack_initiated` (attempt; `called`), `hit` (chance_bp, crit), `avoided`, `critical_hit` |
 | Protection | `intercept`, `barrier_block`, `shield_absorb` (grants), `shield_break`, `shield_gain` / `shield_overflow` / `shield_expire` |
 | Damage and healing | `damage` (only positive HP loss: amount, absorbed, actual, overkill, direct, source, damage_type, marked), `heal`, `overheal`, `defeat` (+ marks), `effects_cleared` |
-| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty / finite_schedule / exhausted / no_packets; D-057), `status_stack_expire` (Poison cohort, D-048), `detonate` |
+| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty / no_ticks / partial_tick / exhausted / no_packets; D-057, D-061, D-062), `status_refresh` (`merge: 'additive'`, `added`; D-060), `status_extend` (`ticks`; D-062), `status_stack_expire` (Poison cohort, D-048), `detonate` |
 | Resources and timeline | `resource_gain` / `resource_spend` / `resource_transfer`, `energy_gain` / `energy_spend` / `energy_transfer`, `rate_change`, `gauge_shift`, `gauge_shift_blocked`, `gauge_paused` / `gauge_resumed` |
 | Chain | `reaction`, `reaction_skip`, `reserve_release`, `called_attack`, `extra_turn_start` / `extra_turn_end` |
 | Turns and roots | `end_turn_chosen` (End Turn with the Quick Action unused; D-046), `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
@@ -389,17 +405,14 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 Answered at the 4B gate: Q1 → D-038, Q2 → D-040 (deferred to 4D), Q3 → D-041, Q4 → D-042, Q5–Q7 → D-043.
 Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, Q11 → D-051.
 
-**Open (2026-12-09, D-057): Q12 — ordinary-effect tails.** An ORDINARY Burn refreshed to max(remaining, new) can end
-after its last possible tick (e.g. last tick 350, expiry 400), and a Poison cohort can too. D-057 removes exhausted
-FINITE schedules at once; the ordinary durations are approved rules (D-010, D-048), so they were kept. Copy, transfer
-and detonation of such a tail already create no damage. Question: should an ordinary effect also end at its last
-possible tick (shorter visible duration, otherwise identical), or keep its approved expiry?
-**Proposal awaiting review:** the conservative `finite_schedule` decline of generic extensions (D-057); an authored
-extension rule with extra packets is defined with that ability.
+Answered 2026-12-09 (Build 36 quickfix) and implemented: **Q12 → D-061** (periodic effects end after their final
+functional tick); the finite-extension question → **D-062** (option C, final-tick potency); conversion overlap → D-060
+(additive). **No open engine question.** For owner review (implementation choices, not blockers): packet attribution
+when several owners share one tick (largest contributor; D-060) and additive merging of carried finite packets.
 
 Deferred (not blockers): Alchemical Poison/Bleed conversion normalization (Phase 4D, owner review first); stronger Taunt
 variants that forbid Quick Actions (design possibility, D-051); authored abilities that extend or add damage to a finite
-converted status (define with the ability, D-047); see `docs/pve/README.md` for the full deferred list.
+converted status beyond the final-tick rule (D-062; define with the ability); see `docs/pve/README.md` for the full deferred list.
 
 - **Verifications:** release-package isolation — DONE in CI from run 31 (full release configuration and unsigned
   release APK, `check-web.js` / `check-apk.js --expect-release`), repeated every run. Real-phone determinism — VERIFIED

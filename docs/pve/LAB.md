@@ -1,11 +1,13 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.9.0-4E1`), revised after each of the owner's
+Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.10.0-4E1`), revised after each of the owner's
 phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
 timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
-D-058 complete explanations) plus the limited **Battle View** (4E-1V, D-059; see "Battle View" below). Waiting for the
-owner gate. **Developer-only, experimental, memory-only.**
+D-058 complete explanations) plus the limited **Battle View** (4E-1V, D-059; see "Battle View" below), and after a
+partial build-36 playtest the targeted quickfix (D-060 additive conversion, D-061 effects end after their final tick,
+D-062 final-tick extension, D-063 feedback life 1 s + 1 s). Waiting for the owner gate. **Developer-only,
+experimental, memory-only.**
 
 ## Entry and isolation
 
@@ -116,8 +118,17 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
   every segment end, Skip, view switch and replay (the engine is the authority; tested equal at every segment end).
 - **Draft cue vocabulary** (`visual-model.js` `cuesFor`, pure: events → cues): turn spotlight, cast glow, melee lunge
   or projectile by damage type, MISS + dodge, crit flash, BLOCKED, floating numbers (damage, crit, absorbed, heal,
-  overheal, +Energy; max 8 per beat), hit shake, bursts, shield gain / break, cleanse text, detonation blast, defeat
+  overheal, +Energy; max 24 per beat), hit shake, bursts, shield gain / break, cleanse text, detonation blast, defeat
   fade, reaction / called-attack marker, gauge rise / sink / freeze.
+- **Feedback life (V01, D-063; owner, 2026-12-09):** every short cue over a sprite (numbers incl. every shown DoT tick,
+  MISS / BLOCKED / crit, heal, shield, Energy, status apply / tick / cleanse labels and bursts, reaction, defeat and turn
+  bursts) enters quickly (180 ms), stays fully readable until 1,000 ms, fades to 0 by 2,000 ms and is removed. It is
+  WALL-CLOCK time (provisional interpretation): the same at 0.5× and 4×, no added playback delay, and later beats,
+  turns and reactions never shorten an earlier cue. Quick successive cues on one actor stack in compact slots above it
+  (four rows, then a second column left / right; small hash-based jitter; kept inside the field). Movement (lunge,
+  projectile, AoE band, shake) and loose particles keep their short timing; persistent status overlays follow the
+  engine state (a final number can outlive the overlay it came from). Skip, restart, a view switch, Back and a hidden
+  app clear everything at once.
 - **Pacing choices (provisional, for owner feedback):** the Battle View groups one attack's events (action, attack,
   hit / miss, damage, its shield events) into ONE beat, so an attack reads as one motion instead of 4–6 separate beats
   (the Technical View keeps one beat per event). The beat delays are unchanged (1,040 ms; reactions 4–10 at 340 ms;
@@ -128,9 +139,12 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
   inspection, view switches, pause / resume and Back do not change results (tested: Battle View = Technical View =
   Node fingerprints). Skip, Back, restart, leaving and a hidden page cancel every transient element, timer and
   animation at once.
-- **Limits:** transient elements come from a pool capped at 64; only transform / opacity animations (WAAPI), no blur or
-  full-screen filters, no network assets, no sound. **Reduced motion** (system setting): no idle bob, no lunge, shake or
-  particles — short fades only.
+- **Limits:** transient elements come from a pool capped at 64; at saturation motion and particles are dropped first,
+  then the oldest burst, then (only with 64 readable cues already on screen) the oldest number — counted as `evicted` in
+  the view's stats; the log keeps every event. Only transform / opacity animations (WAAPI), no blur or full-screen
+  filters, no network assets, no sound. Measured: a 15-target sweep in the swarm peaks at 22 transient elements, none
+  evicted (Chromium, not a phone). **Reduced motion** (system setting): no idle bob, no lunge, shake or particles; the
+  feedback is a static hold + fade with the same 1 s + 1 s life.
 
 ## Playback (D-045, D-054; provisional pacing)
 
@@ -148,7 +162,7 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 
 - **Copy diagnostics + replay:** one JSON with compact diagnostics (`synthetic: true`, preset, seed, engine, profile
   hash, outcome, events, roots, fingerprint, chain statistics, per-actor numbers) and the replay record
-  (`snapmon-pve-replay-3`; build-31 `-1` and build-34 `-2` records are refused with an explanation; build-35 records (engine 0.8.0-4E1) are refused because the engine version differs — D-057 changed effect results). It replays with `node tools/pve/sim.js --replay <file>` or *Replay from clipboard text*.
+  (`snapmon-pve-replay-3`; build-31 `-1` and build-34 `-2` records are refused with an explanation; build-35 (0.8.0-4E1) and build-36 (0.9.0-4E1) records are refused because the engine version differs — D-057 and D-060–D-062 changed effect results). It replays with `node tools/pve/sim.js --replay <file>` or *Replay from clipboard text*.
 - **Verify replay:** re-runs the recorded decisions with `sim.replay` and compares the fingerprint.
 - **Determinism check** (presets screen): 14 fixed recorded battles (every preset × seeds 1 and 2; AI policies) are
   re-run and compared with the results Node computed for this build (`src/combat-lab/expected.js`, generated by
@@ -161,7 +175,8 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 |---|---|---|---|
 | 34 (versionCode 1034) | 0.7.0-4E1 | 2026-12-09: installed; Basics & Energy 2v2 played, "generally works as intended"; Determinism check MATCH 14/14 in 183 ms (Android 17, Chrome/WebView 158.0.8127.92; the emulator took ≈ 1.75 s for the same check) | `4f3dda394271d497` = Node |
 | 35 (versionCode 1035) | 0.8.0-4E1 | 2026-12-09: Determinism check MATCH 14/14 in 234 ms (same phone: Android 17, WebView 158.0.8127.92). Gameplay of the revision (End Turn, presentation, tooltips) still being evaluated | `cf0e10283a84850a` = Node |
-| next build (4E-1 corrections + 4E-1V) | 0.9.0-4E1 | NOT yet phone-verified. Expected determinism digest `b822008ae4e5b1fa` (Node). The 14 recorded battles do not exercise the D-057 paths: with the old version string they give the build-35 digest `cf0e10283a84850a`; the digest changed only because the engine version is part of each fingerprint. | `b822008ae4e5b1fa` expected |
+| 36 (versionCode 1036) | 0.9.0-4E1 | 2026-12-09: partial playtest only — the owner started playing the Battle View ("looks good so far"); damage numbers disappeared too quickly (→ V01, D-063). No Build 36 determinism result yet (CI emulator: `b822008ae4e5b1fa` = Node). | not checked on the phone |
+| next build (Build 36 quickfix) | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |
 
 The 183 ms (build 34; a later re-run took 228 ms) and 234 ms (build 35) figures are single measurements on one phone for those 14 battles; it says nothing about other devices, the
 future full ability registry or rendering performance. The other six presets, sustained play and overall feel are
@@ -186,7 +201,11 @@ still being evaluated by the owner.
   rendered sprites; a turn by tapping the enemy on the field; animations bounded and gone at rest; Skip and a hidden page
   cancel them; overlays = engine state at rest; Technical ↔ Battle switch keeps the session; Battle View = Technical
   View = Node fingerprints (prism, boss); hold-to-read on a status icon; boss and 15-foe swarm at 412/360/320 px;
-  reduced motion; a placeholder actor; Back, teardown, save isolation.
+  reduced motion; a placeholder actor; Back, teardown, save isolation. V01 (sampled every 40 ms): numbers fully visible
+  at 0.7–0.95 s, mid-fade at 1.4–1.6 s, gone by 2.15 s; two quick hits stack in separate slots near the target; cues
+  across beats / turns overlap (no cancellation); 4× and 0.5× keep the wall-clock life; reduced motion keeps it as a
+  static hold + fade; numbers never intercept touches; a 15-target sweep shows all 15 numbers inside the field;
+  restart / Skip clear them.
 - Emulator step 6f (`tools/android/emulator-smoke.js`, CI): determinism in the real Android WebView = Node fingerprints,
   real taps for action/target/Confirm (Technical View), a Battle View battle with a REAL tap on an enemy on the field
   (sprites rendered, animations bounded, replayed in Node), the WebView battle replayed in Node, hardware Back, timings

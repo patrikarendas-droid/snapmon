@@ -17,7 +17,12 @@
   //                 expiry (`shared`; added stacks refresh it to max(current, now + 400)); stacks CARRIED by copy/transfer
   //                 keep their own remaining expiry (`exp`, D-048 cohorts) and never inherit the ordinary refresh.
   //                 Cap 20 across all cohorts; newest first wherever a subset is taken (D-049); zero added = no refresh.
-  //        scheduled Burn/Shock (conversion): a finite per-tick packet list; merging is budget-aware (D-047)
+  //        Burn / Shock / Regen = TWO components on one instance (D-060): an ORDINARY component (potency, pulses, ordOwner,
+  //                 nominal ordExp; strongest wins, duration max) and FINITE contributions `fin` (per upcoming tick, a list
+  //                 of { owner, raw } — conversion, carried finite packets, final-tick extension). Finite contributions add
+  //                 to one another and to the ordinary component per tick (never strongest-wins, never promoted to the
+  //                 ordinary potency). One tick = ONE packet (Shock: one pulse list, summed pulse by pulse), attributed to
+  //                 the owner contributing most raw to it. The effect ends after its last functional tick (D-061).
   //        pool = Bleed (wound pool + owner shares, halves each tick)
   //        pulses = Shock (stronger pulse packet wins, duration max)
   //        owner = one instance per owner (and type), strongest live instance applies (named buffs, marks)
@@ -63,18 +68,23 @@
     let seq = 0, stackSeq = 0;
     const live = a => a.effects.filter(e => !e.removed);
     const find = (a, kind, pred) => live(a).filter(e => e.kind === kind && (!pred || pred(e)));
-    const effExp = (e, st) => st.exp != null ? st.exp : e.shared; // a Poison stack's expiry (own or the ordinary shared one)
-    const cohorts = e => { const m = new Map(); for (const st of e.stacks) { const x = effExp(e, st), c = m.get(x) || { expiresAt: x, stacks: 0, raw: 0, carried: st.exp != null }; c.stacks++; c.raw += st.potency; m.set(x, c); } return [...m.values()].sort((a, b) => a.expiresAt - b.expiresAt); };
-    const snap = e => ({ iid: e.iid, kind: e.kind, owner: e.owner, potency: e.potency, stacks: e.stacks ? e.stacks.length : null, cohorts: e.stacks ? cohorts(e) : null, schedule: e.schedule ? e.schedule.slice(e.ticksDone) : null, pool: e.pool == null ? null : e.pool, pulses: e.pulses || null, bp: e.bp || null, type: e.type || null, charges: e.charges == null ? null : e.charges, expiresAt: e.expiresAt });
+    const effExp = (e, st) => st.exp != null ? st.exp : e.shared; // a Poison stack's NOMINAL expiry (own or the ordinary shared one)
+    // D-061: the last tick time at or before x on the effect's tick grid (a ticking effect's cadence never moves)
+    const gridAt = (e, x) => e.nextTickAt + Math.floor((x - e.nextTickAt) / IV) * IV;
+    const effEnd = (e, st) => gridAt(e, effExp(e, st)); // a Poison stack's FUNCTIONAL end: its last eligible tick
+    const cohorts = e => { const m = new Map(); for (const st of e.stacks) { const x = effEnd(e, st), c = m.get(x) || { expiresAt: x, stacks: 0, raw: 0, carried: st.exp != null }; c.stacks++; c.raw += st.potency; m.set(x, c); } return [...m.values()].sort((a, b) => a.expiresAt - b.expiresAt); };
+    const snap = e => ({ iid: e.iid, kind: e.kind, owner: e.owner, potency: timed(e) ? (ordTicks(e) ? e.potency : null) : e.potency, stacks: e.stacks ? e.stacks.length : null, cohorts: e.stacks ? cohorts(e) : null,
+      schedule: timed(e) && hasFin(e) ? packets(e) : null, packets: timed(e) ? packets(e) : null, ordinary: timed(e) && ordTicks(e) ? { potency: e.potency, pulses: e.pulses, owner: e.ordOwner, ticks: ordTicks(e) } : null,
+      finite: timed(e) && hasFin(e) ? finRaw(e) : null, pool: e.pool == null ? null : e.pool, pulses: e.pulses || null, bp: e.bp || null, type: e.type || null, charges: e.charges == null ? null : e.charges, expiresAt: e.expiresAt });
     const { bp: defaultBp, duration: defaultDuration } = defaults(P); // one source, also read by the lab's explanations
 
     // Poison: one expiry item per distinct cohort expiry (each prunes its stacks; the last removes the effect)
     function schedExpiry(e) {
       if (e.expiresAt == null) return; e.expVer++;
-      const times = e.stacks && e.stacks.length ? [...new Set(e.stacks.map(st => effExp(e, st)))].sort((a, b) => a - b) : [e.expiresAt];
+      const times = e.stacks && e.stacks.length ? [...new Set(e.stacks.map(st => effEnd(e, st)))].sort((a, b) => a - b) : [e.expiresAt];
       for (const t of times) ctx.push({ t, phase: 1, order: e.n, kind: 'effect_expire', iid: e.iid, ver: e.expVer });
     }
-    function poisonExpiry(e) { e.expiresAt = Math.max(...e.stacks.map(st => effExp(e, st))); schedExpiry(e); ensureTick(e); }
+    function poisonExpiry(e) { e.expiresAt = Math.max(...e.stacks.map(st => effEnd(e, st))); schedExpiry(e); ensureTick(e); }
     function schedTick(e) { e.tickAt = e.nextTickAt; ctx.push({ t: e.nextTickAt, phase: 0, order: e.n, kind: 'effect_tick', iid: e.iid, ver: e.ver }); }
     // re-arm ticking when a refresh/extension prolongs an effect whose last scheduled tick already ran
     function ensureTick(e) { if (KINDS[e.kind].ticking && !e.removed && e.tickAt == null && e.nextTickAt != null && (e.kind === 'bleed' || e.nextTickAt <= e.expiresAt)) schedTick(e); }
@@ -123,38 +133,59 @@
         return { applied: true, iid: e.iid };
       }
       if (K.stack === 'strongest' || K.stack === 'pulses') {
-        // opts.schedule: finite per-tick raw amounts (conversion, D-040): Burn [raw, …], Shock [[pulse raw, …], …]
-        // D-057: a finite schedule holds only packets that fit its duration, without trailing zero packets; an empty one is declined
-        let sched = opts.schedule || null;
-        if (sched) { sched = trimSchedule(sched.slice(0, until >= S.now + IV ? Math.floor((until - S.now - IV) / IV) + 1 : 0));
-          if (!sched.length) { ctx.emit('status_ignored', Object.assign({}, base, { reason: 'empty' })); return { applied: false, reason: 'empty' }; } }
-        const pulses = K.stack === 'pulses' ? Math.min(ST.shock.max_pulses, sched ? Math.max(1, ...sched.map(x => x.length)) : (opts.pulses || ST.shock.pulses)) : null;
-        const cur = find(holder, kind)[0];
+        // ORDINARY part: potency / coefPm (strongest wins, duration max). FINITE part: opts.schedule (per-tick raw: Burn
+        // [raw, …], Shock [[pulse raw, …], …]; owners opts.scheduleOwner) or opts.finite (per-tick [{ owner, raw }],
+        // carried copy/transfer). Finite packets ADD to whatever the instance already holds at that tick (D-060); they are
+        // aligned with the existing cadence, or start one interval from now on a fresh instance (no immediate tick).
+        const cur = find(holder, kind)[0], cad = cur ? cur.nextTickAt : S.now + IV;
+        const fit = x => x >= cad ? Math.floor((x - cad) / IV) + 1 : 0; // ticks on this cadence up to time x
+        let fin = opts.finite ? opts.finite.map(pk => pk.filter(c => packetSum(c.raw) > 0).map(c => ({ owner: c.owner, raw: Array.isArray(c.raw) ? c.raw.slice() : c.raw })))
+          : opts.schedule ? opts.schedule.map((r, k) => packetSum(r) > 0 ? [{ owner: (opts.scheduleOwner && opts.scheduleOwner[k]) || opts.owner, raw: Array.isArray(r) ? r.slice() : r }] : []) : null;
+        const ordinary = !fin || opts.potency != null || opts.coefPm != null;
+        if (fin) { // only packets that fit the finite lifetime; trailing empty packets dropped (D-057)
+          const fdur = opts.finDuration != null ? opts.finDuration : dur;
+          fin = fin.slice(0, fit(S.now + Math.max(1, Math.round(fdur * ctx.SUB))));
+          let n = fin.length; while (n > 0 && !fin[n - 1].length) n--; fin.length = n;
+          if (!n) fin = null;
+        }
+        if (!fin && !ordinary) { ctx.emit('status_ignored', Object.assign({}, base, { reason: 'empty' })); return { applied: false, reason: 'empty' }; }
+        const p = ordinary ? pot() : null, pulses = ordinary && K.stack === 'pulses' ? Math.min(ST.shock.max_pulses, opts.pulses || ST.shock.pulses) : null;
+        const nO = ordinary ? fit(until) : 0;
         if (!cur) {
-          const p = sched ? Math.max(...[].concat(...sched)) : pot();
-          const e = create(holder, kind, { owner: opts.owner, source: opts.source, duration: sched ? sched.length * ST.tick_interval : dur, fields: Object.assign({ potency: p, pulses, type: opts.type || (ST[kind] && ST[kind].type) || null, ticksDone: 0 }, sched ? { schedule: sched, scheduleOwner: opts.scheduleOwner || sched.map(() => opts.owner) } : {}) });
-          ctx.emit('status_apply', Object.assign(base, { iid: e.iid, potency: p, pulses, expiresAt: e.expiresAt }, sched ? { schedule: sched } : {}));
+          const n = Math.max(nO, fin ? fin.length : 0);
+          if (!n) { ctx.emit('status_ignored', Object.assign({}, base, { reason: 'no_ticks' })); return { applied: false, reason: 'no_ticks' }; } // D-061: no phantom status
+          const e = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { potency: nO ? p : 0, pulses: nO ? pulses : null, ordOwner: nO ? opts.owner : null, ordExp: nO ? until : null,
+            fin: fin || [], type: opts.type || (ST[kind] && ST[kind].type) || null, expiresAt: cad + (n - 1) * IV } });
+          syncOwner(e);
+          ctx.emit('status_apply', Object.assign(base, { iid: e.iid, potency: nO ? p : null, pulses: e.pulses, expiresAt: e.expiresAt }, fin ? { schedule: packets(e), finite: finRaw(e) } : {}));
           return { applied: true, iid: e.iid };
         }
-        // D-047: a finite schedule meets an existing instance, or anything meets a scheduled instance → budget-aware merge
-        if (sched || cur.schedule) {
-          const p = sched ? null : pot(), n = until >= S.now + IV ? Math.floor((until - S.now - IV) / IV) + 1 : 0; // ticks a fresh ordinary instance would get
-          const inc = sched || Array.from({ length: n }, () => K.stack === 'pulses' ? Array(pulses).fill(p) : p);
-          return mergeSchedule(cur, inc, (opts.scheduleOwner || inc.map(() => opts.owner)).slice(0, inc.length), base);
+        pruneOrd(cur);
+        if (!fin && !(cur.ordExp != null || nO)) { ctx.emit('status_ignored', Object.assign({}, base, { iid: cur.iid, reason: 'no_ticks' })); return { applied: false, reason: 'no_ticks' }; }
+        const old = cur.expiresAt; let added = 0;
+        if (ordinary && (cur.ordExp != null || nO)) {
+          const strength = x => (x.pulses || 1) * x.potency, incoming = (pulses || 1) * p;
+          if (cur.ordExp == null) { cur.potency = p; cur.pulses = pulses; cur.ordOwner = opts.owner; cur.ordExp = until; }
+          else { if (incoming > strength(cur)) { cur.potency = p; cur.pulses = pulses; cur.ordOwner = opts.owner; } // stronger wins (owner too) — ORDINARY component only
+            if (until > cur.ordExp) cur.ordExp = until; } // never shortens; next tick unchanged
         }
-        const p = pot();
-        const strength = x => (x.pulses || 1) * x.potency, incoming = (pulses || 1) * p;
-        if (incoming > strength(cur)) { cur.potency = p; cur.pulses = pulses; cur.owner = opts.owner; } // stronger wins (owner too)
-        const old = cur.expiresAt; if (until > cur.expiresAt) { cur.expiresAt = until; schedExpiry(cur); ensureTick(cur); }   // never shortens; next tick unchanged
-        ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, potency: cur.potency, pulses: cur.pulses, owner: cur.owner, expiresAt: cur.expiresAt, previousExpiry: old }));
-        return { applied: true, iid: cur.iid, refreshed: true };
+        if (fin) fin.forEach((pk, k) => { while (cur.fin.length <= k) cur.fin.push([]); cur.fin[k] = cur.fin[k].concat(pk); added += pk.reduce((t, c) => t + packetSum(c.raw), 0); });
+        refreshEnd(cur);
+        ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, potency: ordTicks(cur) ? cur.potency : null, pulses: cur.pulses, owner: cur.owner, expiresAt: cur.expiresAt, previousExpiry: old },
+          fin ? { merge: 'additive', added, schedule: packets(cur), finite: finRaw(cur) } : {}));
+        return { applied: true, iid: cur.iid, refreshed: true, added };
       }
       if (K.stack === 'stacks') { // Poison (D-010, D-011, D-039)
         // opts.stackList [{ owner, potency }] = individual stacks (copy/transfer: per-stack potency and owner kept);
         // otherwise opts.stacks identical stacks of the snapshot potency
         // stackList entries may carry `dur` (units): their own remaining duration (copy/transfer cohort, D-048)
-        const list = opts.stackList ? opts.stackList : (() => { const p = pot(); return Array.from({ length: Math.max(1, opts.stacks || 1) }, () => ({ owner: opts.owner, potency: p })); })();
+        let list = opts.stackList ? opts.stackList : (() => { const p = pot(); return Array.from({ length: Math.max(1, opts.stacks || 1) }, () => ({ owner: opts.owner, potency: p })); })();
         let cur = find(holder, 'poison')[0];
+        { // D-061: a stack that cannot reach one tick on this pool's cadence (or a fresh one) would be a phantom: not added
+          const cad = cur ? cur.nextTickAt : S.now + IV, n0 = list.length;
+          list = list.filter(x => S.now + Math.max(1, Math.round((x.dur != null ? x.dur : dur) * ctx.SUB)) >= cad);
+          if (!list.length) { ctx.emit('status_ignored', Object.assign(base, { iid: cur ? cur.iid : null, reason: 'no_packets', dropped: n0 })); return { applied: false, reason: 'no_packets' }; }
+        }
         const added = Math.max(0, Math.min(ST.poison.max_stacks - (cur ? cur.stacks.length : 0), list.length));
         const potency = list.every(x => x.potency === list[0].potency) ? list[0].potency : null;
         if (added === 0) { // capped: nothing added → no ordinary refresh, no stack event (D-011); an authored extend/refresh is a separate op
@@ -219,51 +250,53 @@
 
     /* ---------- remaining raw damage budget of a damaging status (spec §4.5) ---------- */
     const ticksUntil = (e, exp) => e.nextTickAt == null || exp == null || e.nextTickAt > exp ? 0 : Math.floor((exp - e.nextTickAt) / IV) + 1;
-    function ticksLeft(e) { return ticksUntil(e, e.expiresAt); }
-    // raw milli of the i-th tick (0-based since application): a finite schedule (conversion) wins while it lasts
-    // a scheduled (finite) instance has NO packets beyond its schedule — no fallback to an ordinary potency (D-047)
-    const rawAt = (e, i) => e.schedule ? (i < e.schedule.length ? e.schedule[i] : (e.kind === 'shock' ? [] : 0)) : (e.kind === 'shock' ? Array(e.pulses).fill(e.potency) : e.potency);
-    const ownerAt = (e, i) => e.scheduleOwner && i < e.scheduleOwner.length ? e.scheduleOwner[i] : e.owner;
+    function ticksLeft(e) { return timed(e) ? upN(e) : ticksUntil(e, e.expiresAt); }
     const packetSum = x => [].concat(x).reduce((a, b) => a + b, 0);
-    // D-057 functional-status principle: drop trailing zero packets (an intermediate zero packet stays: it is a real tick)
-    function trimSchedule(list) { let n = list.length; while (n > 0 && packetSum(list[n - 1]) <= 0) n--; return list.slice(0, n); }
-    // remaining packets of a finite schedule inside its lifetime
-    const packetsLeft = e => e.schedule ? e.schedule.slice(e.ticksDone, e.ticksDone + ticksLeft(e)) : null;
-    // can this effect still perform its gameplay function? Finite Burn/Shock: a future positive packet; Bleed: a pool;
+    // Burn / Shock / Regen components (D-060): ordinary ticks left, finite contributions, upcoming packets
+    const timed = e => e.kind === 'burn' || e.kind === 'shock' || e.kind === 'regen';
+    const ordTicks = e => e.ordExp == null ? 0 : ticksUntil(e, e.ordExp);
+    const hasFin = e => !!(e.fin && e.fin.some(pk => pk.length));
+    const upN = e => Math.max(ordTicks(e), e.fin ? e.fin.length : 0);
+    const ordPacket = e => e.kind === 'shock' ? Array(e.pulses || 0).fill(e.potency) : e.potency;
+    // the components of the k-th upcoming tick: the ordinary one first (while it lasts), then the finite ones in arrival order
+    function comps(e, k) { const c = []; if (k < ordTicks(e)) c.push({ owner: e.ordOwner, raw: ordPacket(e), ord: true }); if (e.fin && k < e.fin.length) for (const x of e.fin[k]) c.push(x); return c; }
+    // ONE packet per tick: Burn/Regen = the sum; Shock = pulse-by-pulse sum (pulse count = the longest component, never
+    // multiplied). Attribution: the owner contributing the most raw to that packet (ties → the earlier component).
+    function combine(e, list) {
+      let raw;
+      if (e.kind === 'shock') { raw = Array(Math.max(0, ...list.map(c => c.raw.length))).fill(0); for (const c of list) c.raw.forEach((v, i) => { raw[i] += v; }); }
+      else raw = list.reduce((t, c) => t + c.raw, 0);
+      const by = []; for (const c of list) { const g = by.find(x => x.owner === c.owner); if (g) g.raw += packetSum(c.raw); else by.push({ owner: c.owner, raw: packetSum(c.raw) }); }
+      let best = by[0] || null; for (const g of by) if (g.raw > best.raw) best = g;
+      return { raw, owner: best ? best.owner : e.owner };
+    }
+    const packets = e => Array.from({ length: upN(e) }, (_, k) => combine(e, comps(e, k)).raw);
+    const finRaw = e => (e.fin || []).reduce((t, pk) => t + pk.reduce((u, c) => u + packetSum(c.raw), 0), 0);
+    function pruneOrd(e) { if (e.ordExp != null && !ordTicks(e)) { e.ordExp = null; e.potency = 0; e.pulses = null; e.ordOwner = null; } }
+    function syncOwner(e) { if (upN(e)) e.owner = combine(e, comps(e, 0)).owner || e.owner; }
+    // D-061: a Burn/Shock/Regen ends with its LAST upcoming tick (no tail after it); returns false when nothing is left
+    function refreshEnd(e) {
+      const n = upN(e); if (!n) return false;
+      const t = e.nextTickAt + (n - 1) * IV; if (t !== e.expiresAt) { e.expiresAt = t; schedExpiry(e); }
+      ensureTick(e); syncOwner(e); return true;
+    }
+    // remaining packets (combined) inside the lifetime; null for kinds without packets
+    const packetsLeft = e => timed(e) ? packets(e) : null;
+    // can this effect still perform its gameplay function? Burn/Shock/Regen: an upcoming positive packet; Bleed: a pool;
     // Poison: a stack; charge-based protections: a charge. Conditional, control, buff and mark effects waiting for their
-    // trigger are functional. A zero intermediate packet with later positive packets is NOT exhaustion.
+    // trigger are functional. A zero intermediate packet with later positive packets is NOT exhaustion (D-057).
     function functional(e) {
       if (e.removed) return false;
-      if (e.schedule) return packetsLeft(e).some(x => packetSum(x) > 0);
+      if (timed(e)) return packets(e).some(x => packetSum(x) > 0);
       if (e.kind === 'bleed') return e.pool > 0;
       if (e.kind === 'poison') return e.stacks.length > 0;
       if (['barrier', 'taunt', 'interception'].includes(e.kind)) return e.charges == null || e.charges > 0;
       return true;
     }
-    // generic extension: a finite schedule has no approved extra-packet rule, so a generic extension is declined (D-057)
-    const extendable = e => !e.removed && e.expiresAt != null && !e.schedule && functional(e);
-    // D-047 merge: position k = the existing instance's k-th upcoming tick (its cadence is kept). At a position held by
-    // both, the stronger packet (sum of pulses) wins (ties keep the existing one) — the weaker one is lost, never added;
-    // positions only one side has keep that side's packet. Result: a finite schedule; expiry = its last tick; no free tick.
-    function mergeSchedule(cur, inc, incOwners, base) {
-      const n0 = ticksLeft(cur), len = Math.max(n0, inc.length), merged = [], owners = []; let lost = 0;
-      for (let k = 0; k < len; k++) {
-        const a = k < n0 ? rawAt(cur, cur.ticksDone + k) : null, b = k < inc.length ? inc[k] : null;
-        if (b == null || (a != null && packetSum(b) <= packetSum(a))) { merged.push(a); owners.push(ownerAt(cur, cur.ticksDone + k)); if (b != null) lost += packetSum(b); }
-        else { merged.push(b); owners.push(incOwners[k]); if (a != null) lost += packetSum(a); }
-      }
-      const old = cur.expiresAt;
-      const keep = trimSchedule(merged).length; merged.length = keep; owners.length = keep; // D-057: no trailing empty packets
-      if (!keep) { remove(cur, 'exhausted'); return { applied: false, reason: 'empty', lost }; }
-      cur.schedule = merged; cur.scheduleOwner = owners; cur.ticksDone = 0;
-      cur.potency = Math.max(0, ...[].concat(...merged)); if (cur.kind === 'shock') cur.pulses = Math.max(1, ...merged.map(x => x.length));
-      cur.owner = owners[0] || cur.owner;
-      cur.expiresAt = cur.nextTickAt + (keep - 1) * IV; schedExpiry(cur); ensureTick(cur);
-      ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, merge: 'finite', schedule: merged, lost, potency: cur.potency, owner: cur.owner, expiresAt: cur.expiresAt, previousExpiry: old }));
-      return { applied: true, iid: cur.iid, refreshed: true, lost };
-    }
+    // D-062 supersedes the D-057 refusal: a functional finite/mixed effect CAN be extended (final-tick rule, see extend)
+    const extendable = e => !e.removed && e.expiresAt != null && functional(e);
     function budget(e) {
-      if (e.kind === 'burn' || e.kind === 'shock') { let t = 0; for (let i = 0, n = ticksLeft(e); i < n; i++) t += [].concat(rawAt(e, e.ticksDone + i)).reduce((x, y) => x + y, 0); return t; }
+      if (e.kind === 'burn' || e.kind === 'shock') return packets(e).reduce((t, x) => t + packetSum(x), 0);
       if (e.kind === 'poison') return e.stacks.reduce((s, x) => s + x.potency * ticksUntil(e, effExp(e, x)), 0); // per cohort
       if (e.kind === 'bleed') { let p = e.pool, t = 0; while (p > 0) { t += p; p = Math.floor(p / 2); } return t * 1000; }
       return 0;
@@ -273,41 +306,55 @@
     function tick(e) {
       const holder = ctx.byId[e.holder];
       if (e.removed || !holder.alive) return;
-      ctx.emit('status_tick', { actor: e.owner, target: e.holder, status: e.kind, iid: e.iid });
       const info = { source: 'status', status: e.kind, iid: e.iid };
-      if (e.kind === 'burn') { const i = e.ticksDone++; ctx.ops.statusDamage(ownerAt(e, i), holder, rawAt(e, i), e.type, info); } // a zero-raw scheduled tick deals nothing
-      else if (e.kind === 'shock') { const i = e.ticksDone++, r = rawAt(e, i), o = ownerAt(e, i); for (let k = 0; k < r.length && holder.alive; k++) ctx.ops.statusDamage(o, holder, r[k], e.type, Object.assign({ pulse: k }, info, { source: 'pulse' })); }
-      else if (e.kind === 'poison') { // one packet per source per activation over the stacks still active (D-009, D-048)
-        const by = []; for (const s of e.stacks) { if (effExp(e, s) < S.now) continue; const g = by.find(x => x.owner === s.owner); if (g) g.raw += s.potency; else by.push({ owner: s.owner, raw: s.potency }); }
-        for (const g of by) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, info);
-      } else if (e.kind === 'bleed') {
-        for (const s of e.shares) if (s.units > 0 && holder.alive) ctx.ops.statusDamage(s.owner, holder, s.units * 1000, e.type, info);
-        if (!e.removed) { // halve (floor) and re-split the shares by largest remainder (D-009)
-          const np = Math.floor(e.pool / 2), alloc = dmg.largestRemainder(np, e.shares.map(s => s.units));
-          e.shares.forEach((s, i) => { s.units = alloc[i]; }); e.shares = e.shares.filter(s => s.units > 0); e.pool = np;
-          if (np === 0) remove(e, 'depleted');
+      if (timed(e)) { // Burn / Shock / Regen: ONE combined packet (D-060), then the next finite position moves up
+        // the packet is taken and the cadence moves on BEFORE it resolves, so anything applied meanwhile aligns with the next tick
+        const pk = combine(e, comps(e, 0)); if (e.fin && e.fin.length) e.fin.shift(); e.nextTickAt += IV;
+        ctx.emit('status_tick', { actor: pk.owner, target: e.holder, status: e.kind, iid: e.iid });
+        if (e.kind === 'burn') ctx.ops.statusDamage(pk.owner, holder, pk.raw, e.type, info); // a zero-raw tick deals nothing
+        else if (e.kind === 'shock') { for (let k = 0; k < pk.raw.length && holder.alive; k++) ctx.ops.statusDamage(pk.owner, holder, pk.raw[k], e.type, Object.assign({ pulse: k }, info, { source: 'pulse' })); }
+        else ctx.ops.heal(pk.owner, holder, pk.raw, info);
+      } else {
+        ctx.emit('status_tick', { actor: e.owner, target: e.holder, status: e.kind, iid: e.iid });
+        if (e.kind === 'poison') { // one packet per source per activation over the stacks still active (D-009, D-048)
+          const by = []; for (const s of e.stacks) { if (effExp(e, s) < S.now) continue; const g = by.find(x => x.owner === s.owner); if (g) g.raw += s.potency; else by.push({ owner: s.owner, raw: s.potency }); }
+          for (const g of by) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, info);
+        } else if (e.kind === 'bleed') {
+          for (const s of e.shares) if (s.units > 0 && holder.alive) ctx.ops.statusDamage(s.owner, holder, s.units * 1000, e.type, info);
+          if (!e.removed) { // halve (floor) and re-split the shares by largest remainder (D-009)
+            const np = Math.floor(e.pool / 2), alloc = dmg.largestRemainder(np, e.shares.map(s => s.units));
+            e.shares.forEach((s, i) => { s.units = alloc[i]; }); e.shares = e.shares.filter(s => s.units > 0); e.pool = np;
+            if (np === 0) remove(e, 'depleted');
+          }
         }
-      } else if (e.kind === 'regen') ctx.ops.heal(e.owner, holder, e.potency, info);
-      if (!e.removed && holder.alive) {
-        e.nextTickAt += IV;
-        // D-057: a finite schedule whose positive packets are all resolved ends now (its natural expiry at this same
-        // timestamp, when it coincides, keeps the reason 'expiry'); it never lingers as an empty damaging effect
-        if (e.schedule && !functional(e) && e.expiresAt > S.now) { remove(e, 'exhausted'); return; }
-        if (e.kind === 'bleed' || e.nextTickAt <= e.expiresAt) schedTick(e);
       }
+      if (e.removed || !holder.alive) return;
+      if (!timed(e)) e.nextTickAt += IV;
+      // D-061: an effect "pops its last damage and then disappears" — after its final functional tick it is removed in
+      // this same tick root (before any reaction to that tick), never left as a tail until a later nominal expiry
+      if (timed(e)) {
+        pruneOrd(e);
+        if (!upN(e)) { remove(e, 'expiry'); return; }
+        if (!functional(e)) { remove(e, 'exhausted'); return; } // only zero packets left (D-057)
+        syncOwner(e);
+      } else if (e.kind === 'poison') { // each cohort ends at its own last eligible tick; the remaining cohorts continue
+        const gone = e.stacks.filter(st => effEnd(e, st) < e.nextTickAt);
+        if (gone.length === e.stacks.length) { remove(e, 'expiry'); return; }
+        if (gone.length) pruneStacks(e, gone);
+      }
+      if (e.kind === 'bleed' || e.nextTickAt <= e.expiresAt) schedTick(e);
     }
-    // Poison: prune the cohorts whose expiry has come (their last tick at this time already resolved); the effect ends
-    // with its last cohort. Other kinds expire whole.
+    function pruneStacks(e, gone) {
+      e.stacks = e.stacks.filter(st => !gone.includes(st)); e.owner = e.stacks[0].owner;
+      if (!e.stacks.some(st => st.exp == null)) e.shared = null;
+      ctx.emit('status_stack_expire', { actor: e.owner, target: e.holder, status: 'poison', iid: e.iid, expired: gone.length, stacks: e.stacks.length, cohorts: cohorts(e) });
+    }
+    // expiry item (phase 1): the fallback for effects without ticks and for anything a tick did not already end
     function expire(e) {
       if (e.removed) return;
       if (e.kind === 'poison') {
-        const gone = e.stacks.filter(st => effExp(e, st) <= S.now);
-        if (gone.length < e.stacks.length) {
-          if (gone.length) { e.stacks = e.stacks.filter(st => effExp(e, st) > S.now); e.owner = e.stacks[0].owner;
-            if (!e.stacks.some(st => st.exp == null)) e.shared = null;
-            ctx.emit('status_stack_expire', { actor: e.owner, target: e.holder, status: 'poison', iid: e.iid, expired: gone.length, stacks: e.stacks.length, cohorts: cohorts(e) }); }
-          return;
-        }
+        const gone = e.stacks.filter(st => effEnd(e, st) <= S.now);
+        if (gone.length < e.stacks.length) { if (gone.length) pruneStacks(e, gone); return; }
       }
       remove(e, 'expiry');
     }
@@ -325,35 +372,54 @@
     function consume(e, reason) { const s = Object.assign(snap(e), { budget: budget(e) }); remove(e, reason || 'consume'); return s; }
     function extend(e, units) {
       if (e.removed || e.expiresAt == null) return false;
-      if (!extendable(e)) { ctx.emit('status_ignored', { actor: null, target: e.holder, status: e.kind, iid: e.iid, reason: e.schedule ? 'finite_schedule' : 'exhausted' }); return false; } // D-057
-      const by = Math.round(units * ctx.SUB);
+      if (!extendable(e)) { ctx.emit('status_ignored', { actor: null, target: e.holder, status: e.kind, iid: e.iid, reason: 'exhausted' }); return false; } // D-057
+      const by = Math.round(units * ctx.SUB), before = e.expiresAt;
+      let ticks = null;
       if (e.kind === 'poison') { if (e.shared != null) e.shared += by; for (const st of e.stacks) if (st.exp != null) st.exp += by; poisonExpiry(e); } // every cohort moves by the same amount (D-048)
-      else { e.expiresAt += by; schedExpiry(e); ensureTick(e); } // ordinary ticking effects gain ticks at their ordinary potency
-      ctx.emit('status_extend', { actor: null, target: e.holder, status: e.kind, iid: e.iid, by: Math.round(units * ctx.SUB), expiresAt: e.expiresAt });
+      else if (timed(e) && hasFin(e)) {
+        // D-062 (option C): a finite / mixed effect gains whole ticks that repeat its FINAL remaining tick — the same
+        // components (owners, pulses), not a maximum, an average or the ordinary potency. A part of an interval adds nothing.
+        ticks = Math.floor(by / IV);
+        if (!ticks) { ctx.emit('status_ignored', { actor: null, target: e.holder, status: e.kind, iid: e.iid, reason: 'partial_tick', by }); return false; }
+        const n = upN(e), last = comps(e, n - 1), finLast = e.fin.length >= n ? e.fin[n - 1] : [];
+        while (e.fin.length < n) e.fin.push([]);
+        for (let i = 0; i < ticks; i++) e.fin.push(finLast.map(c => ({ owner: c.owner, raw: Array.isArray(c.raw) ? c.raw.slice() : c.raw })));
+        if (last.some(c => c.ord)) e.ordExp = e.nextTickAt + (n - 1 + ticks) * IV; // the ordinary share of the final tick continues too
+        refreshEnd(e);
+      } else if (timed(e)) { const n0 = upN(e); e.ordExp += by; refreshEnd(e); ticks = upN(e) - n0; } // ordinary: nominal duration + ordinary ticks
+      else { e.expiresAt += by; schedExpiry(e); }
+      ctx.emit('status_extend', Object.assign({ actor: null, target: e.holder, status: e.kind, iid: e.iid, by, expiresAt: e.expiresAt, previousExpiry: before }, ticks != null ? { ticks } : {}, timed(e) && hasFin(e) ? { schedule: packets(e) } : {}));
       return true;
     }
     // carried copy/transfer payload (D-039): per-stack potencies (floor, min 1 milli), Bleed whole units (floor, min 1),
-    // a finite schedule scaled entry by entry (floor; never raised), remaining duration × durationBp (floor, min 1 unit)
+    // finite contributions scaled one by one (floor; never raised), remaining duration × durationBp (floor, min 1 unit): the
+    // NOMINAL remaining duration of an ordinary component / Poison stack (unchanged D-039/D-048 rule — the source itself can
+    // no longer be copied after its last tick, D-061), the time to the last packet for finite contributions
     function carried(e, pBp, dBp, owner, stacksBp) {
-      const remaining = e.expiresAt == null ? null : Math.max(ctx.SUB, Math.floor((e.expiresAt - S.now) * dBp / 10000));
+      const left = until => Math.max(ctx.SUB, Math.floor((until - S.now) * dBp / 10000)) / ctx.SUB;
       const scale = v => Math.max(1, Math.floor(v * pBp / 10000));
-      const o = { duration: remaining == null ? null : remaining / ctx.SUB };
       if (e.kind === 'poison') { // NEWEST stacks first when only a share is selected (D-049); each keeps ITS remaining duration (D-048)
         const n = Math.max(1, Math.floor(e.stacks.length * (stacksBp || 10000) / 10000));
-        const left = st => Math.max(ctx.SUB, Math.floor((effExp(e, st) - S.now) * dBp / 10000)) / ctx.SUB;
-        // D-057: a carried stack that could not reach one tick on the recipient (remaining time < one interval) is not carried
-        const list = e.stacks.slice(e.stacks.length - n).map(st => ({ owner: owner || st.owner, potency: scale(st.potency), dur: left(st) })).filter(x => x.dur * ctx.SUB >= IV);
-        return list.length ? [Object.assign(o, { stackList: list })] : [];
+        // the recipient keeps only stacks that reach one of its ticks (apply, D-061)
+        const list = e.stacks.slice(e.stacks.length - n).map(st => ({ owner: owner || st.owner, potency: scale(st.potency), dur: left(effExp(e, st)) }));
+        return list.length ? [{ duration: e.expiresAt == null ? null : left(e.expiresAt), stackList: list }] : [];
       }
+      const o = { duration: e.expiresAt == null ? null : left(e.expiresAt) };
       if (e.kind === 'bleed') return (owner ? [{ owner, units: e.pool }] : e.shares.map(s => ({ owner: s.owner, units: s.units }))).map(x => Object.assign({}, o, { owner: x.owner, units: Math.max(1, Math.floor(x.units * pBp / 10000)) }));
-      if (e.kind === 'burn' || e.kind === 'regen' || e.kind === 'shock') {
-        // D-057: a finite schedule carries ONLY its remaining packets — never a fallback to the ordinary potency; an
-        // exhausted one carries nothing
-        if (e.schedule && !functional(e)) return [];
-        if (!e.schedule && (o.duration == null || o.duration * ctx.SUB < IV)) return []; // no tick would fit: nothing to carry
-        const sched = e.schedule ? packetsLeft(e).map(r => Array.isArray(r) ? r.map(x => Math.floor(x * pBp / 10000)) : Math.floor(r * pBp / 10000)) : null;
-        const sOwner = sched ? sched.map((_, k) => owner || ownerAt(e, e.ticksDone + k)) : null; // copy → copier; transfer → each packet's owner
-        return [Object.assign(o, sched ? { schedule: sched, scheduleOwner: sOwner } : { potency: scale(e.potency), pulses: e.pulses }, { type: e.type })];
+      if (timed(e)) {
+        // D-057/D-060: only what is still to come — the ordinary component for its remaining ticks, the finite
+        // contributions packet by packet (never a fallback to an ordinary potency); an exhausted effect carries nothing
+        if (!functional(e)) return [];
+        const out = { type: e.type }, nO = ordTicks(e);
+        if (nO) { const d = left(e.ordExp); if (d * ctx.SUB >= IV) Object.assign(out, { potency: scale(e.potency), pulses: e.pulses, duration: d, owner: owner || e.ordOwner }); }
+        if (hasFin(e)) {
+          const fin = e.fin.map(pk => pk.map(c => ({ owner: owner || c.owner, raw: Array.isArray(c.raw) ? c.raw.map(x => Math.floor(x * pBp / 10000)) : Math.floor(c.raw * pBp / 10000) })));
+          Object.assign(out, { finite: fin, finDuration: left(e.nextTickAt + (fin.length - 1) * IV) });
+          if (out.potency == null) out.owner = owner || e.owner;
+        }
+        if (out.potency == null && !out.finite) return []; // no tick would fit: nothing to carry
+        if (out.potency == null) delete out.duration;
+        return [out];
       }
       return [Object.assign(o, { bp: e.bp, type: e.type, charges: e.charges, data: e.data })];
     }

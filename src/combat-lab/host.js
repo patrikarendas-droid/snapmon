@@ -617,7 +617,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
         playing: !!L.playing, beats: L.beats ? L.beats.length : 0, beatAt: L.beatAt, sheet: !!L.sheet, sel: L.sel && { action: L.sel.action, targets: L.sel.targets }, log: L.log.length, listeners: L.listeners.length, speed: L.speed, auto: L.s && L.s.auto, chain: L.chain && { length: L.chain.length, left: L.chain.left, last: L.chain.last } },
       start: (p, seed) => L && start(p, seed), decide: d => L && !L.playing && L.s && L.s.st.status === 'decision' && (submit(d), true), view: () => L && L.s && L.s.battle.view(), skip: () => L && L.playing && skipPlayback(), fingerprint: () => L && L.s && L.s.battle.fingerprint(), record: () => L && L.s && L.s.battle.record(),
       determinism: () => L && M().determinism(window.CombatLabExpected), tip: () => Tip.state(),
-      mode: () => L && L.mode, setMode: k => L && setMode(k), bv: () => L && L.bv && L.bv.stats(), fx: () => L && L.fx && JSON.parse(JSON.stringify(L.fx)), costumes: () => L && L.costumes, segments: () => L && L.segs ? L.segs.length : 0, curActor: () => L && L.curActor, measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),
+      mode: () => L && L.mode, setMode: k => L && setMode(k), bv: () => L && L.bv && L.bv.stats(), bvFeedback: () => L && L.bv ? L.bv.feedback() : [], fx: () => L && L.fx && JSON.parse(JSON.stringify(L.fx)), costumes: () => L && L.costumes, segments: () => L && L.segs ? L.segs.length : 0, curActor: () => L && L.curActor, measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),
     },
   };
 })();

@@ -130,8 +130,8 @@
       case 'barrier_gain': return { cls: 'barrier', text: `${T} gains Barrier (${e.charges})` };
       case 'status_apply': return { cls: 'status', text: `${T} gets ${e.status}${e.stacks ? ' ×' + e.stacks : ''}${e.added && e.status === 'bleed' ? ' (pool ' + e.pool + ')' : ''}${e.actor ? ' from ' + N(e.actor) : ''}` };
       case 'status_stack': return { cls: 'status', text: `${T} ${e.status} +${e.added}${e.stacks != null ? ' → ' + e.stacks + ' stacks' : e.pool != null ? ' → pool ' + e.pool : ''}` };
-      case 'status_refresh': return { cls: 'status', text: `${T} ${e.status} refreshed` };
-      case 'status_extend': return { cls: 'status', text: `${T} ${e.status} extended to t=${tu(e.expiresAt)}` };
+      case 'status_refresh': return { cls: 'status', text: e.merge === 'additive' ? `${T} ${e.status}: +${fmtNum(e.added / 1000)} raw added (${e.schedule.map(x => fmtNum([].concat(x).reduce((a, b) => a + b, 0) / 1000)).join(' / ')} per tick)` : `${T} ${e.status} refreshed` };
+      case 'status_extend': return { cls: 'status', text: `${T} ${e.status} extended${e.ticks != null ? ' by ' + e.ticks + ' tick' + (e.ticks === 1 ? '' : 's') : ''} to t=${tu(e.expiresAt)}` };
       case 'status_remove': return { cls: 'status', text: `${T} loses ${e.status} (${e.reason})` };
       case 'status_expire': return { cls: 'status', text: `${T} ${e.status} expired` };
       case 'status_transfer': return { cls: 'status', text: `${e.status} moves ${N(e.from)} → ${T}` };
@@ -277,11 +277,11 @@
     const coef = k => o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : ST[k].coef_pm;
     const per = `every ${ST.tick_interval} units`;
     switch (kind) {
-      case 'burn': return `Burn: ${A(coef('burn'))} fire damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks, potency fixed when applied). Damage over time ignores accuracy and crits. A stronger Burn replaces a weaker one; reapplying never shortens it. A converted Burn is a finite list of packets and ends after its last packet.`;
-      case 'poison': return `Poison${o.stacks ? ' ×' + o.stacks : ''}: each stack deals ${A(coef('poison'))} toxic damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Stacks add up (max ${ST.poison.max_stacks}); new stacks refresh the shared duration; copied stacks keep their own remaining time.`;
+      case 'burn': return `Burn: ${A(coef('burn'))} fire damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks, potency fixed when applied). Damage over time ignores accuracy and crits. A stronger Burn replaces a weaker one; reapplying never shortens it. Converted damage is ADDED to a Burn as extra packets (never lost to a stronger Burn). It ends right after its last tick.`;
+      case 'poison': return `Poison${o.stacks ? ' ×' + o.stacks : ''}: each stack deals ${A(coef('poison'))} toxic damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Stacks add up (max ${ST.poison.max_stacks}); new stacks refresh the shared duration; copied stacks keep their own remaining time. Each stack ends right after its last tick.`;
       case 'bleed': return `Bleed: adds a wound pool of ${A(coef('bleed'))}; ${per} it deals the whole pool as physical damage, then the pool halves (rounded down) until it reaches 0. Pool cap ${fmtNum(ST.bleed.max_pool_hp_bp / 100)} % of max HP.`;
-      case 'shock': return `Shock: ${o.pulses || ST.shock.pulses} separate electric pulses of ${A(coef('shock'))} each ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Each pulse is its own damage packet.`;
-      case 'regen': return `Regeneration: heals ${A(coef('regen'))} ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). The strongest Regeneration applies.`;
+      case 'shock': return `Shock: ${o.pulses || ST.shock.pulses} separate electric pulses of ${A(coef('shock'))} each ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Each pulse is its own damage packet. Converted damage is added pulse by pulse. It ends right after its last tick.`;
+      case 'regen': return `Regeneration: heals ${A(coef('regen'))} ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). The strongest Regeneration applies. It keeps ticking at full HP (the excess is overheal) and ends right after its last tick.`;
       case 'strength': return `Strength: Attack +${pct(bp)} for ${units(dur)} (raises direct damage, damage-over-time potency, healing and shields; the strongest Strength applies).`;
       case 'fortification': return `Fortification: Defense +${pct(bp)} for ${units(dur)}.`;
       case 'precision': return `Precision: hit chance +${pct(bp)} for ${units(dur)}.`;
@@ -333,10 +333,13 @@
       case 'gauge': return o.delta > 0 ? `Advances ${to}'s action gauge by ${o.delta} % (a turn sooner; no banked turns).` : `Delays ${to}'s action gauge by ${-o.delta} % (blocked by Gauge Lock).`;
       case 'call_basic': return `The first other living teammate immediately makes a basic attack on the same target (a called attack: it costs ${P.chain.cost_called} Chain Capacity and grants no Energy).`;
       case 'detonate': return `Consumes the target's ${human(o.kind)} and deals ${pct(o.bp || 10000)} of its remaining raw damage at once as non-direct ${o.kind} damage. Nothing happens if the target has no ${human(o.kind)} with damage left.`;
-      case 'convert': return `Turns the target's ${human(o.kind)} into a finite ${human(o.into)}: ${pct(o.ratio_bp || P.statuses.convert_ratio_bp)} of its remaining raw damage, split over ${P.statuses.convert_ticks} ticks (no extra damage is created).`;
+      case 'convert': { const T = P.statuses.convert_ticks, pul = o.into === 'shock' ? ` of ${P.statuses.shock.pulses} pulses each` : '';
+        return `Consumes ${to}'s ${human(o.kind)} (${o.kind === 'poison' ? 'all of its stacks' : 'the whole effect'}) and converts ${pct(o.ratio_bp || P.statuses.convert_ratio_bp)} of its REMAINING raw damage (damage not dealt yet) into ${human(o.into)} over ${T} ticks${pul}, the first one ${units(P.statuses.tick_interval)} later. Adds that damage to any existing ${human(o.into)} (it is never lost to a stronger one); nothing happens without remaining damage.`; }
       case 'copy': return `Copies the target's ${human(o.kind)} to up to ${o.count || P.statuses.spread_targets} other enemies at ${pct(o.potency_bp || 10000)} potency with its remaining duration (owned by the user). A finite ${human(o.kind)} copies only its remaining packets; an exhausted one is not copied.`;
       case 'transfer': return `Moves ${human(o.kind)} from ${SEL[o.from || 'self']} to ${to} at ${pct(o.ratio_bp || P.statuses.transfer_ratio_bp)} potency and remaining duration.`;
-      case 'extend': return `Extends ${to}'s ${human(o.kind)} by ${units(o.units || P.statuses.extend_duration)} at its ordinary potency (a finite converted ${human(o.kind)} cannot be extended).`;
+      case 'extend': { const u = o.units || P.statuses.extend_duration, n = Math.floor(u / P.statuses.tick_interval);
+        if (o.kind === 'poison') return `Extends every Poison stack on ${to} by ${units(u)} (each stack keeps its own expiry; more ticks at the same potency). An expired effect cannot be extended.`;
+        return `Extends ${to}'s ${human(o.kind)} by ${units(u)}: an ordinary ${human(o.kind)} gains ticks at its ordinary potency; a ${human(o.kind)} holding converted damage gains ${n} more tick${n === 1 ? '' : 's'} that repeat its LAST scheduled tick (same potency${o.kind === 'shock' ? ' and pulses' : ''})${u % P.statuses.tick_interval ? '; the part of a tick left over adds nothing' : ''}. An expired effect cannot be extended or revived.`; }
       case 'cleanse': return `Removes the ${o.n > 1 ? o.n + ' oldest harmful effects' : 'oldest harmful effect'} from ${to} (marks are not removed; Poison goes as a whole).`;
       case 'dispel': return `Removes the ${o.n > 1 ? o.n + ' oldest beneficial effects' : 'oldest beneficial effect'} from ${to}.`;
       case 'resource': return `+${o.gain} ${human(o.name)} for ${to} (cap ${P.resources.cap}; overflow is lost).`;
@@ -402,7 +405,8 @@
       const e = key, left = e.expiresAt == null ? 'until consumed / depleted' : ((e.expiresAt - now) / 1000) + ' units left (ends t=' + (e.expiresAt / 1000) + ')';
       const detail = [e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.potency && e.kind !== 'poison' ? (e.potency / 1000) + ' raw per tick' : '', e.pulses ? e.pulses + ' pulses' : '', e.bp ? pct(e.bp) : '', e.charges != null ? e.charges + ' charges' : '', e.type ? e.type : ''].filter(Boolean).join(' · ');
       const coh = e.cohorts && e.cohorts.length > 1 ? 'Stacks by expiry: ' + e.cohorts.map(c => `${c.stacks} until t=${c.expiresAt / 1000}`).join(', ') : '';
-      const fin = e.schedule ? `Finite: ${e.schedule.length} packet${e.schedule.length === 1 ? '' : 's'} left (${e.schedule.map(x => fmtNum([].concat(x).reduce((a, b) => a + b, 0) / 1000)).join(', ')} raw); it ends after the last one.` : '';
+      const sum = x => fmtNum([].concat(x).reduce((a, b) => a + b, 0) / 1000);
+      const fin = e.packets && e.packets.length ? `${e.finite ? 'Finite: ' : ''}${e.packets.length} tick${e.packets.length === 1 ? '' : 's'} left (${e.packets.map(sum).join(', ')} raw)${e.finite ? `, incl. ${fmtNum(e.finite / 1000)} raw of converted / carried damage${e.ordinary ? ' added to the ordinary ' + fmtNum(e.ordinary.potency / 1000) + ' raw per tick' : ''}` : ''}; it ends after the last one.` : '';
       return { title: human(e.kind), lines: [effectText(e.kind, P, { bp: e.bp || undefined, type: e.type, charges: e.charges }), detail, fin, left, e.owner ? 'Source: ' + (ctx && ctx.name ? ctx.name(e.owner) : e.owner) : '', coh].filter(Boolean) };
     }
     if (kind === 'passive') { const x = passiveInfo(key, ctx && ctx.profile); return { title: key.replace(/^lab\.p\./, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) + ' (passive, synthetic)', lines: x ? [`Trigger: ${x[0]}.`, `Effect: ${x[1]}.`, x[2] ? `Chain Capacity cost: ${x[2]} per activation (paid by the owner's team).` : 'Costs no Chain Capacity.'] : [key] }; }

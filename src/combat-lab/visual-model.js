@@ -133,7 +133,9 @@
   /* ================= 3. CUES (transient, per beat) ================= */
   // info: { actionOf(id) → { target, hits:[{type}], melee } } (from the action registry); returns ordered cues with `at`
   // (0..1 of the beat's animation window). Pure: the cue list depends only on the events.
-  const MAX_NUMBERS = 8; // per beat (a compressed chain beat shows the first few; the log keeps everything)
+  // V01 (owner, 2026-12-09): wall-clock life of short over-sprite feedback — entrance, readable to 1,000 ms, fade to 0 by 2,000 ms
+  const FEEDBACK_LIFE = { enter: 180, hold: 1000, fade: 1000 };
+  const MAX_NUMBERS = 24; // per beat: a whole 15-target sweep shows every number (V01: routine hits are not dropped); the log keeps everything
   function cuesFor(events, info) {
     const out = []; let n = 0, impactAt = 0.3, attack = null;
     const num = (target, text, cls, at) => { if (n++ < MAX_NUMBERS) out.push({ type: 'number', target, text, cls, at }); };
@@ -191,5 +193,5 @@
   // the animation window of a beat: inside the beat's own delay (no extra waiting); short beats get short cues
   function windowMs(beatDelay, speed) { const d = (beatDelay || 0) / (speed || 1); return Math.max(0, Math.min(d * 0.85, 720 / (speed || 1))); }
 
-  return { hash, actionStyle, POOL, SCALE, assign, placeholder, boxFor, TYPE, STATUS, GENERIC, statusVisual, OVERLAY_PRIORITY, MAX_OVERLAYS, NUM, fromView, reduce, overlaysOf, cuesFor, touched, MAX_NUMBERS, windowMs };
+  return { hash, actionStyle, POOL, SCALE, assign, placeholder, boxFor, TYPE, STATUS, GENERIC, statusVisual, OVERLAY_PRIORITY, MAX_OVERLAYS, NUM, fromView, reduce, overlaysOf, cuesFor, touched, MAX_NUMBERS, FEEDBACK_LIFE, windowMs };
 });

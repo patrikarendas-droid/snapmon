@@ -101,9 +101,63 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   }
   ok(maxT > 0 && sawNum, `the attack plays a draft animation with floating damage numbers (max ${maxT} transient elements)`);
   ok(maxT <= 64 && maxA <= 200, `transient visuals stay bounded (pool ≤ 64; seen ${maxT}, ${maxA} animations)`);
-  await waitIdle(page); await page.waitForTimeout(900);
+  await waitIdle(page); await page.waitForTimeout(2300); // V01: the last feedback lives 2 s (wall clock)
   let bvs = await page.evaluate(() => window.CombatLab.debug.bv());
   ok(bvs.transient === 0 && bvs.timers === 0 && bvs.animations === 0, 'at rest no transient element, timer or animation is left');
+
+  /* ===== 2b. V01 transient feedback lifecycle (wall clock): readable to 1 s, fade by 2 s, removed; independent cues ===== */
+  // sampler: every 40 ms the live semantic feedback (age, computed opacity, slot, rect) + loose particles, grouped per element
+  const SAMPLE = ms => { window.__sample = new Promise(res => { const g = new Map(), t0 = performance.now(); let parts = 0, maxLive = 0; const through = [];
+    const iv = setInterval(() => { const now = performance.now(), fb = window.CombatLab.debug.bvFeedback(); parts += document.querySelectorAll('#cbvFx .cbv-t-p').length; maxLive = Math.max(maxLive, fb.length);
+      for (const f of fb) { const born = Math.round((now - f.age) / 30) * 30, k = [f.cue, f.actor, f.text, born].join('|'); const x = g.get(k) || { cue: f.cue, actor: f.actor, text: f.text, born, s: [] }; x.s.push([f.age, f.opacity, f.slot, f.rect]); g.set(k, x);
+        if (!through.length && f.rect.width) { const el = document.elementFromPoint(f.rect.x + f.rect.width / 2, f.rect.y + f.rect.height / 2); through.push(!!(el && el.closest && el.closest('.cbv-t'))); } }
+      if (now - t0 > ms) { clearInterval(iv); res({ groups: [...g.values()], parts, maxLive, through }); } }, 40); }); };
+  const NUMCUES = ['dmg', 'crit', 'miss', 'heal', 'absorb', 'energy', 'overheal', 'block', 'label'];
+  const life = groups => { const read = groups.filter(x => NUMCUES.includes(x.cue)), bad = [];
+    for (const x of read) { const hold = x.s.filter(v => v[0] >= 700 && v[0] <= 950), mid = x.s.filter(v => v[0] >= 1400 && v[0] <= 1600);
+      if (hold.some(v => v[1] < 0.95)) bad.push(x.text + ' not fully visible near 1 s'); if (mid.some(v => v[1] <= 0.2 || v[1] >= 0.8)) bad.push(x.text + ' not mid-fade near 1.5 s');
+      if (x.s.some(v => v[0] > 2150)) bad.push(x.text + ' still shown after 2.15 s'); }
+    const full = read.filter(x => x.s.some(v => v[0] >= 700 && v[0] <= 950) && x.s.some(v => v[0] >= 1400 && v[0] <= 1600) && x.s.some(v => v[0] >= 1850));
+    return { read: read.length, full: full.length, bad }; };
+  { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
+    await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#cbvField .cbv-a[data-id="B1"]');
+    await page.evaluate(SAMPLE, 2700); await page.tap('#clab [data-c="confirm"]');
+    const r = await page.evaluate(() => window.__sample), L1 = life(r.groups);
+    ok(L1.full >= 2 && !L1.bad.length, `damage numbers: fully visible at ~0.7–0.95 s, mid-fade at ~1.5 s, removed by ~2 s (${L1.full} sampled through their whole life)` + (L1.bad.length ? ' — ' + L1.bad.slice(0, 3).join('; ') : ''));
+    const nb = r.groups.filter(x => x.actor === 'B1' && ['dmg', 'crit', 'miss'].includes(x.cue));
+    const pos = nb.map(x => ({ slot: x.s[0][2], r: x.s[x.s.length - 1][3] }));
+    const c = await page.evaluate(() => { const q = document.querySelector('#cbvField .cbv-a[data-id="B1"] .cbv-spr').getBoundingClientRect(); return q.x + q.width / 2; });
+    const apart = pos.every((p, i) => pos.every((q, j) => i === j || Math.abs(p.r.y - q.r.y) >= 10 || Math.abs(p.r.x - q.r.x) >= 14));
+    ok(nb.length >= 2 && new Set(pos.map(p => p.slot)).size === pos.length && apart && pos.every(p => Math.abs(p.r.x + p.r.width / 2 - c) <= 48),
+      `two quick hits (Double) on one target stack in separate slots, readable and near the sprite (${pos.map(p => 'slot ' + p.slot).join(', ')})`);
+    ok(r.through.length && r.through.every(x => !x), 'feedback never intercepts touches (the point under a number hits the battlefield, not the number)');
+    await page.tap('#clab [data-c="endTurn"]').catch(() => {}); await skipAll(page).catch(() => {}); }
+  { // auto-play across many beats and turns at 1×: earlier cues are never cut short by later beats
+    await page.evaluate(() => window.CombatLab.debug.start('dot', 3)); await waitIdle(page);
+    await page.evaluate(SAMPLE, 5200); await page.tap('#clab [data-c="menu"]'); await page.tap('#clab [data-c="autoA"]');
+    const r = await page.evaluate(() => window.__sample), L2 = life(r.groups);
+    const read = r.groups.filter(x => NUMCUES.includes(x.cue));
+    const overlap = read.some(a => read.some(b => b.born - a.born >= 400 && a.s[a.s.length - 1][0] >= b.born - a.born + 100));
+    const kinds = [...new Set(r.groups.map(x => x.cue))].sort();
+    ok(!L2.bad.length && L2.full >= 2, `over several beats and turns every sampled cue keeps its own 1 s + 1 s life (${L2.full} complete, ${read.length} readable cues)` + (L2.bad.length ? ' — ' + L2.bad.slice(0, 3).join('; ') : ''));
+    ok(overlap, 'a cue from a later beat appears while an earlier one is still showing (no cancellation at beat / turn boundaries)');
+    ok(kinds.includes('dmg') && kinds.some(k => !NUMCUES.includes(k)), `numbers and bursts both follow the lifecycle (cues seen: ${kinds.join(' ')})`);
+    ok(r.maxLive <= 64, `bounded: at most ${r.maxLive} live feedback elements (cap 64)`);
+    await page.evaluate(() => window.CombatLab.debug.skip());
+    const after = await page.evaluate(() => ({ fb: window.CombatLab.debug.bvFeedback().length, bv: window.CombatLab.debug.bv() }));
+    ok(after.fb === 0 && after.bv.transient === 0 && after.bv.timers === 0, 'Skip clears every live feedback element at once (no late callbacks)'); await waitIdle(page); }
+  for (const sp of ['4', '0.5']) { // wall-clock life, independent of the playback speed
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 5)); await waitIdle(page);
+    await page.tap('#clab [data-c="auto1"]'); await page.tap(`#clab [data-c="speed"][data-k="${sp}"]`); // speed buttons exist during playback
+    await page.evaluate(SAMPLE, 3000);
+    const r = await page.evaluate(() => window.__sample), Lx = life(r.groups);
+    ok(!Lx.bad.length && Lx.full >= 1, `speed ${sp}×: the same 1 s + 1 s wall-clock life (${Lx.full} complete)` + (Lx.bad.length ? ' — ' + Lx.bad.slice(0, 3).join('; ') : ''));
+    await page.tap('#clab [data-c="speed"][data-k="1"]').catch(() => {}); await skipAll(page).catch(() => {}); }
+  { // restart clears the old battle's feedback
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page); await page.tap('#clab [data-c="auto1"]'); await page.waitForTimeout(400);
+    // the old battle's own elements (the new battle may already show its first spotlight)
+    const r = await page.evaluate(() => { const old = [...document.querySelectorAll('#cbvFx .cbv-t')]; window.CombatLab.debug.start('basics', 7); return { before: old.length, left: old.filter(e => e.isConnected).length }; });
+    ok(r.before > 0 && r.left === 0, `restart clears the old battle's feedback (${r.before} old elements → ${r.left} left)`); await waitIdle(page); }
 
   /* ===== 3. DoT preset: overlays at rest = engine state; Skip cancels; tooltips on status icons ===== */
   await page.evaluate(() => window.CombatLab.debug.start('dot', 5)); await waitIdle(page);
@@ -208,12 +262,31 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       ok(lay.over.length === 0 && lay.sw <= lay.w && lay.inside, `${vp.width}px ${p}: no horizontal overflow; all ${lay.n} actors inside the field` + (lay.over.length ? ' — ' + lay.over.join(', ') : ''));
       ok(lay.fieldH > 150 && lay.fieldH < lay.h * 0.8 && lay.dockTop < lay.h, `${vp.width}px ${p}: field ${Math.round(lay.fieldH)} px leaves the action dock on screen`);
       await shot(page, `battle-${p}-${vp.width}`);
+      if (p === 'swarm' && !reduce) { // a 15-target sweep: bounded feedback; every live number stays inside the field near its target
+        await page.tap('#clab .clab-act[data-k="lab.sweep"]').catch(() => {}); await page.tap('#clab [data-c="confirm"]').catch(() => {});
+        let maxT = 0, outside = 0, far = 0, shotDone = false; const hitB = new Set();
+        for (let i = 0; i < 25; i++) {
+          const s = await page.evaluate(() => { const f = document.getElementById('cbvField').getBoundingClientRect(), fb = window.CombatLab.debug.bvFeedback();
+            const sprite = id => { const r = document.querySelector(`#cbvField .cbv-a[data-id="${id}"] .cbv-spr`).getBoundingClientRect(); return r.x + r.width / 2; };
+            return { t: window.CombatLab.debug.bv().transient, out: fb.filter(x => x.rect.right > f.right + 1 || x.rect.left < f.left - 1).length,
+              far: fb.filter(x => x.actor && x.cue === 'dmg' && Math.abs(x.rect.x + x.rect.width / 2 - sprite(x.actor)) > 48).length, n: fb.filter(x => x.cue === 'dmg').length, who: fb.filter(x => ['dmg', 'crit', 'miss', 'block'].includes(x.cue) && x.actor[0] === 'B').map(x => x.actor) }; });
+          maxT = Math.max(maxT, s.t); outside += s.out; far += s.far; s.who.forEach(a => hitB.add(a));
+          if (s.n >= 4 && !shotDone) { await shot(page, `battle-swarm-hits-${vp.width}`); shotDone = true; }
+          await page.waitForTimeout(100);
+        }
+        const st2 = await page.evaluate(() => window.CombatLab.debug.bv());
+        ok(maxT <= 64 && outside === 0 && far === 0 && hitB.size === 15, `${vp.width}px swarm sweep: all ${hitB.size} hit enemies show their number; at most ${maxT} transient elements (cap 64; ${st2.evicted} evicted), every number inside the field and within 48 px of its target`);
+        await skipAll(page).catch(() => {});
+      }
     }
     if (reduce) {
       await page.tap('#clab [data-c="auto1"]'); let maxA = 0, bob = 0;
       for (let i = 0; i < 30; i++) { const s = await page.evaluate(() => ({ a: window.CombatLab.debug.bv().animations, p: window.CombatLab.debug.state().playing })); maxA = Math.max(maxA, s.a); if (!s.p) break; await page.waitForTimeout(80); }
       bob = await page.evaluate(() => document.querySelectorAll('#cbvField .cbv-bob').length);
-      ok(bob === 0 && maxA <= 24, `reduced motion: no idle bob, no lunges/shakes/particles (max ${maxA} simple fades)`);
+      ok(bob === 0 && maxA <= 64, `reduced motion: no idle bob (max ${maxA} simple hold + fade animations)`);
+      await waitIdle(page); await page.evaluate(SAMPLE, 2600); await page.tap('#clab [data-c="auto1"]');
+      const rr = await page.evaluate(() => window.__sample), Lr = life(rr.groups);
+      ok(rr.parts === 0 && !Lr.bad.length && Lr.full >= 1, `reduced motion: feedback is a static hold + fade with the same 1 s + 1 s life, no particles (${Lr.full} complete)` + (Lr.bad.length ? ' — ' + Lr.bad.slice(0, 3).join('; ') : ''));
       await waitIdle(page);
     }
     await ctx.close();

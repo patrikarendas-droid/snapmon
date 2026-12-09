@@ -479,9 +479,17 @@ const READ_RICH = `want => { ${PAGE_CANON}
     { const t3 = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-tgt')].map(c => c.dataset.id)); if (t3.length) await realTap(`#cbvField .cbv-a[data-id="${t3[0]}"]`); }
     const selB = await page.evaluate(() => window.CombatLab.debug.state().sel);
     ok(selB && selB.action === 'basic' && selB.targets && selB.targets[0][0] === 'B', 'Battle View: a REAL tap on a highlighted enemy on the battlefield selects it as the target');
+    // V01 evidence in the real WebView: an in-page sampler (started before the tap, so adb latency cannot miss the cues)
+    await page.evaluate(() => { window.__emu = { n: new Set(), hold: [], mid: [], over: 0, maxT: 0 }; const t0 = performance.now();
+      const iv = setInterval(() => { const D = window.CombatLab.debug, fb = D.bvFeedback(), w = window.__emu; w.maxT = Math.max(w.maxT, D.bv().transient);
+        for (const f of fb) { w.n.add(f.cue + f.actor + f.text + Math.round((performance.now() - f.age) / 50)); if (f.age >= 700 && f.age <= 950) w.hold.push(f.opacity); if (f.age >= 1400 && f.age <= 1600) w.mid.push(f.opacity); if (f.age > 2150) w.over++; }
+        if (performance.now() - t0 > 3200) clearInterval(iv); }, 50); });
     await realTap('#clab [data-c="confirm"]'); await sleep(350); shot('emulator-combat-lab-battle-view');
-    let bvMax = 0; for (let i = 0; i < 15; i++) { const b2 = await page.evaluate(() => window.CombatLab.debug.bv()); bvMax = Math.max(bvMax, b2.transient); await sleep(120); }
-    x = await settle(); await sleep(1200); const bvRest = await page.evaluate(() => window.CombatLab.debug.bv());
+    await sleep(3000); const emu = await page.evaluate(() => ({ n: window.__emu.n.size, hold: window.__emu.hold, mid: window.__emu.mid, over: window.__emu.over, maxT: window.__emu.maxT }));
+    const bvMax = emu.maxT;
+    ok(emu.n > 0 && emu.hold.length && emu.hold.every(o => o >= 0.95) && emu.mid.length && emu.mid.every(o => o > 0.2 && o < 0.8) && emu.over === 0,
+      `V01 in the Android WebView: ${emu.n} feedback cue(s) sampled — fully visible near 1 s (${emu.hold.length} samples), mid-fade near 1.5 s (${emu.mid.length}), none after 2.15 s (emulator, NOT a phone)`);
+    x = await settle(); await sleep(2400); const bvRest = await page.evaluate(() => window.CombatLab.debug.bv()); // V01: feedback lives 2 s (wall clock)
     ok(bvMax <= 64 && bvRest.transient === 0 && bvRest.timers === 0, `Battle View: transient visuals bounded (max ${bvMax}) and gone at rest`);
     await page.evaluate(() => { document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });
     for (let i = 0; i < 60; i++) { const y = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (y.status === 'ended' && !y.playing) break; await sleep(250); }

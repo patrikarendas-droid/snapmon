@@ -175,22 +175,57 @@
     }
 
     /* ---------- transient cues ---------- */
-    const live = new Set(), timers = new Set(), pool = []; let active = 0; const CAP = 64;
-    const center = id => { const n = nodes[id]; if (!n) return null; const f = field.getBoundingClientRect(), r = n.spr.getBoundingClientRect(); return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height * 0.55, w: r.width, h: r.height }; };
-    function take(cls) { if (active >= CAP) return null; active++; const el = pool.pop() || document.createElement('span'); el.className = 'cbv-t ' + cls; el.textContent = ''; el.style.cssText = ''; fxLayer.appendChild(el); return el; }
-    function give(el) { if (!el) return; active--; el.remove(); if (pool.length < CAP) pool.push(el); }
-    function anim(el, frames, ms, done) {
+    // V01 (owner, 2026-12-09): every short-lived feedback shown over a sprite (numbers, labels, hit / status / tick / shield
+    // / heal / crit / reaction / defeat bursts) has its OWN wall-clock life: a quick entrance, fully readable until 1,000 ms,
+    // a smooth fade to 0 by 2,000 ms, then removal — independent of playback speed, later beats, turns or reactions. Movement
+    // (lunge, projectile, AoE band, shake) and loose particles keep their short beat-scaled timing.
+    const LIFE = VM().FEEDBACK_LIFE; // { enter, hold, fade } ms
+    const live = new Set(), timers = new Set(), pool = []; let active = 0, evicted = 0; const CAP = 64;
+    const owned = []; // live transient elements in creation order (eviction at saturation)
+    const slots = {}; // per actor: occupied stacking slots of semantic over-sprite feedback
+    const center = id => { const n = nodes[id]; if (!n) return null; const f = field.getBoundingClientRect(), r = n.spr.getBoundingClientRect(); return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height * 0.55, w: r.width, h: r.height, top: r.top - f.top }; };
+    // saturation: motion and particles are skipped first; semantic feedback evicts the oldest motion/particle, then the
+    // oldest burst, then (only if 64 readable cues are already on screen) the oldest number — counted in stats().evicted
+    function take(cls, kind) {
+      if (active >= CAP) {
+        if (kind !== 'semantic') return null;
+        const victim = owned.find(x => x._kind !== 'semantic') || owned.find(x => x._kind === 'semantic' && !x._slot) || owned[0];
+        if (!victim) return null; evicted++; drop(victim);
+      }
+      active++; const el = pool.pop() || document.createElement('span'); el.className = 'cbv-t ' + cls; el.textContent = ''; el.style.cssText = '';
+      el._kind = kind || 'motion'; el._born = performance.now(); el._slot = null; el._anim = null; fxLayer.appendChild(el); owned.push(el); return el;
+    }
+    function give(el) { if (!el || !el.isConnected) return; active--; const i = owned.indexOf(el); if (i >= 0) owned.splice(i, 1);
+      if (el._slot) { slots[el._slot.id].delete(el._slot.k); el._slot = null; } el.remove(); if (pool.length < CAP) pool.push(el); }
+    function drop(el) { if (el._anim) el._anim.cancel(); else give(el); }
+    function anim(el, frames, ms, done, opts) {
       if (!el || !el.animate) { give(el); return; }
-      const a = el.animate(frames, { duration: Math.max(80, ms), easing: 'ease-out', fill: 'forwards' }); live.add(a);
+      const a = el.animate(frames, Object.assign({ duration: Math.max(80, ms), easing: 'ease-out', fill: 'forwards' }, opts || {})); live.add(a); el._anim = a;
       a.onfinish = a.oncancel = () => { live.delete(a); if (done) done(); };
       return a;
     }
     const at = (p, x, y) => `translate(${x}px,${y}px)`;
+    // the lifecycle keyframes: entrance (from → to), hold at full readability, fade to 0, removal at hold + fade
+    function lifecycle(el, from, to, peak, settle) {
+      const T = LIFE.hold + LIFE.fade, e = LIFE.enter / T, h = LIFE.hold / T;
+      const frames = reduced ? [{ transform: to, opacity: settle, offset: 0 }, { transform: to, opacity: settle, offset: h }, { transform: to, opacity: 0, offset: 1 }]
+        : [{ transform: from, opacity: 0.15, offset: 0 }, { transform: to, opacity: peak, offset: e }, { transform: to, opacity: settle, offset: Math.min(h, e * 2) }, { transform: to, opacity: settle, offset: h }, { transform: to, opacity: 0, offset: 1 }];
+      return anim(el, frames, T, () => give(el), { easing: 'linear' });
+    }
+    // compact collision-aware slots above an actor: rows upward, then a second column left / right; modest jitter (local hash)
+    function slotFor(id, el, seed) {
+      const used = slots[id] || (slots[id] = new Set()); let k = 0; while (used.has(k) && k < 11) k++; used.add(k); el._slot = { id, k };
+      const p = center(id), dense = p.w < 56, row = k % 4, col = Math.floor(k / 4), dx = col === 0 ? 0 : (col === 1 ? -1 : 1) * (dense ? 20 : 26);
+      const j = (VM().hash(seed + '|' + k) % 9) - 4, fw = field.clientWidth;
+      const x = Math.max(2, Math.min(fw - 44, p.x + dx + j - 12)), y = Math.max(2, p.top - 4 - row * (dense ? 13 : 16));
+      return { x, y };
+    }
     function run(c, W) {
       const dur = Math.max(120, W * 0.45);
-      if (c.type === 'number') { const p = center(c.target); if (!p) return; const el = take('cbv-t-num' + (c.cls === 'crit' ? ' cbv-crit' : '')); if (!el) return;
-        el.textContent = c.text; el.style.color = VM().NUM[c.cls] || '#fff'; const j = (VM().hash(c.text + c.target + c.at) % 21) - 10;
-        anim(el, reduced ? [{ transform: at(0, p.x + j - 10, p.y - 18), opacity: 1 }, { transform: at(0, p.x + j - 10, p.y - 18), opacity: 0 }] : [{ transform: at(0, p.x + j - 10, p.y - 8), opacity: 1 }, { transform: at(0, p.x + j - 10, p.y - 40), opacity: 0 }], dur * 1.6, () => give(el)); return; }
+      if (c.type === 'number') { if (!nodes[c.target]) return; const el = take('cbv-t-num' + (c.cls === 'crit' ? ' cbv-crit' : ''), 'semantic'); if (!el) return;
+        el.textContent = c.text; el.style.color = VM().NUM[c.cls] || '#fff'; el.dataset.cue = c.cls || 'number'; el.dataset.actor = c.target;
+        const q = slotFor(c.target, el, c.text + c.target + c.at);
+        lifecycle(el, at(0, q.x, q.y + 8) + ' scale(.85)', at(0, q.x, q.y), 1, 1); return; }
       if (c.type === 'lunge' || c.type === 'cast') {
         const n = nodes[c.actor]; if (!n || reduced) { if (c.type === 'cast') burst({ actor: c.actor, kind: 'rise', color: c.color }, dur); return; }
         const up = n.el.closest('.cbv-A') ? -1 : 1;
@@ -199,7 +234,7 @@
         else { burst({ actor: c.actor, kind: 'rise', color: c.color }, dur); for (const t of (c.targets || []).slice(0, 6)) if (t !== c.actor) setT(() => burst({ actor: t, kind: 'rise', color: c.color }, dur), dur * 0.4); }
         return; }
       if (c.type === 'projectile') { const p = center(c.actor); if (!p) return; if (c.aoe && (c.targets || []).length > 4) { band(c, dur); return; }
-        for (const t of (c.targets || []).slice(0, 6)) { const q = center(t); if (!q) continue; const el = take('cbv-t-dot'); if (!el) return; el.style.setProperty('--c', c.color);
+        for (const t of (c.targets || []).slice(0, 6)) { const q = center(t); if (!q) continue; const el = take('cbv-t-dot', 'motion'); if (!el) return; el.style.setProperty('--c', c.color);
           anim(el, [{ transform: at(0, p.x, p.y), opacity: 1 }, { transform: at(0, q.x, q.y), opacity: 1 }], dur * 0.75, () => give(el)); } return; }
       if (c.type === 'shake' || c.type === 'dodge') { const n = nodes[c.actor]; if (!n || reduced) return; const k = c.type === 'dodge' ? 12 : c.strong ? 5 : 3;
         const a = n.img.animate(c.type === 'dodge' ? [{ transform: 'translateX(0)' }, { transform: `translateX(${k}px)` }, { transform: 'translateX(0)' }] : [{ transform: 'translateX(0)' }, { transform: `translateX(${-k}px)` }, { transform: `translateX(${k}px)` }, { transform: 'translateX(0)' }], { duration: Math.max(120, dur * 0.6) }); live.add(a); a.onfinish = a.oncancel = () => live.delete(a); return; }
@@ -207,21 +242,23 @@
       if (c.type === 'spotlight' || c.type === 'react') { burst({ actor: c.actor, kind: 'rise', color: '#ffcf5a' }, dur); return; }
       if (c.type === 'defeat') { burst({ actor: c.actor, kind: 'hit', color: '#9aa2b8' }, dur * 1.2); return; }
     }
-    function band(c, dur) { const p = center(c.actor), t0 = center((c.targets || [])[0]); if (!p || !t0) return; const el = take('cbv-t-band'); if (!el) return;
+    function band(c, dur) { const p = center(c.actor), t0 = center((c.targets || [])[0]); if (!p || !t0) return; const el = take('cbv-t-band', 'motion'); if (!el) return;
       const f = field.getBoundingClientRect(); el.style.setProperty('--c', c.color); el.style.width = (f.width - 12) + 'px';
       anim(el, [{ transform: `translate(6px,${p.y}px) scaleX(.2)`, opacity: 0 }, { transform: `translate(6px,${(p.y + t0.y) / 2}px) scaleX(1)`, opacity: 1, offset: 0.4 }, { transform: `translate(6px,${t0.y}px) scaleX(1)`, opacity: 0 }], dur * 1.1, () => give(el)); }
     function burst(c, dur) {
       const p = center(c.actor); if (!p) return;
       if (c.type === 'pulse') { const n = nodes[c.actor], ov = n && n.ov[c.kind]; if (ov && ov.animate && !reduced) { const a = ov.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: `scale(${c.kind === 'shock' ? 1.12 : 1.06})` }, { opacity: 0.6, transform: 'scale(1)' }], { duration: Math.max(140, dur * 0.8) }); live.add(a); a.onfinish = a.oncancel = () => live.delete(a); } }
       const kind = c.type === 'pulse' ? VM().statusVisual(c.kind, true).burst : c.kind;
-      const el = take('cbv-t-ring cbv-' + kind); if (!el) return; el.style.setProperty('--c', c.color || '#fff');
-      const s = c.strong ? 1.5 : 1, sz = Math.max(0.5, Math.min(1.6, p.w / 70));
-      anim(el, [{ transform: `${at(0, p.x, p.y)} scale(${0.3 * sz})`, opacity: 0.95 }, { transform: `${at(0, p.x, p.y)} scale(${1.25 * s * sz})`, opacity: 0 }], dur, () => give(el));
+      const el = take('cbv-t-ring cbv-' + kind, 'semantic'); if (el) { el.style.setProperty('--c', c.color || '#fff'); el.dataset.cue = kind; el.dataset.actor = c.actor;
+        const s = c.strong ? 1.5 : 1, sz = Math.max(0.5, Math.min(1.6, p.w / 70));
+        lifecycle(el, `${at(0, p.x, p.y)} scale(${0.3 * sz})`, `${at(0, p.x, p.y)} scale(${1.15 * s * sz})`, 0.95, 0.55); }
+      const sz = Math.max(0.5, Math.min(1.6, p.w / 70));
       if (!reduced && (kind === 'flame' || kind === 'splash' || kind === 'spark' || kind === 'frost' || kind === 'leaf' || kind === 'blast' || kind === 'shatter')) for (let i = 0; i < 4; i++) {
-        const q = take('cbv-t-p'); if (!q) break; q.style.setProperty('--c', c.color || '#fff'); const h = VM().hash(c.actor + kind + i), ang = (h % 360) * Math.PI / 180, r = 14 + (h % 13);
+        const q = take('cbv-t-p', 'particle'); if (!q) break; q.style.setProperty('--c', c.color || '#fff'); const h = VM().hash(c.actor + kind + i), ang = (h % 360) * Math.PI / 180, r = 14 + (h % 13);
         anim(q, [{ transform: at(0, p.x, p.y), opacity: 1 }, { transform: at(0, p.x + Math.cos(ang) * r * sz, p.y + Math.sin(ang) * r * sz - (kind === 'flame' || kind === 'leaf' ? 10 : 0)), opacity: 0 }], dur * 0.9, () => give(q));
       }
-      if (c.label && c.type !== 'pulse') { const t = take('cbv-t-icon'); if (t) { t.textContent = c.label; anim(t, [{ transform: at(0, p.x - 8, p.y - p.h * 0.45), opacity: 1 }, { transform: at(0, p.x - 8, p.y - p.h * 0.45 - 12), opacity: 0 }], dur * 1.3, () => give(t)); } }
+      if (c.label && c.type !== 'pulse') { const t = take('cbv-t-icon', 'semantic'); if (t) { t.textContent = c.label; t.dataset.cue = 'label'; t.dataset.actor = c.actor; const q = slotFor(c.actor, t, c.label + c.actor);
+        lifecycle(t, at(0, q.x, q.y + 8), at(0, q.x, q.y), 1, 1); } }
     }
     function setT(fn, ms) { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); }
     // play one beat's cues inside its window (ms at the current speed); a zero window plays nothing (Skip / compressed)
@@ -229,10 +266,12 @@
       if (!W || W < 60) return;
       for (const c of cues) { if (c.at <= 0) run(c, W); else setT(() => run(c, W), c.at * W); }
     }
-    function cancel() { for (const id of timers) clearTimeout(id); timers.clear(); for (const a of [...live]) a.cancel(); live.clear(); for (const el of [...fxLayer.children]) give(el); active = 0; }
+    function cancel() { for (const id of timers) clearTimeout(id); timers.clear(); for (const a of [...live]) a.cancel(); live.clear(); for (const el of [...fxLayer.children]) give(el); owned.length = 0; for (const k in slots) slots[k].clear(); active = 0; }
     function destroy() { cancel(); container.innerHTML = ''; pool.length = 0; }
-    function stats() { return { actors: Object.keys(nodes).length, transient: fxLayer.children.length, timers: timers.size, animations: live.size, pool: pool.length, overlays: Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, Object.keys(n.ov).concat(n.last.head ? n.last.head.split(',').filter(Boolean) : []).concat(n.shieldOv ? ['shield'] : [])])), descriptors: Object.fromEntries(Object.entries(desc).map(([id, d]) => [id, { source: d.source, render: d.render, pixelated: d.pixelated, aspect: +(+d.aspect).toFixed(3), scale: d.scale, sub: d.sub }])) }; }
-    return { render, play, cancel, destroy, stats, describe: id => desc[id] };
+    // live semantic feedback (for tests / diagnostics): kind, actor, age (ms), computed opacity, slot
+    const feedback = () => owned.filter(x => x._kind === 'semantic').map(x => ({ cue: x.dataset.cue, actor: x.dataset.actor, age: Math.round(performance.now() - x._born), opacity: +getComputedStyle(x).opacity, slot: x._slot ? x._slot.k : null, text: x.textContent, rect: x.getBoundingClientRect().toJSON() }));
+    function stats() { return { actors: Object.keys(nodes).length, transient: fxLayer.children.length, timers: timers.size, animations: live.size, pool: pool.length, evicted, cap: CAP, life: LIFE, overlays: Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, Object.keys(n.ov).concat(n.last.head ? n.last.head.split(',').filter(Boolean) : []).concat(n.shieldOv ? ['shield'] : [])])), descriptors: Object.fromEntries(Object.entries(desc).map(([id, d]) => [id, { source: d.source, render: d.render, pixelated: d.pixelated, aspect: +(+d.aspect).toFixed(3), scale: d.scale, sub: d.sub }])) }; }
+    return { render, play, cancel, destroy, stats, feedback, describe: id => desc[id] };
   }
 
   window.CombatLabBattleView = { mount, describe, PROVIDERS };

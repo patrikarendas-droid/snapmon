@@ -180,9 +180,24 @@ for (const p of M.PRESETS) {
   ok(/−50 %/.test(c2) && /300 time units/.test(c2) && /3 Energy/.test(c2) && /pauses for 150/.test(f2), 'a profile override changes the tooltip numbers (Chill −50 % for 300, cost 3; Freeze 150): no stale constants');
   const b = E.battle.createBattle({ scenario: { teams: { A: [{}], B: [{}] }, labEvents: [{ at: 0, op: 'status', actor: 'B1', kind: 'burn', owner: 'A1', params: { schedule: [5000, 5000, 4000] } }] }, profile: M.profile(), seed: 1 });
   b.advance(); const vv = b.view(), e = vv.actors[1].effects[0], et = M.tip('effect', e, null, { t: vv.t }).lines.join(' ');
-  ok(vv.t === 100000 && /Finite: 2 packets left \(5, 4 raw\)/.test(et) && /ends after the last one/.test(et), 'a live finite Burn tooltip lists its remaining packets and says it ends after the last one');
+  ok(vv.t === 100000 && /Finite: 2 ticks left \(5, 4 raw\)/.test(et) && /ends after the last one/.test(et), 'a live finite Burn tooltip lists its remaining packets and says it ends after the last one');
+  // 2026-12-09 (D-060…D-062): conversion and extension explained from the real data
+  const tm = M.tip('action', 'lab.transmute', null, {}).lines.join(' ');
+  ok(/Consumes the target's Poison \(all of its stacks\)/.test(tm) && /converts 60 % of its REMAINING raw damage \(damage not dealt yet\) into Burn over 3 ticks/.test(tm) && /Adds that damage to any existing Burn/.test(tm) && /Energy/.test(tm) && /target: one enemy/.test(tm) && /cooldown/.test(tm),
+    'conversion tooltip: source consumed (all stacks), the actual 60 % of REMAINING raw damage, 3 ticks, additive with an existing Burn, plus cost/target');
+  const o2 = E.profile.resolve(P0, { statuses: { convert_ratio_bp: 5000, convert_ticks: 4 } });
+  ok(/converts 50 % of its REMAINING raw damage \(damage not dealt yet\) into Burn over 4 ticks/.test(M.tip('action', 'lab.transmute', null, { profile: o2 }).lines.join(' ')), 'a profile override changes the conversion rate and tick count in the tooltip (50 %, 4 ticks)');
+  const P = M.profile().profile, xb = M.opText({ op: 'extend', kind: 'burn', units: 200 }, P, { target: 'enemy' }), xs = M.opText({ op: 'extend', kind: 'shock', units: 150 }, P, { target: 'enemy' }), xp = M.opText({ op: 'extend', kind: 'poison', units: 100 }, P, { target: 'enemy' });
+  ok(/2 more ticks that repeat its LAST scheduled tick/.test(xb) && /ordinary potency/.test(xb) && /cannot be extended or revived/.test(xb), 'extension tooltip: an ordinary Burn gains ordinary ticks; one with converted damage gains 2 ticks repeating its last scheduled tick; no revival');
+  ok(/1 more tick that repeat/.test(xs) && /and pulses/.test(xs) && /part of a tick left over adds nothing/.test(xs) && /each stack keeps its own expiry/.test(xp), 'Shock 150 → 1 tick (pulses kept; the leftover part adds nothing); Poison extends every stack');
+  const b2 = E.battle.createBattle({ scenario: { teams: { A: [{}, {}], B: [{}] }, labEvents: [{ at: 0, op: 'status', actor: 'B1', kind: 'burn', owner: 'A2', params: { potency: 100000 } }, { at: 0, op: 'status', actor: 'B1', kind: 'burn', owner: 'A1', params: { schedule: [30000, 30000, 30000] } }] }, profile: M.profile(), seed: 1 });
+  b2.advance(); const v2 = b2.view(), e2 = v2.actors.find(a => a.id === 'B1').effects[0], et2 = M.tip('effect', e2, null, { t: v2.t }).lines.join(' ');
+  ok(/Finite: 2 ticks left \(130, 130 raw\), incl\. 60 raw of converted \/ carried damage added to the ordinary 100 raw per tick/.test(et2), 'a mixed Burn tooltip shows the combined upcoming packets and the finite part added to the ordinary potency');
   const un = M.tip('action', 'lab.heavy', null, { t: 0, option: { legal: false, reason: 'energy' } }).lines.join(' ');
-  ok(/Unavailable now: not enough Energy/.test(un), 'unavailable actions explain why'); }
+  ok(/Unavailable now: not enough Energy/.test(un), 'unavailable actions explain why');
+  // a Build 36 (engine 0.9.0-4E1) replay is refused with an explanation, never misrepresented
+  const s36 = M.createSession({ preset: 'basics', seed: 1, autoA: true }); M.runAuto(s36); const r36 = Object.assign(s36.battle.record(), { engine: '0.9.0-4E1' }), v36 = M.verifyReplay(r36);
+  ok(!v36.ok && /0\.9\.0-4E1 ≠ 0\.10\.0-4E1/.test(v36.error) && /exact engine/.test(v36.error), 'a Build 36 replay (engine 0.9.0) is refused with an explanation'); }
 
 console.log(errors.length ? `\n${errors.length} Combat Laboratory check(s) FAILED` : '\nall Combat Laboratory checks passed');
 process.exit(errors.length ? 1 : 0);
