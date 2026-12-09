@@ -71,7 +71,7 @@ for (const p of M.PRESETS) {
   let best = null, n = 0; const ch = M.chainTracker();
   while (s.st.status === 'decision' && n++ < 400) {
     const r = s.st.request, v = s.battle.view(), me = v.actors.find(a => a.id === r.actor); let d;
-    if (r.slot === 'bonus') d = { action: null };
+    if (r.used && r.used.main) d = { end: true }; // D-050: a completed turn ends only through End Turn
     else if (r.actor === 'A1') { const mk = v.actors.find(a => a.side === 'B' && a.alive && a.effects.some(e => e.kind === 'hunt')); const act = me.hp < me.maxHp ? 'lab.mend' : !mk ? 'lab.hunt' : 'lab.strike'; const o = r.options.find(x => x.action === act && x.legal) || r.options[0]; d = { action: o.action, targets: act === 'lab.mend' ? ['A1'] : act === 'lab.strike' ? [mk.id] : o.targets[0] }; }
     else d = M.autoDecision(Object.assign(s, { auto: { A: r.actor[0] === 'A', B: true } }));
     s.auto = { A: false, B: true };
@@ -96,7 +96,7 @@ for (const p of M.PRESETS) {
 /* ---------- export, replay ---------- */
 { const s = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s);
   const x = JSON.parse(M.exportText(s));
-  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-2', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
+  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-3', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
   ok(M.verifyReplay(x.replay).ok, 'the exported replay reproduces in the existing engine replay (sim.replay)');
   const r = M.replaySession(x.replay); M.runAuto(r);
   ok(r.st.status === 'ended' && r.battle.fingerprint() === x.replay.fingerprint, '“Watch replay” re-runs the recorded decisions to the same fingerprint');
@@ -128,6 +128,18 @@ for (const p of M.PRESETS) {
   const bad = JSON.parse(JSON.stringify(X)); bad.cases[3].fingerprint = '0000000000000000';
   const rb = M.determinism(bad);
   ok(rb.matches === r.total - 1 && !rb.rows[3].match, 'a wrong expected fingerprint is reported as a mismatch for that battle only'); }
+
+/* ---------- D-054 pacing and turn separation; D-055 hold-to-read content (from engine/profile data) ---------- */
+{ ok(M.PACE.base === 1040 && M.PACE.fast === 340 && JSON.stringify(M.PACE.speeds) === '[0.5,1,2,4]' && M.PACE.after1 === 3 && M.PACE.after2 === 10, 'pacing: 1040 / 340 ms (half of build 34), acceleration after 3 and compression after 10 reactions kept');
+  const nm = id => id;
+  ok(M.logLine({ type: 'turn_start', actor: 'A1', energy: 5 }, nm).cls === 'turnhdr' && M.logLine({ type: 'turn_end', actor: 'A1' }, nm).cls === 'turnend' && M.logLine({ type: 'extra_turn_start', actor: 'A1' }, nm).cls === 'extra', 'turn start / turn end / extra action have their own log classes (visual separators)');
+  const s = M.createSession({ preset: 'basics', seed: 7 }), v = s.battle.view(), a = v.actors[0];
+  const ta = M.tip('action', 'lab.heavy', a, { t: v.t, option: s.st.request.options.find(o => o.action === 'lab.heavy') });
+  ok(/Main Action · 5 Energy · cooldown 200 units/.test(ta.lines[0]) && ta.lines.some(l => /2A physical/.test(l)) && /Available now|Unavailable now/.test(ta.lines[ta.lines.length - 1]), 'action window: category, cost, cooldown, scaling, current availability');
+  const tq = M.tip('action', 'lab.spark', a, { t: v.t }); ok(/^Quick Action · 1 Energy/.test(tq.lines[0]) && /energy/i.test(tq.lines[1]), 'Quick Action window says Quick Action and what it does');
+  ok(M.human('gauge_lock') === 'Gauge Lock' && M.human('strength') === 'Strength' && /by 25 %/.test(M.effectInfo('strength')), 'readable effect names and purposes from the profile (Strength +25 %)');
+  const tp = M.tip('passive', 'lab.p.volley'); ok(/Trigger:/.test(tp.lines[0]) && /cost: 2/.test(tp.lines[2]), 'passive window: trigger, effect and Chain Capacity cost');
+  const tsp = M.tip('stat', 'speed', a, { t: 0 }); ok(/not seconds/.test(tsp.lines[1]), 'speed window explains simulated time units'); }
 
 /* ---------- isolation ---------- */
 { // every class the lab styles is lab-prefixed and unknown to the game's stylesheet (no style leaks either way)

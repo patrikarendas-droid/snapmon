@@ -1,4 +1,4 @@
-// PvE engine — normal-turn lifecycle with flexible Main/Quick Action order (D-046, engine 0.7.0).
+// PvE engine — normal-turn lifecycle: flexible Main/Quick Action order (D-046) and mandatory End Turn (D-050), engine 0.8.0.
 // Every expectation is derived by hand from the spec/profile (P0: A = D = 100, K = 200; basic 0.8A → 53, strike 1.4A
 // → 93, jab 0.25A → 17; costs low 2, high 5, Quick 1; cooldown Quick 100; recovery +1 per 100 units).
 // Usage: node tests/pve-turns.js
@@ -22,6 +22,7 @@ function mk(A, B, o = {}) {
   return { b, st: b.advance() };
 }
 const evs = (b, type, f) => b.events().filter(e => e.type === type && (!f || f(e)));
+const endTurn = b => { const r = b.decide({ end: true }); return r.ok ? b.advance() : Object.assign({ refused: r.error }, b.status()); };
 const act = (b, action, targets) => { const r = b.decide({ action, targets: targets || b.status().request.options.find(o => o.action === action).targets[0] }); return r.ok ? b.advance() : Object.assign({ refused: r.error }, b.status()); };
 
 /* ---------- both orders, Main only ---------- */
@@ -30,7 +31,8 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   let s = act(b, 'lab.strike', ['B1']);
   ok(s.status === 'decision' && s.request.t === 100000 && s.request.used.main && !s.request.used.quick && s.request.canEnd && s.request.options.find(o => o.action === 'lab.jab').legal, 'Main first: the Quick Action stays available at the same time (t=100), End Turn now offered');
   s = act(b, 'lab.jab', ['B1']);
-  ok(s.request.t === 200000, 'Quick second: both slots used → the turn ends by itself; the next request is the next turn (t=200)');
+  ok(s.request.t === 100000 && s.request.actor === 'A1' && s.request.complete && s.request.canEnd, 'Quick second: both slots used → the turn is complete but WAITS for End Turn (D-050), still t=100');
+  s = endTurn(b); ok(s.request.t === 200000, 'End Turn → the next request is the next turn (t=200)');
   const used = evs(b, 'action_used', e => e.actor === 'A1' && e.t === 100000);
   eq(used.map(e => [e.action, e.slot]), [['lab.strike', 'main'], ['lab.jab', 'quick']], 'action_used records the slot of each action (main, quick)');
   const roots = evs(b, 'root_open', e => e.t === 100000 && ['main', 'quick'].includes(e.kind));
@@ -44,7 +46,9 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   s = act(b, 'lab.strike', ['B1']);
   const roots = evs(b, 'root_open', e => e.t === 100000 && ['main', 'quick'].includes(e.kind)).map(e => e.kind);
   eq(roots, ['quick', 'main'], 'Quick → Main: two independent roots in that order');
-  ok(s.request.t === 200000 && b.view().actors[0].energy === 5 - 1 - 2 + 1, 'turn ends; Energy 5 − 1 − 2 = 2, +1 recovery at t=200 = 3 (recovery counted once)');
+  ok(s.request.t === 100000 && s.request.complete, 'Quick → Main: complete, waiting for End Turn');
+  s = endTurn(b);
+  ok(s.request.t === 200000 && b.view().actors[0].energy === 5 - 1 - 2 + 1, 'End Turn; Energy 5 − 1 − 2 = 2, +1 recovery at t=200 = 3 (recovery counted once)');
   ok(evs(b, 'global_recovery').length === 2, 'two recovery boundaries (t=100, t=200): no duplicated recovery for the second action'); }
 { const { b } = mk({ actions: ['lab.strike', 'lab.jab'] });
   act(b, 'lab.strike', ['B1']); const e0 = b.view().actors[0].energy;
@@ -77,7 +81,7 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   const fp = b.fingerprint(), n = b.events().length, en = b.view().actors[0].energy;
   ok(!b.decide({ action: 'test.rally' }).ok && !b.decide({ action: 'lab.jab', targets: ['B1'] }).ok && b.fingerprint() === fp && b.events().length === n && b.view().actors[0].energy === en, 'reusing the Quick slot is refused with no side effect (fingerprint, events, Energy unchanged)');
   s = act(b, 'lab.strike', ['B1']);
-  ok(s.request.t === 200000, 'two Main Actions equipped: after one Main (+ Quick) the turn is over'); }
+  ok(s.request.t === 100000 && s.request.complete && s.request.options.every(o => !o.legal), 'two Main Actions equipped: after one Main (+ Quick) nothing is legal; the turn waits for End Turn'); }
 { const { b } = mk({ actions: ['lab.strike', 'lab.double', 'lab.jab'], energy: 10 });
   act(b, 'lab.strike', ['B1']);
   const fp = b.fingerprint(), u = JSON.stringify(b.status().request.used);
@@ -90,11 +94,16 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
 /* ---------- no / unavailable Quick Actions ---------- */
 { const { b } = mk({ actions: ['lab.strike'] });
   const s = act(b, 'lab.strike', ['B1']);
-  ok(s.request.t === 200000 && !evs(b, 'end_turn_chosen').length, 'no Quick Action equipped: the turn ends right after the Main Action (no pointless End Turn)'); }
+  ok(s.request.t === 100000 && s.request.complete && s.request.canEnd && !evs(b, 'turn_end', e => e.actor === 'A1').length, 'no Quick Action equipped: after the Main Action the turn is complete and waits for End Turn (D-050 supersedes the D-046 automatic end)');
+  // nothing moves while the player waits: repeated advance / view / timeline change no time, event, RNG or fingerprint
+  const fp = b.fingerprint(), n = b.events().length, draws = b.summary().rngDraws;
+  for (let i = 0; i < 5; i++) { b.advance(); b.view(); b.timeline(10); b.status(); }
+  ok(b.status().request.t === 100000 && b.fingerprint() === fp && b.events().length === n && b.summary().rngDraws === draws && evs(b, 'global_recovery').length === 1, 'waiting for End Turn: repeated advance/view/timeline → no simulated time, events, draws or fingerprint change');
+  ok(endTurn(b).request.t === 200000 && evs(b, 'turn_end', e => e.actor === 'A1').length === 1, 'End Turn: exactly one turn end, then the next turn'); }
 { const { b, st } = mk({ actions: ['lab.jab'] }, null, { labEvents: [{ at: 50, op: 'status', actor: 'A1', kind: 'silence', owner: 'B1', params: { duration: 1000 } }] });
   ok(st.request.options.find(o => o.action === 'lab.jab').reason === 'silenced', 'Quick Action unavailable at turn start (silenced)');
   const s = act(b, 'basic', ['B1']);
-  ok(s.request.t === 200000, '…and still unavailable after the Main Action → the turn ends by itself'); }
+  ok(s.request.t === 100000 && s.request.complete && s.request.canEnd, '…and still unavailable after the Main Action → complete, waiting for End Turn'); }
 
 /* ---------- Stun, defeat, battle end, target defeated ---------- */
 { const { b } = mk({ actions: ['lab.strike', 'lab.jab'] }, null, { labEvents: [{ at: 50, op: 'stun', actor: 'A1' }] });
@@ -122,7 +131,7 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   ok(s.request && !s.request.extra && s.request.slot === 'turn' && s.request.used.quick && !s.request.used.main && s.request.t === 100000, 'after the extra turn the paused root resumes and closes; the normal turn continues: Quick still used, Main still required');
   const extraEv = evs(b, 'action_used', e => e.extra)[0];
   ok(extraEv.root === root.id && left < 8, `the extra action stays in the originating root (${root.id}); its budget was not refreshed (team A had ${left} of 8 left)`);
-  s = act(b, 'lab.strike', ['B2']);
+  s = act(b, 'lab.strike', ['B2']); s = endTurn(b);
   ok(evs(b, 'turn_start', e => e.actor === 'A1' && e.t === 100000).length === 1 && evs(b, 'turn_end', e => e.actor === 'A1' && e.t === 100000).length === 1, 'the extra turn did not add a normal turn start/end'); }
 { const sc = { id: 'call', teams: { A: [{ actions: ['lab.pack', 'lab.jab'], energy: 10, stats: { hp: 100000 } }, { stats: { speed: 1, hp: 100000 } }], B: [SLOWBIG] } };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0, { hit: { crit_chance_bp: 0 } }), seed: 1, registry: REG });
@@ -148,11 +157,22 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   ok(ends > 0 && quickAfterMain > 0 && quickFirst > 0, `the policies use both orders and End Turn (Quick first ${quickFirst}, Quick after Main ${quickAfterMain}, End Turn ${ends})`); }
 { const P = E.profile.resolve(P0), sc = { id: 'rp', teams: { A: [{ actions: ['lab.strike', 'lab.jab'] }], B: [{ actions: ['lab.double', 'lab.jab'] }] } };
   const r = E.sim.run({ scenario: sc, profile: P, seed: 9, policies: { A: 'random', B: 'random' } });
-  ok(r.record.format === 'snapmon-pve-replay-2' && r.record.engine === E.battle.ENGINE_VERSION && E.sim.replay(r.record, P).ok, 'replay format snapmon-pve-replay-2 (with End Turn decisions) reproduces the fingerprint');
+  ok(r.record.format === 'snapmon-pve-replay-3' && r.record.engine === E.battle.ENGINE_VERSION && E.sim.replay(r.record, P).ok, 'replay format snapmon-pve-replay-3 (End Turn decisions, seeded tie draws) reproduces the fingerprint');
   const r2 = E.sim.run({ scenario: sc, profile: P, seed: 9, policies: { A: 'random', B: 'random' } });
   ok(r2.summary.fingerprint === r.summary.fingerprint, 'same seed, same policies → same fingerprint');
   const old = Object.assign({}, r.record, { format: 'snapmon-pve-replay-1', engine: '0.6.0-4E1' }), rr = E.sim.replay(old, P);
-  ok(!rr.ok && /bonus-before-main/.test(rr.error) && /D-046/.test(rr.error), `a build-31 replay (format -1) is rejected with an explanation: "${rr.error}"`); }
+  ok(!rr.ok && /bonus-before-main/.test(rr.error) && /D-046/.test(rr.error), `a build-31 replay (format -1) is rejected with an explanation: "${rr.error}"`);
+  const r34 = E.sim.replay(Object.assign({}, r.record, { format: 'snapmon-pve-replay-2', engine: '0.7.0-4E1' }), P);
+  ok(!r34.ok && /D-050/.test(r34.error) && /D-053/.test(r34.error), `a build-34 replay (format -2) is rejected with an explanation: "${r34.error}"`); }
+
+/* ---------- D-051 (Q11): ordinary Taunt can be satisfied by a single-target offensive Quick Action, in either order ---------- */
+for (const order of ['quick-first', 'main-first']) {
+  const { b } = mk({ actions: ['lab.strike', 'lab.jab'] }, [SLOWBIG, SLOWBIG], { labEvents: [{ at: 10, op: 'ops', actor: 'B2', target: 'A1', ops: [{ op: 'status', kind: 'taunt', to: 'target' }] }] });
+  let s = b.status();
+  ok(JSON.stringify(s.request.options.find(o => o.action === 'lab.strike').targets) === '[["B2"]]' && JSON.stringify(s.request.options.find(o => o.action === 'lab.jab').targets) === '[["B2"]]', `${order}: taunted by B2 → strike and jab may only target B2`);
+  if (order === 'quick-first') { s = act(b, 'lab.jab', ['B2']); ok(evs(b, 'taunt_consumed').length === 1 && JSON.stringify(s.request.options.find(o => o.action === 'lab.strike').targets) === '[["B1"],["B2"]]', 'Quick jab on B2 consumes the Taunt → the Main strike may now target B1'); }
+  else { s = act(b, 'lab.strike', ['B2']); ok(evs(b, 'taunt_consumed').length === 1 && JSON.stringify(s.request.options.find(o => o.action === 'lab.jab').targets) === '[["B1"],["B2"]]', 'Main strike on B2 consumes the Taunt → the Quick jab may now target B1'); }
+}
 
 console.log(errors.length ? `\n${errors.length} PvE turn check(s) FAILED` : '\nall PvE turn checks passed');
 process.exit(errors.length ? 1 : 0);

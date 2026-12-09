@@ -35,7 +35,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     page.on('pageerror', e => pageErrors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') pageErrors.push('console: ' + m.text()); });
     await page.goto(URL); await page.waitForFunction(() => window.__snapmon && window.SnapmonNav);
-    return { ctx, page };
+    const cdp = await ctx.newCDPSession(page);
+    return { ctx, page, cdp };
   }
   const st = page => page.evaluate(() => window.CombatLab && window.CombatLab.debug.state());
   const back = page => page.evaluate(() => window.SnapmonNav.back());
@@ -56,7 +57,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   };
 
   /* ===== 1. entry and gating (412 px) ===== */
-  let { ctx, page } = await open({ width: 412, height: 870 });
+  let { ctx, page, cdp } = await open({ width: 412, height: 870 });
   await page.evaluate(SEED);
   await page.evaluate(() => { window.__snapmon.S.settings.devUnlocked = false; window.__snapmon.actions.settings(); });
   ok(!(await page.$('#combatLabCard')) && await page.evaluate(async () => { window.__snapmon.actions.combatLab(); await new Promise(r => setTimeout(r, 200)); return !window.CombatLab && !window.PVE; }), 'locked developer tools: no Combat Laboratory entry; the action loads nothing (no engine, no lab code)');
@@ -82,8 +83,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   ok(s.screen === 'battle' && s.seed === 7 && s.status === 'decision' && s.request.actor[0] === 'A', `battle starts on seed 7 and waits for the player (${s.request && s.request.actor}/${s.request && s.request.slot})`);
   { const d = await page.evaluate(() => ({ main: !!document.querySelector('#clab .clab-slot[data-slot="main"]'), quick: !!document.querySelector('#clab .clab-slot[data-slot="quick"]'),
       ms: (document.querySelector('#clabSlot-main') || {}).textContent, qs: (document.querySelector('#clabSlot-quick') || {}).textContent, skip: !!document.querySelector('[data-c="skipBonus"]'), end: !!document.querySelector('#clab [data-c="endTurn"]'), txt: document.querySelector('#clabDock').innerText }));
-    ok(s.request.slot === 'turn' && d.main && d.quick && d.ms === 'Available' && d.qs === 'Available' && !d.skip && !d.end && !/bonus/i.test(d.txt), `one dock with "Main Actions" and "Quick Actions" side by side from the start (both Available); no Skip-bonus step, no End Turn before the Main Action, no "bonus" wording`); }
-  const acts = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-act')].map(b => ({ k: b.dataset.k, dis: b.disabled, txt: b.innerText })));
+    ok(s.request.slot === 'turn' && d.main && d.quick && d.ms === 'Available' && d.qs === 'Available' && !d.skip && d.end && !/bonus/i.test(d.txt), `one dock with "Main Actions" and "Quick Actions" side by side from the start (both Available); no Skip-bonus step, End turn present (disabled until the Main Action), no "bonus" wording`); }
+  const acts = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-act')].map(b => ({ k: b.dataset.k, dis: !!b.dataset.off, txt: b.innerText })));
   ok(acts.length >= 4 && acts.some(a => a.k === 'basic' && /free/.test(a.txt)) && acts.some(a => /Energy/.test(a.txt)) && acts.filter(a => a.dis).every(a => /Energy|cooldown|silenced|no target/.test(a.txt)), 'the dock lists the legal actions with Energy cost; unavailable ones are disabled with the reason');
   await page.tap('#clab .clab-act[data-k="basic"]');
   const tg = await page.evaluate(() => ({ hl: [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id), why: document.querySelector('#clabDock').innerText }));
@@ -107,10 +108,11 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   ok(await page.evaluate(() => !!document.querySelector('#clabSheet') && /Effects/.test(document.querySelector('#clabSheet').innerText) && /Actions/.test(document.querySelector('#clabSheet').innerText)), 'tapping a combatant (no target choice pending) opens its inspection sheet (effects, shields, resources, actions)');
   ok(await back(page) === 'handled' && !(await st(page)).sheet, 'Back closes the sheet');
 
-  /* ===== 2b. flexible order by TAPS (D-046): Main → (Quick unavailable) auto end; Quick → Main; Main → End Turn; Main → Quick ===== */
+  /* ===== 2b. flexible order + MANDATORY End Turn by TAPS (D-046, D-050) ===== */
   { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
-    const dock = () => page.evaluate(() => { const b = k => { const e = document.querySelector(`#clab .clab-act[data-k="${k}"]`); return e ? { dis: e.disabled, txt: e.innerText } : null; };
-      return { ms: (document.querySelector('#clabSlot-main') || {}).textContent, qs: (document.querySelector('#clabSlot-quick') || {}).textContent, end: !!document.querySelector('#clab [data-c="endTurn"]'),
+    const dock = () => page.evaluate(() => { const b = k => { const e = document.querySelector(`#clab .clab-act[data-k="${k}"]`); return e ? { dis: !!e.dataset.off, txt: e.innerText } : null; };
+      const end = document.querySelector('#clab [data-c="endTurn"]');
+      return { ms: (document.querySelector('#clabSlot-main') || {}).textContent, qs: (document.querySelector('#clabSlot-quick') || {}).textContent, end: !!end, endOn: !!end && !end.disabled, bar: (document.querySelector('#clabTurnbar') || {}).textContent || '',
         heavy: b('lab.heavy'), strike: b('lab.strike'), jab: b('lab.jab'), spark: b('lab.spark'), basic: b('basic'), quickVisible: !!document.querySelector('#clab .clab-slot[data-slot="quick"]') }; });
     const energy = id => page.evaluate(id => window.CombatLab.debug.view().actors.find(a => a.id === id).energy, id);
     const tapAct = async (k, tgt) => {
@@ -119,38 +121,127 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       if (need) { const t = tgt || await page.evaluate(() => document.querySelector('#clab .clab-c.cbl-tgt').dataset.id); await page.evaluate(id => document.getElementById('clab-' + id).scrollIntoView({ block: 'center' }), t); await page.tap('#clab-' + t); }
       await page.tap('#clab [data-c="confirm"]'); await skipAll(page);
     };
-    const toActor = async id => { for (let i = 0; i < 20; i++) { const x = await st(page); if (x.status !== 'decision' || x.request.actor === id) return x; await tapAct('basic'); if ((await st(page)).request && (await st(page)).request.canEnd) { await page.tap('#clab [data-c="endTurn"]'); await skipAll(page); } } return st(page); };
-    const toA1 = () => toActor('A1');
-    let x = await toA1(), t1 = x.request.t;
-    ok(x.request.actor === 'A1' && await energy('A1') === 5, 'Striker A1 turn 1: Energy 5');
+    const tapEnd = async () => { await page.tap('#clab [data-c="endTurn"]'); await skipAll(page); };
+    const fresh = (x, id) => x.status === 'decision' && x.request.actor === id && !x.request.used.main && !x.request.used.quick;
+    const toActor = async id => { for (let i = 0; i < 30; i++) { const x = await st(page); if (x.status !== 'decision' || fresh(x, id)) return x; if (x.request.used.main) await tapEnd(); else await tapAct('basic'); } return st(page); };
+    let x = await toActor('A1'); const t1 = x.request.t; let d = await dock();
+    ok(await energy('A1') === 5 && d.end && !d.endOn && /choose the Main Action/.test(d.bar), 'turn 1: End turn is visible but DISABLED before the Main Action; the turn bar names the combatant');
     await tapAct('lab.heavy', 'B1');
-    x = await st(page);
-    ok(await energy('A1') === 0 && !(x.request.actor === 'A1' && x.request.t === t1), 'Main heavy (5) by taps → Energy 0; no Quick Action affordable → the turn ends by itself (no End Turn step)');
-    x = await toActor('A2'); const tA2 = x.request && x.request.t, eA2 = await energy('A2');
-    ok(x.request && x.request.actor === 'A2', 'Sweeper A2 gets its turn');
-    await tapAct('basic', 'B1'); { const d2 = await page.evaluate(() => ({ qs: document.querySelector('#clabSlot-quick').textContent, end: !!document.querySelector('#clab [data-c="endTurn"]') })); ok(d2.qs === 'Available' && d2.end, 'Sweeper: Main first (tap) → Quick Actions still Available, End Turn offered'); }
-    await tapAct('lab.jab', 'B1'); x = await st(page);
-    { const dec = (await page.evaluate(() => window.CombatLab.debug.record().decisions)).filter(d => d.actor === 'A2' && d.t === tA2);
-      ok(!(x.request && x.request.actor === 'A2' && x.request.t === tA2) && JSON.stringify(dec.map(d => d.action)) === '["basic","lab.jab"]', `Main → Quick (taps): the Sweeper's turn records exactly basic then jab and ends (both slots used; Energy ${eA2} → ${await energy('A2')} incl. the next +1 recovery)`); }
-    x = await toA1(); const t2 = x.request.t; let d = await dock();
-    ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/.test(d.strike.txt) && !d.spark.dis && !d.end, `turn 2 (t=${t2 / 1000}): Energy 1 → strike disabled (not enough Energy); Quick spark available; no End Turn yet`);
+    x = await st(page); d = await dock();
+    ok(x.request.actor === 'A1' && x.request.t === t1 && x.request.complete && d.endOn && /turn complete/.test(d.bar) && await energy('A1') === 0, 'Main heavy → Energy 0, no Quick Action affordable → the turn does NOT advance: "turn complete", End turn enabled (D-050)');
+    await page.waitForTimeout(1500);
+    ok((await st(page)).request.t === t1 && (await st(page)).request.actor === 'A1', 'waiting 1.5 s changes nothing: still A1 at the same time (no simulated progress while waiting)');
+    await shot(page, 'turn-complete-412');
+    await tapEnd();
+    x = await toActor('A2'); const tA2 = x.request.t;
+    await tapAct('basic', 'B1'); d = await dock();
+    ok(d.qs === 'Available' && d.endOn, 'Sweeper: Main first → Quick Actions still Available, End turn enabled');
+    await tapAct('lab.jab', 'B1'); x = await st(page); d = await dock();
+    ok(x.request.actor === 'A2' && x.request.t === tA2 && x.request.complete && d.endOn && d.ms === 'Used this turn' && d.qs === 'Used this turn', 'Main → Quick: both slots used → the turn waits for End turn (both categories stay visible as used)');
+    await tapEnd();
+    x = await toActor('A1'); const t2 = x.request.t; d = await dock();
+    ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/.test(d.strike.txt) && !d.spark.dis && !d.endOn, `turn 2 (t=${t2 / 1000}): Energy 1 → strike unavailable (not enough Energy); Quick spark available; End turn disabled`);
     await tapAct('lab.spark');
     d = await dock(); x = await st(page);
-    ok(x.request.actor === 'A1' && x.request.t === t2 && d.qs === 'Used this turn' && d.quickVisible && d.spark.dis && /used this turn/.test(d.spark.txt) && d.jab.dis && !d.strike.dis && !d.end, 'Quick first (tap): spark +2 → Energy 2; the Quick category stays visible as "Used this turn"; strike is now ENABLED; End Turn not offered (Main still required)');
+    ok(x.request.actor === 'A1' && x.request.t === t2 && d.qs === 'Used this turn' && d.quickVisible && d.spark.dis && /used this turn/.test(d.spark.txt) && !d.strike.dis && !d.endOn, 'Quick first: spark +2 → Energy 2 → strike ENABLED; Quick shown as used; End turn still disabled (Main required)');
     await shot(page, 'quick-first-412');
     await tapAct('lab.strike', 'B1');
-    x = await st(page);
-    ok(!(x.request.actor === 'A1' && x.request.t === t2) && await energy('A1') === 0, 'Main second (tap): strike → both slots used → the turn ends');
-    x = await toA1(); const t3 = x.request.t;
+    x = await st(page); d = await dock();
+    ok(x.request.actor === 'A1' && x.request.t === t2 && x.request.complete && d.endOn, 'Quick → Main: both used → waits for End turn');
+    await tapEnd();
+    x = await toActor('A1'); const t3 = x.request.t;
     await tapAct('basic', 'B1');
     d = await dock(); x = await st(page);
-    ok(x.request.t === t3 && d.ms === 'Used this turn' && d.basic.dis && d.heavy.dis && /used this turn/.test(d.heavy.txt) && d.qs === 'Available' && d.end && await energy('A1') === 3, 'Main first (tap): basic +2 → Energy 3; Main category shown as used (all Main buttons disabled), Quick still Available, End Turn offered');
+    ok(x.request.t === t3 && d.ms === 'Used this turn' && d.basic.dis && d.heavy.dis && /used this turn/.test(d.heavy.txt) && d.qs === 'Available' && d.endOn && await energy('A1') === 3, 'Main first: basic +2 → Energy 3; Main shown as used, Quick still Available, End turn enabled');
     await shot(page, 'main-first-412');
-    await page.tap('#clab [data-c="endTurn"]'); await skipAll(page);
+    await tapEnd();
     x = await st(page);
-    ok(!(x.request.actor === 'A1' && x.request.t === t3) && await energy('A1') === 3, 'End Turn (tap): the turn ends with the Quick Action unused; Energy 3 is kept');
-    const logTxt = await page.evaluate(() => window.CombatLab.debug.logTail(400).map(l => l.text).join('\n'));
-    ok(/uses Quick Action Spark/.test(logTxt) && /uses Main Action Strike/.test(logTxt) && /ends the turn \(Quick Action not used\)/.test(logTxt) && !/bonus/i.test(logTxt), 'the log names Main and Quick Actions and End Turn; no "bonus" wording'); }
+    ok(!(x.request.actor === 'A1' && x.request.t === t3) && await energy('A1') === 3, 'End turn: the turn ends with the Quick Action unused; Energy 3 is kept');
+    const logs = await page.evaluate(() => window.CombatLab.debug.logTail(600));
+    const logTxt = logs.map(l => l.text).join('\n');
+    ok(/uses Quick Action Spark/.test(logTxt) && /uses Main Action Strike/.test(logTxt) && /presses End Turn \(Quick Action not used\)/.test(logTxt) && !/bonus/i.test(logTxt), 'the log names Main and Quick Actions and End Turn; no "bonus" wording');
+    ok(logs.some(l => l.cls === 'turnhdr' && /TURN START/.test(l.text)) && logs.some(l => l.cls === 'turnend' && /turn over/.test(l.text)), 'the log separates turns: "▶ … TURN START" and "■ … turn over" lines');
+    const dom = await page.evaluate(() => ({ hdr: document.querySelectorAll('#clabLog .cbl-turnhdr').length, end: document.querySelectorAll('#clabLog .cbl-turnend').length }));
+    ok(dom.hdr > 0 && dom.end > 0, `turn separators are rendered as distinct log rows (${dom.hdr} starts, ${dom.end} ends)`); }
+
+  /* ===== 2c. playback: slower pace, segments, End turn disabled while playing, Skip stops at the player's state ===== */
+  { const P = await page.evaluate(() => window.CombatLabModel.PACE);
+    ok(P.base === 1040 && P.fast === 340 && JSON.stringify(P.speeds) === '[0.5,1,2,4]', 'default pacing halved (520 → 1040 ms, 170 → 340 ms); speeds 0.5× / 1× / 2× / 4×');
+    await page.evaluate(() => window.CombatLab.debug.start('basics', 11)); await waitIdle(page);
+    let x = await st(page); while (x.request.actor[0] !== 'A' || x.request.used.main) { if (x.request.used.main) await page.tap('#clab [data-c="endTurn"]'); else await page.tap('#clab .clab-act[data-k="basic"]'); await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); x = await st(page); }
+    const me = x.request.actor, t0 = x.request.t;
+    await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide({ action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); });
+    const p1 = await page.evaluate(() => ({ playing: window.CombatLab.debug.state().playing, end: (b => b && b.disabled)(document.querySelector('#clab [data-c="endTurn"]')), half: !!document.querySelector('#clab [data-c="speed"][data-k="0.5"]') }));
+    ok(p1.playing && p1.end === true && p1.half, 'while the own action plays back, End turn is shown DISABLED; a 0.5× option exists');
+    await page.tap('#clab [data-c="skip"]'); await waitIdle(page);
+    x = await st(page);
+    ok(x.request.actor === me && x.request.t === t0 && x.request.used.main, 'Skip resolves to the player\'s own completed action state (same combatant, same time), not the next combatant');
+    await page.tap('#clab [data-c="endTurn"]');
+    const segs = await page.evaluate(() => window.CombatLab.debug.segments());
+    const mid = await page.evaluate(() => ({ cur: window.CombatLab.debug.curActor(), bar: (document.querySelector('#clabTurnbar') || {}).textContent }));
+    ok(segs >= 1 && /turn|Resolving|action|acts/i.test(mid.bar), `after End turn the following turns play in ${segs} segment(s) with a turn bar ("${mid.bar}")`);
+    await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); }
+
+  /* ===== 2d. effective stats, readable names, grouped timeline ===== */
+  { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
+    let x = await st(page); while (!(x.request.actor === 'A2' && !x.request.used.main)) { await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide(r.used.main ? { end: true } : { action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); }); await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); x = await st(page); }
+    await page.tap('#clab .clab-act[data-k="lab.sharpen"]'); await page.tap('#clab [data-c="confirm"]'); await skipAll(page);
+    await page.tap('#clab-A2');
+    const sh = await page.evaluate(() => ({ stats: document.querySelector('#clabStats').innerText, txt: document.querySelector('#clabSheet').innerText }));
+    ok(/Attack 125 \(\+25; base 100\)/.test(sh.stats) && /Speed 100/.test(sh.stats), `inspection shows effective Attack with base and modifier: "${sh.stats.split('\n')[0]}"`);
+    ok(/Strength/.test(sh.txt) && !/\bstrength\b/.test(sh.txt.replace(/Strength/g, '')) && /not seconds/.test(sh.txt) && /ends t=/.test(sh.txt), 'effects use readable names (Strength), explain simulated time and show the end time');
+    await shot(page, 'inspect-effective-412'); await back(page);
+    const tl = await page.evaluate(() => [...document.querySelectorAll('#clabTL .clab-tlg')].map(g => ({ label: g.querySelector('small').textContent, n: g.querySelectorAll('span').length, now: g.classList.contains('cbl-nowg') })));
+    ok(tl.length >= 3 && tl.every(g => /t=/.test(g.label) && g.n >= 1) && tl.some(g => g.n >= 2) && tl[0].now, `timeline grouped by timestamp (${tl.map(g => g.label + '×' + g.n).join(' | ')}); the current turn group is marked`);
+    ok(tl.some(g => /tie: [AB] first/.test(g.label)), 'a same-time group shows its seeded tie priority'); }
+
+  /* ===== 2e. hold-to-read tooltips: four quadrants anchored at the finger, release dismisses, no accidental action ===== */
+  { const hold = async (sel, dx = 0.5, dy = 0.5, ms = 700) => {
+      const r = await page.evaluate(s => { const e = document.querySelector(s); e.scrollIntoView({ block: 'nearest' }); return e.getBoundingClientRect().toJSON(); }, sel);
+      const p = { x: Math.round(r.x + r.width * dx), y: Math.round(r.y + r.height * dy) };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, id: 1 }] });
+      await page.waitForTimeout(ms); const t = await page.evaluate(() => window.CombatLab.debug.tip());
+      return { p, t };
+    };
+    const release = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // short tap still selects (no tooltip)
+    let x = await st(page); const sel0 = x.sel;
+    const off = await page.evaluate(() => { const b = [...document.querySelectorAll('#clab .clab-act')].find(e => e.dataset.off); return b ? b.dataset.k : null; });
+    const live = await page.evaluate(() => { const b = [...document.querySelectorAll('#clab .clab-act')].find(e => !e.dataset.off); return b.dataset.k; });
+    let h = await hold(`#clab .clab-act[data-k="${live}"]`, 0.85, 0.5);
+    await shot(page, 'tooltip-action-412');
+    const vis = h.t.visible, last = h.t.last; await release(); await page.waitForTimeout(150);
+    const after = await page.evaluate(() => ({ tip: window.CombatLab.debug.tip(), sel: window.CombatLab.debug.state().sel, playing: window.CombatLab.debug.state().playing }));
+    ok(vis && last && Math.abs((last.quadrant.startsWith('lower') ? last.top + last.h : last.top) - h.p.y) <= 1, `long-press on an action shows its window anchored at the finger (${last && last.quadrant})`);
+    ok(!after.tip.visible && !after.sel && !after.playing, 'releasing the finger hides it immediately; the swallowed click selects or executes nothing');
+    if (off) { h = await hold(`#clab .clab-act[data-k="${off}"]`); const okOff = h.t.visible; const txt = await page.evaluate(() => (document.querySelector('#clabTip') || {}).innerText || ''); await release();
+      ok(okOff && /Unavailable now/.test(txt), 'an unavailable (disabled) action is still inspectable and says why'); }
+    // four quadrants: synthetic anchors via a hidden probe target in each corner region
+    const W = await page.evaluate(() => innerWidth), H = await page.evaluate(() => innerHeight), quads = {};
+    for (const [qx, qy] of [[0.2, 0.25], [0.8, 0.25], [0.2, 0.8], [0.8, 0.8]]) {
+      await page.evaluate(([qx, qy]) => { let p = document.getElementById('tipProbe'); if (!p) { p = document.createElement('span'); p.id = 'tipProbe'; p.setAttribute('data-tip', 'stat:A1:attack'); p.style.cssText = 'position:fixed;width:40px;height:40px;z-index:70;background:transparent'; document.getElementById('clab').appendChild(p); }
+        p.style.left = (innerWidth * qx - 20) + 'px'; p.style.top = (innerHeight * qy - 20) + 'px'; }, [qx, qy]);
+      h = await hold('#tipProbe'); const L2 = h.t.last, R = h.t.rect; if (qx === 0.8 && qy === 0.8) await shot(page, 'tooltip-lower-right-412'); await release(); await page.waitForTimeout(100);
+      const inside = R && R.left >= 0 && R.top >= 0 && R.right <= W && R.bottom <= H;
+      const corner = L2.quadrant === 'upper-left' ? [R.left, R.top] : L2.quadrant === 'upper-right' ? [R.right, R.top] : L2.quadrant === 'lower-left' ? [R.left, R.bottom] : [R.right, R.bottom];
+      quads[L2.quadrant] = inside && Math.abs(corner[0] - h.p.x) <= 1.5 && Math.abs(corner[1] - h.p.y) <= 1.5;
+    }
+    ok(['upper-left', 'upper-right', 'lower-left', 'lower-right'].every(q => quads[q]), `all four quadrants: the window's matching corner sits exactly at the finger and the window extends away from it, inside the screen (${JSON.stringify(quads)})`);
+    // edge: a press at the very bottom-right corner is clamped inside the usable screen
+    await page.evaluate(() => { const p = document.getElementById('tipProbe'); p.style.left = (innerWidth - 42) + 'px'; p.style.top = (innerHeight - 42) + 'px'; });
+    h = await hold('#tipProbe', 0.9, 0.9); await release();
+    ok(h.t.rect && h.t.rect.left >= 0 && h.t.rect.top >= 0 && h.t.rect.right <= W && h.t.rect.bottom <= H, 'a press at the screen corner keeps the window fully inside the screen');
+    // a drag before recognition cancels (scrolling works)
+    await page.evaluate(() => { const p = document.getElementById('tipProbe'); p.style.left = '100px'; p.style.top = (innerHeight / 2) + 'px'; });
+    const pr = await page.evaluate(() => document.getElementById('tipProbe').getBoundingClientRect().toJSON());
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pr.x + 10, y: pr.y + 10, id: 1 }] });
+    for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pr.x + 10, y: pr.y + 10 - i * 8, id: 1 }] });
+    await page.waitForTimeout(700); const dr = await page.evaluate(() => window.CombatLab.debug.tip()); await release();
+    ok(!dr.visible && !dr.pending, 'moving the finger before the hold is recognised cancels the window (normal scrolling)');
+    // touch cancellation hides
+    h = await hold('#tipProbe'); await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); await page.waitForTimeout(100);
+    ok(h.t.visible && !(await page.evaluate(() => window.CombatLab.debug.tip())).visible, 'touch cancellation hides the window');
+    await page.evaluate(() => document.getElementById('tipProbe').remove()); }
 
   /* ===== 3. statuses, Prism chain, determinism against Node ===== */
   await page.evaluate(() => window.CombatLab.debug.start('dot', 5)); await waitIdle(page);
@@ -163,7 +254,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   }
   await page.tap('#clab-B1');
   const insp = await page.evaluate(() => document.querySelector('#clabSheet').innerText);
-  ok(/poison/.test(insp) && /left \(t=/.test(insp) && /Prism|Alchemist|Warden/.test(insp), 'inspection shows Poison/Shock with remaining duration and its source');
+  ok(/Poison/.test(insp) && /units left \(ends t=/.test(insp) && /Prism|Alchemist|Warden/.test(insp), 'inspection shows Poison/Shock (readable names) with remaining duration, end time and its source');
   await shot(page, 'inspect-412'); await back(page);
 
   // Prism Circuit: mark, heal to full, strike → a long chain with live budgets, acceleration, compression and the end reason

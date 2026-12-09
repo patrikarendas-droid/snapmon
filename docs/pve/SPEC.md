@@ -89,6 +89,10 @@ Stable family/group IDs are lowercase in the JSON taxonomy. Use the existing exa
 > **[v1.1 · D-046]** **Quick Action and flexible order (supersedes "optional equipped bonus action before it"):** the player-facing term *bonus action* is now **Quick Action** (supplementary, order-neutral; no extra Speed, gauge or separate turn). A normal, non-skipped turn = exactly one chosen Main Action (required) and at most one Quick Action (optional), **in either order**; both categories are selectable from the start; each executed action consumes its slot for that normal turn; after the Main Action the player may use the Quick Action or end the turn; the turn ends by itself when both slots are used or no legal Quick Action remains; it cannot end before the Main Action. Throughout this specification, "bonus action", "Bonus/Low" and "bonus opportunity" (e.g. Power Sip) mean the Quick Action / Quick slot. Costs, cooldowns, loadout slots and coefficients are unchanged (D-046).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-050 · D-051]** **Mandatory End Turn (supersedes D-046's automatic turn end):** after the Main Action the turn waits for an explicit End Turn, even when both slots are used, Energy is 0 or no Quick Action is equipped/legal; End Turn is refused before the Main Action; AI and auto-play submit it themselves; no simulated time passes while waiting (D-050). An ordinary Taunt may be satisfied and consumed by an eligible single-target offensive Quick Action in either order; stronger Taunt variants that forbid Quick Actions are a deferred design possibility (D-051).
+<!-- v1.1 amendment end -->
+
 ### Chain Capacity (signature gameplay mechanic)
 
 One causal root has **two independent team budgets**. A chosen action or declared independent scheduled activation starts a root. All immediate descendants (including counters, reflection, copied effects and granted attacks/extra turns) retain its ID and both budgets. Each extra automatic activation pays its owner's side before execution; direct action components, ordinary scheduled tick packets, static modifiers and bookkeeping are free. Every additional triggerable automatic packet pays, even if called a modifier. One defined multi-effect packet may be a single activation; separate per-hit or per-recipient reactions pay separately. Each activation costs at least 1 after discounts. No capacity reset by actor/target change, copying, extra action, defeat or revival. Snapshot base capacity and finite extension reserves at root start; extensions cannot increase cumulative spend beyond the absolute ceiling. One team's exhaustion does not stop the other team's affordable reactions. Log skip reasons. At zero, eligible finite Second Wind reserve may release; otherwise own unaffordable reactions stop. No blanket once-per-root trigger ban: specific limits exist only where explicitly authored or required to define eligibility. This intentionally supports repeated legitimate reaction cycles. Root ends when all eligible work is resolved or skipped. Independent future scheduled roots are legal only at declared boundaries; cross-root feedback and scheduler starvation require separate tests.
@@ -131,11 +135,19 @@ Base stat growth, training prices, rarity promotion economy, enemy AI difficulty
 <!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
+> **[v1.1 · D-053]** **Tie priority changed again (supersedes the D-035 alternation):** at every timestamp where both teams have ready normal turns, one seeded 50/50 draw from the dedicated "tiebreak" stream decides which team goes first (stable order and interleaving unchanged; one draw per contested timestamp; follow-up batches reuse it; uncontested timestamps and extra/called actions draw nothing). Only priority is random, never Speed or gauge. The timeline forecast shows the same draws without consuming them (D-053).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
 > **[v1.1 · D-001 · D-002 · D-007]** Energy starts at 4, max 10 (D-001). Time = integers in 1/1000 units, integer gauge, overshoot retained, ready times rounded up (D-002). Stun non-stacking; Freeze refreshes to 100, never adds (D-007).
 <!-- v1.1 amendment end -->
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-046]** **Turn boundary changed:** "bonus then main … End turn after main" is superseded: after the turn-start root the Main Action and the optional Quick Action may come in either order; each chosen action still has its own root; no time passes between them; the turn ends after both slots are used, after End Turn (only once the Main Action is done), or automatically when no legal Quick Action remains. Silence blocks non-basic Main and Quick Actions (D-046).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-050]** **Turn boundary, completion:** "the turn ends after both slots are used … or automatically when no legal Quick Action remains" is superseded: the turn ends only through End Turn, available once the Main Action has resolved (D-050).
 <!-- v1.1 amendment end -->
 
 No gameplay Speed cap in P0. Test high Speed and starvation before adding diminishing returns. If all actors cannot act, advance to the next finite timer; if no legal future event exists, report stalemate. Scheduler must not manufacture independent roots from immediate descendants.
@@ -239,6 +251,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-038 · D-039 · D-040 · D-041 · D-042 · D-043 · D-044]** 4B gate: the ENGINE.md §7 P0 formula is approved as provisional (D-038). Poison copy/transfer carry the remaining duration and each stack's own potency (copy → copier owns, transfer → owners kept); joining a pool uses max(current, carried) expiry; zero added stacks = no refresh (D-039). Conversion splits floor(60 % of the remaining raw budget) exactly by largest remainder, no minimum potency; Poison/Bleed conversion waits for Alchemical in 4D (D-040). Reflection keeps the hit's authored type, ordinary Defense, one packet per HP-loss event (D-041). Empowerment survives a full miss (D-042). Newest Taunt replaces; follow-up batch and explicit roots retained (D-043). ENGINE.md §15 approved with conditions; shield edge cases verified (D-044).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-047 · D-048 · D-049]** Conversion merge (supersedes the D-040 floor-mean merge): a converted finite schedule merges by tick position on the existing instance's cadence, stronger packet kept, weaker lost, never extended at the old potency; no packets beyond a finite schedule (D-047). Copied/transferred Poison keeps each stack's own remaining duration; ordinary stacks keep their shared refresh; cohorts expire separately (supersedes D-039's max(current, carried)) (D-048). A partial Poison copy takes the newest stacks first; a capped recipient keeps the newest of a batch (D-049).
 <!-- v1.1 amendment end -->
 
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
@@ -408,6 +424,24 @@ Owner-approved in Response v1.2; full rules and verbatim answers in `docs/pve/DE
 | ID | Decision |
 | --- | --- |
 | D-046 | Quick Action terminology and flexible Main/Quick order (supersedes bonus-before-main) |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-09: Phase 4E-1 consolidated revision after the build-34 phone test)
+
+| ID | Decision |
+| --- | --- |
+| D-047 | Finite, budget-aware merge of converted Burn/Shock (Q8; supersedes the D-040 floor-mean merge) |
+| D-048 | Copied/transferred Poison keeps its own remaining duration (Q9; supersedes the D-039 shared max) |
+| D-049 | Newest Poison stacks first (Q10) |
+| D-050 | Mandatory End Turn (supersedes the D-046 automatic turn end) |
+| D-051 | Ordinary Taunt may be satisfied by a Quick Action (Q11); stronger Taunt variants deferred |
+| D-052 | Effective combat stats and readable effects in the lab |
+| D-053 | Seeded 50/50 team priority per contested timestamp (supersedes the D-035 alternation) |
+| D-054 | Turn separation and slower playback in the lab (provisional presentation) |
+| D-055 | Hold-to-read information windows |
+| D-056 | Timeline grouped by timestamp |
 
 <!-- v1.1 amendment end -->
 

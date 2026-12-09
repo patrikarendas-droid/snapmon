@@ -65,8 +65,8 @@
     for (const o of ops) {
       if (o.op === 'attack') {
         out.push((o.hits.length > 1 ? o.hits.length + ' hits of ' : 'hit ') + o.hits.map(h => h.basic ? (P.basic_attack.coef_pm / 1000) + 'A ' + P.basic_attack.damage_type : mag(h.magnitude) + ' ' + h.type + (h.pen_bp ? ' (' + h.pen_bp / 100 + '% pen.)' : '')).join(' + '));
-        for (const x of o.on_hit || []) out.push('on hit: ' + (x.op === 'status' ? x.kind : x.op));
-      } else if (o.op === 'status') out.push(o.kind + (o.stacks ? ' ×' + o.stacks : ''));
+        for (const x of o.on_hit || []) out.push('on hit: ' + (x.op === 'status' ? human(x.kind) : x.op));
+      } else if (o.op === 'status') out.push(human(o.kind) + (o.stacks ? ' ×' + o.stacks : ''));
       else if (o.op === 'heal' || o.op === 'shield' || o.op === 'damage' || o.op === 'recoil') out.push(o.op + ' ' + (o.magnitude ? mag(o.magnitude) : ''));
       else if (o.op === 'barrier') out.push('Barrier ×' + (o.charges || 1));
       else if (o.op === 'gauge') out.push('advance gauge ' + o.delta + '%');
@@ -129,11 +129,12 @@
   function logLine(e, nm) {
     const N = nm, T = e.target ? N(e.target) : '';
     switch (e.type) {
-      case 'turn_start': return { cls: 'turn', text: `${N(e.actor)}'s turn (Energy ${e.energy})` };
+      case 'turn_start': return { cls: 'turnhdr', text: `▶ ${N(e.actor)} — TURN START (Energy ${e.energy})` };
+      case 'turn_end': return { cls: 'turnend', text: `■ ${N(e.actor)} — turn over` };
       case 'turn_skipped': return { cls: 'status', text: `${N(e.actor)} loses the turn (${e.reason || 'Stun'})` };
-      case 'extra_turn_start': return { cls: 'turn', text: `${N(e.actor)} takes an EXTRA turn` };
+      case 'extra_turn_start': return { cls: 'extra', text: `↳ ${N(e.actor)} gets an EXTRA action (granted inside the current chain; not a normal turn)` };
       case 'action_used': return { cls: 'turn', text: `${N(e.actor)} uses ${e.extra ? 'EXTRA ' : ''}${e.slot === 'quick' ? 'Quick' : 'Main'} Action ${actionName(e.action)}${e.targets && e.targets.length ? ' → ' + e.targets.map(N).join(', ') : ''}${e.cost ? ' (−' + e.cost + ' Energy)' : ''}` };
-      case 'end_turn_chosen': return { cls: 'turn', text: `${N(e.actor)} ends the turn (Quick Action not used)` };
+      case 'end_turn_chosen': return { cls: 'turn', text: `${N(e.actor)} presses End Turn${e.quick_unused ? ' (Quick Action not used)' : ''}` };
       case 'attack_initiated': return { cls: 'attack', text: `${N(e.actor)} attacks${e.called ? ' (called attack)' : ''}` };
       case 'hit': return { cls: e.crit ? 'crit' : 'hit', text: `${e.crit ? 'CRITICAL hit' : 'Hit'} on ${T} (${e.chance_bp / 100}% chance)` };
       case 'avoided': return { cls: 'miss', text: `MISS — ${T} avoids (${e.chance_bp / 100}% chance)` };
@@ -179,7 +180,8 @@
   // turns an event batch into playback beats. Every displayed event is one beat; bookkeeping events ride along with the
   // next beat. Pacing (approved P0 seed, D-045): reactions 1–3 of a root at normal pace; 4–10 three times faster;
   // beyond 10 a root's further reactions are compressed into one beat each 10 reactions. Pacing reads events only.
-  const PACE = { base: 520, fast: 170, compressEvery: 10, after1: 3, after2: 10 };
+  // provisional presentation tuning (D-054): half of build 34's speed (520 → 1040 ms, 170 → 340 ms); 0.5× / 1× / 2× / 4×
+  const PACE = { base: 1040, fast: 340, compressEvery: 10, after1: 3, after2: 10, speeds: [0.5, 1, 2, 4] };
   function plan(events, nm) {
     const beats = []; let carry = [], reactions = 0, root = null, compressed = null;
     const flushCompressed = () => { if (compressed) { beats.push({ events: compressed.events, lines: compressed.lines, delay: PACE.fast, compressed: compressed.count }); compressed = null; } };
@@ -196,7 +198,7 @@
         if (e.type === 'reaction' || e.type === 'called_attack') { compressed.count++; if (compressed.count >= PACE.compressEvery) flushCompressed(); }
         continue;
       }
-      beats.push({ events: carry, lines: [line], delay: phase === 0 ? (line.cls === 'turn' ? PACE.base * 0.6 : PACE.base) : PACE.fast, phase }); carry = [];
+      beats.push({ events: carry, lines: [line], delay: phase === 0 ? (/^turn/.test(line.cls) ? PACE.base * 0.6 : PACE.base) : PACE.fast, phase }); carry = [];
     }
     flushCompressed();
     if (carry.length) { if (beats.length) beats[beats.length - 1].events.push(...carry); else beats.push({ events: carry, lines: [], delay: 0 }); }
@@ -261,5 +263,83 @@
     return { engine: PVE().battle.ENGINE_VERSION, profile_hash: P.record.hash, sameBuild, rows, matches: rows.filter(r => r.match).length, total: rows.length, replayOk: rows.every(r => r.replayOk), digest: String(digest), expectedDigest: expected ? expected.digest : null };
   }
 
-  return { PRESETS, presetById, profile, actionName, explain, cdUnits, createSession, takeNew, autoDecision, decide, runAuto, namer, logLine, plan, PACE, chainTracker, exportText, verifyReplay, replaySession, DETERMINISM_CASES, runCase, determinism };
+  /* ---------------- readable names and hold-to-read information (D-055) ---------------- */
+  // Everything is derived from the profile, the action/passive definitions and the engine view; nothing invents numbers.
+  const NAMES = { gauge_lock: 'Gauge Lock', hunt: 'Hunt mark', target: 'Target mark', resist: 'Resistance', predictive: 'Predictive Routing', interception: 'Interception (bodyguard)', reflect: 'Reflection', regen: 'Regeneration', empowerment: 'Empowerment' };
+  const human = k => NAMES[k] || String(k).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const pct = bp => (bp / 100).toFixed(bp % 100 ? 1 : 0) + ' %';
+  const TIME_NOTE = 'Time is simulated combat time in units, not seconds; Speed 100 fills the action gauge once every 100 units.';
+  function effectInfo(kind) {
+    const P = profile().profile, ST = P.statuses, BF = P.buffs, R = n => (n / 1000) + 'A';
+    return ({
+      burn: `Fire damage over time: a packet each ${ST.tick_interval} units for its duration (default ${R(ST.burn.coef_pm)} of the source's Attack per tick, ${ST.burn.ticks} ticks). A stronger Burn replaces a weaker one; converted Burns are finite packet lists.`,
+      poison: `Toxic damage over time: every stack ticks every ${ST.tick_interval} units (default ${R(ST.poison.coef_pm)} per stack). Stacks add up to ${ST.poison.max_stacks}; new ordinary stacks refresh the shared duration; copied/transferred stacks keep their own remaining time.`,
+      bleed: `Physical wound pool: deals its pool as damage each tick, then halves (rounded down) until 0.`,
+      shock: `Electric pulses: each tick deals ${ST.shock.pulses} separate pulse packets.`,
+      regen: `Heals a packet each ${ST.tick_interval} units for its duration.`,
+      strength: `Raises Attack by ${pct(BF.strength_bp)} (the strongest Strength applies).`, fortification: `Raises Defense by ${pct(BF.fortification_bp)}.`,
+      precision: `Raises hit chance by ${pct(BF.precision_bp)}.`, focus: `Raises critical-hit chance by ${pct(BF.focus_bp)}.`, evasion: `Raises the chance to avoid hits by ${pct(BF.evasion_bp)}.`,
+      guard: `Reduces DIRECT damage taken by ${pct(BF.guard_bp)} (not damage over time).`, haste: `Fills the action gauge faster (+${pct(P.timeline.haste_rate_bp)} rate).`, chill: `Fills the action gauge slower (−${pct(P.timeline.chill_rate_bp)} rate).`,
+      reflect: `Returns ${pct(BF.reflect_bp)} of direct HP damage taken to the attacker (a paid reaction).`, resist: `Reduces damage of one type by ${pct(BF.resistance_bp)}.`,
+      vulnerability: `Takes ${pct(BF.vulnerability_bp)} more damage from every source.`, exposure: `Damage-over-time applied to it is ${pct(BF.exposure_bp)} stronger.`,
+      decay: `Healing received is multiplied by ${pct(BF.decay_heal_mult_bp)}.`, corrosion: `Shields lose points ${pct(BF.corrosion_shield_mult_bp)} as fast.`,
+      empowerment: `The next landed direct hit adds ${R(BF.empowerment_pm)} of Attack (kept after a full miss until it expires).`, predictive: 'The next paid reaction of this combatant costs 1 less Chain Capacity.',
+      gauge_lock: 'Blocks gauge pushes and delays from others.', interception: 'A protector takes the next single-target direct hit aimed at this combatant.', barrier: 'Each charge blocks one whole direct hit.',
+      hunt: 'A mark: some abilities react to marked targets (e.g. lifesteal).', target: 'A mark: some abilities react to marked targets.',
+      stun: 'The next normal turn is skipped.', freeze: 'The action gauge does not fill while frozen.', silence: 'Only the basic attack can be used (no Quick Actions).', taunt: 'Single-target offensive choices must target the taunter (AoE is free); one use consumes it.',
+    })[kind] || human(kind);
+  }
+  const PASSIVE_INFO = {
+    'sys.reflect': ['When this combatant takes direct HP damage while it has Reflection', 'returns a share of that damage to the attacker', 1],
+    'lab.p.counter': ['When an enemy\'s direct hit damages its owner', 'hits back for 0.25A physical', 1],
+    'lab.p.predatory': ['When the owner damages a MARKED target', 'heals the owner for 20 % of that damage (lifesteal)', 1],
+    'lab.p.safety_net': ['When a teammate (or the owner) is overhealed', 'turns 60 % of the overheal into Shield', 1],
+    'lab.p.gleam': ['When the owner gains Shield', 'hits the lowest marked enemy for 0.35A radiant', 1],
+    'lab.p.burn_splash': ['When the owner\'s Burn damages an enemy', 'splashes 0.25A fire onto another enemy', 1],
+    'lab.p.momentum': ['After the owner\'s attacking action', '+1 Momentum', 1], 'lab.p.storage': ['When the owner is overhealed or its Shield absorbs', '+1 Essence', 1],
+    'lab.p.ping': ['When an enemy damages the owner', 'answers with a tiny sonic packet', 1], 'lab.p.nova': ['After the owner\'s attacking action', 'hits ALL enemies for 0.25A arcane', 2],
+    'lab.p.encore': ['When the owner defeats an enemy', 'grants the owner an extra Main Action inside the same chain', 1], 'lab.p.volley': ['When an enemy damages the owner', 'hits ALL enemies for 0.25A arcane (priority 1)', 2],
+    'lab.p.martyr': ['When the owner is hit', 'the owner takes heavy recoil (test fixture)', 1], 'lab.p.toxic_touch': ['When the owner\'s direct hit lands', 'adds 1 Poison stack (skipped if the target is capped)', 1],
+    'lab.p.second_wind': ['Root start (flag)', 'reserves +3 extra Chain Capacity for its team, released when the team\'s budget reaches 0', 0],
+    'lab.p.neural': ['Discount flag', 'reaction costs reduced by the neural discount', 0], 'lab.p.optimized': ['Discount flag', 'reaction costs reduced by the optimized discount', 0],
+  };
+  const RES_INFO = { charge: 'Charge', momentum: 'Momentum', growth: 'Growth', essence: 'Essence', resonance: 'Resonance' };
+  // tooltip: { title, lines[] } for kind action | effect | passive | stat | resource | energy | shield
+  function tip(kind, key, actor, ctx) {
+    const P = profile().profile, now = ctx && ctx.t != null ? ctx.t : 0;
+    if (kind === 'action') {
+      const d = actionDef(key); if (!d) return null;
+      const o = ctx && ctx.option, cost = P.costs[d.cost], cd = P.cooldowns[d.cooldown];
+      const why = o && !o.legal ? ({ energy: 'not enough Energy', cooldown: 'on cooldown', silenced: 'silenced', no_target: 'no target', slot_used: 'already used this turn' }[o.reason] || o.reason) : null;
+      return { title: actionName(key), lines: [`${d.slot === 'quick' ? 'Quick Action' : 'Main Action'} · ${cost ? cost + ' Energy' : 'free'}${cd ? ' · cooldown ' + cd + ' units' : ''}`, explain(key).replace(/^(Main|Quick) Action\. /, ''),
+        o ? (o.legal ? 'Available now.' : 'Unavailable now: ' + why + (o.cooldownUntil && o.cooldownUntil > now ? ' (ready at t=' + (o.cooldownUntil / 1000) + ')' : '') + '.') : ''].filter(Boolean) };
+    }
+    if (kind === 'effect') {
+      const e = key, left = e.expiresAt == null ? 'until consumed / depleted' : ((e.expiresAt - now) / 1000) + ' units left (ends t=' + (e.expiresAt / 1000) + ')';
+      const detail = [e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.potency && e.kind !== 'poison' ? (e.potency / 1000) + ' raw per tick' : '', e.pulses ? e.pulses + ' pulses' : '', e.bp ? pct(e.bp) : '', e.charges != null ? e.charges + ' charges' : '', e.type ? e.type : ''].filter(Boolean).join(' · ');
+      const coh = e.cohorts && e.cohorts.length > 1 ? 'Stacks by expiry: ' + e.cohorts.map(c => `${c.stacks} until t=${c.expiresAt / 1000}`).join(', ') : '';
+      return { title: human(e.kind), lines: [effectInfo(e.kind), detail, left, e.owner ? 'Source: ' + (ctx && ctx.name ? ctx.name(e.owner) : e.owner) : '', coh].filter(Boolean) };
+    }
+    if (kind === 'passive') { const x = PASSIVE_INFO[key]; return { title: key.replace(/^lab\.p\./, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) + ' (passive, synthetic)', lines: x ? [`Trigger: ${x[0]}.`, `Effect: ${x[1]}.`, x[2] ? `Chain Capacity cost: ${x[2]} per activation (paid by the owner's team).` : 'Costs no Chain Capacity.'] : [key] }; }
+    if (kind === 'stat') {
+      const st = actor.stats, mods = (actor.effects || []);
+      const who = k => mods.filter(e => e.kind === k).map(e => human(e.kind) + ' ' + pct(e.bp)).join(', ');
+      if (key === 'attack') return { title: 'Attack', lines: [`Effective ${fmt(st.attack.effective)} (base ${st.attack.base}${st.attack.bp !== 10000 ? '; ' + (st.attack.bp > 10000 ? '+' : '') + pct(st.attack.bp - 10000) + ' from ' + (who('strength') || 'modifiers') : ''}).`, 'Scales direct damage, damage-over-time potency, healing and shields. "1.4A" = 1.4 × Attack.'] };
+      if (key === 'defense') return { title: 'Defense', lines: [`Effective ${fmt(st.defense.effective)} (base ${st.defense.base}${st.defense.bp !== 10000 ? '; +' + pct(st.defense.bp - 10000) + ' from ' + (who('fortification') || 'modifiers') : ''}).`, `Damage taken = raw × ${P.damage.defense_constant} / (${P.damage.defense_constant} + Defense); penetration ignores part of it.`, conditional(actor)] };
+      if (key === 'speed') return { title: 'Speed', lines: [`Effective gauge speed ${fmt(st.speed.effective)} (base ${st.speed.base} × rate ${pct(st.speed.rate_bp)}${st.speed.rate_bp !== 10000 ? ' from ' + ([who('haste'), who('chill')].filter(Boolean).join(', ') || 'modifiers') : ''}).`, TIME_NOTE] };
+      if (key === 'accuracy') return { title: 'Hit, avoid, critical', lines: [`Accuracy ${pct(st.accuracy_bp)}, evasion ${pct(st.evasion_bp)}, critical chance ${pct(st.crit_bp)} (actual hit chance depends on the target).`] };
+    }
+    if (kind === 'energy') return { title: 'Energy', lines: [`${actor.energy} of ${P.energy.max}. Starts at ${P.energy.start}; +${P.energy.recovery} for everyone every ${P.time.recovery_interval} units; +${P.energy.basic_attack_gain} after a chosen basic attack. Actions spend it.`] };
+    if (kind === 'shield') return { title: 'Shield', lines: [`${actor.shield} points (cap = max HP). Absorbs damage before HP; each grant expires after ${P.protection.shield_lifetime} units.`] };
+    if (kind === 'resource') return { title: RES_INFO[key] || human(key), lines: [`${actor.resources[key] || 0} of ${P.resources.cap}. A lab resource gained and spent by specific abilities; overflow above the cap is lost.`] };
+    return null;
+  }
+  const fmt = x => Number.isInteger(x) ? String(x) : x.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  // conditional modifiers that have no single universal effective value
+  function conditional(actor) {
+    const out = (actor.effects || []).filter(e => ['vulnerability', 'guard', 'resist', 'exposure', 'decay', 'corrosion', 'reflect', 'evasion'].includes(e.kind)).map(e => human(e.kind) + (e.type ? ' (' + e.type + ')' : '') + ': ' + effectInfo(e.kind));
+    return out.length ? 'Conditional: ' + out.join(' ') : 'No conditional defensive modifiers.';
+  }
+
+  return { PRESETS, presetById, profile, human, effectInfo, tip, conditional, fmt, TIME_NOTE, PASSIVE_INFO, actionName, explain, cdUnits, createSession, takeNew, autoDecision, decide, runAuto, namer, logLine, plan, PACE, chainTracker, exportText, verifyReplay, replaySession, DETERMINISM_CASES, runCase, determinism };
 });

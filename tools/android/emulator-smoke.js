@@ -17,7 +17,8 @@
        code saves; the current code (FORWARD_APK, higher again) gets everything back; a lower versionCode is refused
        and the save survives that; after uninstall + clean install the Settings backup code restores everything
      → Village Laboratory (dev-only experiment, step 6e): A/B/C + all interiors, real tap/swipe/Back key, memory, benchmark
-     → Combat Laboratory (dev-only, Phase 4E-1, step 6f): determinism = Node, real taps, replay in Node, Back, timing
+     → Combat Laboratory (dev-only, Phase 4E-1, step 6f): determinism = Node, real taps (both orders, End turn, long-press
+       information window), replay in Node, Back, timing
    Usage: node tools/android/emulator-smoke.js <apk> [<newer-apk>] <screenshot-dir>
           (env RECOVERY_APK, FORWARD_APK, RECOVERY_COMMIT for the recovery drill)
    Writes <screenshot-dir>/emulator-report.md (every check with its result). */
@@ -417,14 +418,15 @@ const READ_RICH = `want => { ${PAGE_CANON}
     const dpr = await page.evaluate(() => devicePixelRatio);
     const realTap = async sel => { const r = await page.evaluate(sel => { const e = document.querySelector(sel); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, sel); adb(`shell input tap ${Math.round(wvb[0] + r.x * dpr)} ${Math.round(wvb[1] + r.y * dpr)}`); await sleep(700); };
     const settle = async () => { for (let i = 0; i < 20; i++) { const x = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (!x.playing) return x; await sleep(200); } };
-    const toA1 = async () => { for (let i = 0; i < 20; i++) { const x = await settle(); if (x.status !== 'decision' || x.request.actor === 'A1') return x;
+    const fresh = x => x.status === 'decision' && x.request.actor === 'A1' && !x.request.used.main && !x.request.used.quick;
+    const toA1 = async () => { for (let i = 0; i < 30; i++) { const x = await settle(); if (x.status !== 'decision' || fresh(x)) return x;
       await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide(r.used.main ? { end: true } : { action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); }); } };
-    const dock = () => page.evaluate(() => ({ qs: (document.querySelector('#clabSlot-quick') || {}).textContent, ms: (document.querySelector('#clabSlot-main') || {}).textContent, end: !!document.querySelector('#clab [data-c="endTurn"]'), skip: !!document.querySelector('[data-c="skipBonus"]') }));
-    // D-046 by REAL taps: Quick first (spark, self) → Main (basic on a tapped target) → the turn ends; later Main → End Turn
+    const dock = () => page.evaluate(() => { const e = document.querySelector('#clab [data-c="endTurn"]'); return { qs: (document.querySelector('#clabSlot-quick') || {}).textContent, ms: (document.querySelector('#clabSlot-main') || {}).textContent, end: !!e, endOn: !!e && !e.disabled, bar: (document.querySelector('#clabTurnbar') || {}).textContent || '', skip: !!document.querySelector('[data-c="skipBonus"]') }; });
+    // D-046 + D-050 by REAL taps: Quick first (spark) → Main (basic on a tapped target) → turn complete, waits → End turn
     let x = await toA1(); const tq = x.request.t; let dk = await dock();
-    ok(x.request.slot === 'turn' && dk.qs === 'Available' && dk.ms === 'Available' && !dk.end && !dk.skip, 'unified dock in the real WebView: Main and Quick Actions both Available at turn start; no Skip-bonus step, no End Turn yet');
+    ok(x.request.slot === 'turn' && dk.qs === 'Available' && dk.ms === 'Available' && dk.end && !dk.endOn && !dk.skip, 'unified dock in the real WebView: Main and Quick Actions Available; End turn visible but disabled before the Main Action');
     await realTap('#clab .clab-act[data-k="lab.spark"]'); await realTap('#clab [data-c="confirm"]'); x = await settle(); dk = await dock();
-    ok(x.request.actor === 'A1' && x.request.t === tq && x.request.used.quick && !x.request.used.main && dk.qs === 'Used this turn' && !dk.end, 'REAL taps: Quick Action first (spark) → the Quick category stays visible as "Used this turn"; the Main Action is still required');
+    ok(x.request.actor === 'A1' && x.request.t === tq && x.request.used.quick && !x.request.used.main && dk.qs === 'Used this turn' && !dk.endOn, 'REAL taps: Quick Action first (spark) → shown as "Used this turn"; End turn still disabled (Main required)');
     shot('emulator-combat-lab-quick-first');
     await realTap('#clab .clab-act[data-k="basic"]');
     const tg = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id));
@@ -435,13 +437,27 @@ const READ_RICH = `want => { ${PAGE_CANON}
     await realTap('#clab [data-c="confirm"]');
     const played = await page.evaluate(() => window.CombatLab.debug.state());
     ok(played.log > 2 || played.playing, 'a REAL tap on Confirm resolves the Main Action and plays it back');
+    x = await settle(); await sleep(2000); const x2 = await page.evaluate(() => window.CombatLab.debug.state()); dk = await dock();
+    ok(x.request.actor === 'A1' && x.request.t === tq && x.request.complete && x2.request.t === tq && dk.endOn && /turn complete/.test(dk.bar), 'Quick → Main: both slots used → the turn WAITS (2 s later still the same turn); "turn complete", End turn enabled (D-050)');
+    shot('emulator-combat-lab-turn-complete');
+    await realTap('#clab [data-c="endTurn"]'); x = await settle();
+    ok(!(x.request && x.request.actor === 'A1' && x.request.t === tq), 'a REAL tap on End turn ends the completed turn');
+    // a REAL long press (finger held 1.6 s) on an action shows its information window; releasing hides it; nothing is chosen
     x = await toA1();
-    ok(!(x.request.actor === 'A1' && x.request.t === tq), 'Quick → Main: both slots used → the turn ended by itself');
+    const lp = await page.evaluate(() => { const e = document.querySelector('#clab .clab-act[data-k="lab.strike"]'); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x + b.width * 0.7, y: b.y + b.height / 2 }; });
+    const px = Math.round(wvb[0] + lp.x * dpr), py = Math.round(wvb[1] + lp.y * dpr);
+    const hold = require('child_process').spawn('adb', ['shell', 'input', 'swipe', String(px), String(py), String(px), String(py), '1600']);
+    await sleep(1000); const during = await page.evaluate(() => window.CombatLab.debug.tip());
+    shot('emulator-combat-lab-tooltip');
+    await new Promise(r => hold.on('close', r)); await sleep(400);
+    const afterLp = await page.evaluate(() => ({ tip: window.CombatLab.debug.tip(), st: window.CombatLab.debug.state() }));
+    ok(during.visible && during.last && /lab\.strike/.test(during.last.key), 'a REAL long press on an action shows its information window while the finger is down');
+    ok(!afterLp.tip.visible && !afterLp.st.sel && !afterLp.st.playing && !afterLp.st.request.used.main, 'releasing hides it immediately; nothing was selected or executed');
     await realTap('#clab .clab-act[data-k="basic"]'); { const t2 = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id)); if (t2.length) await realTap('#clab-' + t2[0]); }
     await realTap('#clab [data-c="confirm"]'); x = await settle(); const tm = x.request && x.request.t; dk = await dock();
-    ok(x.request && x.request.actor === 'A1' && x.request.used.main && dk.end && dk.ms === 'Used this turn', 'REAL taps: Main Action first → End Turn offered, Main shown as used');
+    ok(x.request && x.request.actor === 'A1' && x.request.used.main && dk.endOn && dk.ms === 'Used this turn', 'REAL taps: Main Action first → End turn enabled, Main shown as used');
     await realTap('#clab [data-c="endTurn"]'); x = await settle();
-    ok(!(x.request && x.request.actor === 'A1' && x.request.t === tm), 'a REAL tap on End Turn ends the turn with the Quick Action unused');
+    ok(!(x.request && x.request.actor === 'A1' && x.request.t === tm), 'a REAL tap on End turn ends the turn with the Quick Action unused');
     await sleep(1500); shot('emulator-combat-lab-playback');
     // the rest of the battle on auto, then the record replays in Node to the same fingerprint
     await page.evaluate(() => { const D = window.CombatLab.debug; document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });

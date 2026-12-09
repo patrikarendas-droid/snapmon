@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-08: **engine 0.7.0-4E1; Phase 4B accepted (D-038–D-044) with the corrections below; Phase 4E-1 phone lab revised after phone testing (Quick Action, flexible Main/Quick order, D-046), waiting for the owner gate.**
+Status 2026-12-09: **engine 0.8.0-4E1; Phase 4E-1 consolidated revision after the build-34 phone test (D-047–D-056: Q8–Q11 settled, mandatory End Turn, seeded tie priority, lab presentation), waiting for the owner gate.**
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -80,18 +80,23 @@ Status 2026-12-08: **engine 0.7.0-4E1; Phase 4B accepted (D-038–D-044) with th
 - **Same-timestamp order:**
   1. phase 0: global recovery, then effect ticks and lab timers, in stable effect order;
   2. phase 1: expiries;
-  3. phase 2: normal turns, in **D-035 batches**:
+  3. phase 2: normal turns, in **D-035 batches with D-053 priority**:
      - all combatants ready at T form a batch;
      - a contested batch interleaves the sides (P1, Q1, P2, Q2, …) from the side priority, with stable order within a
        side and the longer side's remainder appended;
-     - the first side is the seed's `tiebreak` draw; it alternates per contested timestamp, at most once each;
+     - D-053 (supersedes the D-035 alternation): at each CONTESTED timestamp one `tiebreak` draw (`below(2)`, 0 → A)
+       decides which side goes first; uncontested timestamps and battle creation draw nothing; only priority is random;
      - a member no longer ready when its slot comes is skipped (`turn_order_skip`);
-     - combatants made ready at T during the batch form a follow-up batch at T with the same priority (tested);
+     - combatants made ready at T during the batch form a follow-up batch at T with the same priority, no new draw (tested);
      - extra turns, called attacks and reactions never use or change the priority.
 - **Forecast:** `timeline(n)` applies the same rules to copies, including the running batch and the actor whose turn
-  is in progress. It changes no state and draws no random number.
-- **Evidence:** `docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md` — mirror matches 68.7–97.7 % team A before, 48–53.3 %
-  after; unchanged by 4B.
+  is in progress. Tie draws come from a COPY of the RNG counters (`new Rng(seed, rng.state().counters)`), so the
+  forecast shows exactly the draws the scheduler will make if nothing changes, and calling it any number of times
+  changes no state and draws nothing. Entries carry `contested` and `first`. If later actions change which timestamps
+  are contested, the forecast changes with them (it is conditional).
+- **Evidence:** `docs/pve/reports/TIE_ORDER_BIAS_2026-12-08.md` (D-035: mirror matches 68.7–97.7 % team A before,
+  48–53.3 % after) and `docs/pve/reports/TIE_PRIORITY_SEEDED_2026-12-09.md` (D-053: mirrors 48–53.7 %, side-swap gap
+  4.7 → 1.0–1.4 points, equal-Speed 1v1 never more than 2 consecutive natural turns, A first 50.2 %).
 
 ## 5. Roots, turns, extra turns (D-003, D-004)
 
@@ -107,8 +112,10 @@ Status 2026-12-08: **engine 0.7.0-4E1; Phase 4B accepted (D-038–D-044) with th
      `{ action, targets }` (either category, any order) or `{ end: true }` (only after the Main Action, Quick unused).
      Each chosen action consumes its slot and runs in its own root (kind `main` / `quick`); the next decision is asked
      only after that root has fully resolved, so legality reflects Energy, statuses, cooldowns, deaths and targets.
-     No simulated time passes; recovery, ticks and gauge are untouched. The phase ends when both slots are used,
-     after End Turn, when no legal Quick Action remains after the Main Action (no request), or when the actor dies;
+     No simulated time passes; recovery, ticks and gauge are untouched. **D-050:** the phase ends ONLY through End
+     Turn (`{ end: true }`, accepted once the Main Action has resolved, refused before), also when both slots are used
+     or nothing is legal (`complete: true`) — or when the actor dies or the battle ends (no request). While waiting,
+     `advance()`, `view()`, `timeline()` and `status()` change nothing (tested);
   4. turn-end root, then reschedule. A battle that ends during an action asks nothing more.
 - **Extra turns:** a reaction can grant one. The root then **pauses** with an `extra:true` main-only decision
   (`slot: 'main'`, no End Turn); budgets, queue, RNG and tie state are untouched (tested). The decision resolves inside
@@ -195,7 +202,7 @@ magnitude, type, charges.
 |---|---|---|
 | strongest | Burn, Regeneration | one instance; a stronger potency replaces potency **and owner**; duration = max(remaining, new); the next tick is unchanged (D-010) |
 | pulses | Shock | one instance; the stronger packet (pulses × potency) wins; duration max |
-| stacks | Poison | per-stack owner and potency; added stacks refresh the shared duration to max(current, now + 400) — or, for copy/transfer, max(current, now + carried remaining); cap 20 (newest excess dropped); 0 added → no refresh, `status_ignored` (D-039) |
+| stacks | Poison | per-stack owner, potency, insertion number and expiry. Ordinary stacks share one expiry, refreshed to max(current, now + 400) when an ordinary application adds stacks; copied/transferred stacks keep their own remaining time (cohorts, D-048); ticks aggregate per source over the active stacks; each cohort prunes at its expiry (`status_stack_expire`); cap 20 over all cohorts, the newest of a batch accepted (D-049); 0 added → no refresh, `status_ignored` |
 | pool | Bleed | whole-unit pool (raw rounded half up, min 1, cap 3 × max HP) with owner shares; no duration; removed at 0 (`depleted`) |
 | owner | Strength, Fortification, Precision, Focus, Evasion, Guard, Haste, Reflect, Resistance (per type), Vulnerability, Exposure, Chill, Hunt, Target | one instance per owner; same owner refreshes; the strongest live instance applies |
 | single | Decay, Corrosion, Freeze, Silence, Barrier, gauge lock, Stun · replace: Taunt, interception, Empowerment, Predictive Routing | one instance; refresh never shortens (Barrier: charges add up to 2) · newest replaces |
@@ -210,17 +217,23 @@ magnitude, type, charges.
   - dispel: oldest beneficial first;
   - consume (with remaining budget); extend;
   - copy / spread: the copier owns every copied stack/share; each stack keeps its own potency × ratio (floor, min 1
-    milli), Bleed whole units × ratio (floor, min 1); remaining duration × ratio (floor, min 1 unit); `stacks_bp` takes
-    the oldest stacks first; joins an existing instance by the ordinary rules; first tick one interval later (D-039);
-  - transfer: removes the original and re-applies it with each stack's/share's ORIGINAL owner; potency and remaining
-    duration × 75 % (`ratio_bp`; `potency_bp` / `duration_bp` override each, 10000 = the future Fluid Motion rule);
-    one application event; no free tick (it may expire before its first tick) (D-039);
+    milli) and ITS OWN remaining duration × ratio (floor, min 1 unit; D-048), Bleed whole units × ratio (floor, min 1);
+    `stacks_bp` takes the NEWEST stacks (D-049); no immediate tick — the recipient's cadence applies;
+  - transfer: removes the original and re-applies it with each stack's/share's ORIGINAL owner; potency and each
+    stack's remaining duration × 75 % (`ratio_bp`; `potency_bp` / `duration_bp` override each, 10000 = the future
+    Fluid Motion rule); one application event; no free tick (it may expire before its first tick) (D-039, D-048);
+  - extend (Poison): every cohort moves by the same amount (D-048).
   - detonate: removes it; releases budget × ratio as one non-direct packet of its damage type, by the detonating actor;
   - convert (Burn / Shock only): total = floor(budget × 60 %), split over 3 ticks (Shock 9 pulse packets) by largest
     remainder, residual to the earliest packets, no minimum potency → the raw sum equals the total; `status_convert`
-    event; total 0 applies nothing. Merging into an existing same-kind status = ordinary D-010 reapplication with the
-    floor mean (D-040). Final mitigated rounding (min 1 HP per positive packet) is separate.
-- **Remaining budget:** a converted (scheduled) Burn/Shock = Σ of its remaining scheduled packets; Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
+    event; total 0 applies nothing. Final mitigated rounding (min 1 HP per positive packet) is separate.
+  - **finite merge (D-047, supersedes the D-040 floor mean):** a schedule meeting an existing Burn/Shock (or any
+    application meeting a scheduled one) merges by position on the existing cadence — position k = its k-th upcoming
+    tick; stronger packet (raw sum of pulses) kept, ties keep the existing one, the weaker is lost (`status_refresh`
+    with `merge: 'finite'`, `schedule`, `lost`); positions only one side has keep that packet and its owner; expiry =
+    last packet; an ordinary application onto a scheduled instance counts as n packets of its potency (n = ticks a fresh
+    instance would get). No packets after a schedule ends (no fallback); `extend` adds time but no packets.
+- **Remaining budget:** Poison = Σ per stack potency × its own remaining ticks (D-048); a converted (scheduled) Burn/Shock = Σ of its remaining scheduled packets; Burn = potency × remaining ticks; Poison = Σ stacks × ticks; Shock = pulses × potency × ticks;
   Bleed = Σ of its decay sequence.
 - **Removal reasons:** expiry (`status_expire`), cleanse, dispel, consume, transfer, replacement, depleted, convert,
   defeat (`effects_cleared` with a snapshot).
@@ -297,7 +310,7 @@ magnitude, type, charges.
 | Attacks | `attack_initiated` (attempt; `called`), `hit` (chance_bp, crit), `avoided`, `critical_hit` |
 | Protection | `intercept`, `barrier_block`, `shield_absorb` (grants), `shield_break`, `shield_gain` / `shield_overflow` / `shield_expire` |
 | Damage and healing | `damage` (only positive HP loss: amount, absorbed, actual, overkill, direct, source, damage_type, marked), `heal`, `overheal`, `defeat` (+ marks), `effects_cleared` |
-| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty), `detonate` |
+| Statuses | `status_apply` / `status_stack` / `status_refresh` / `status_extend` / `status_tick` / `status_remove` (reason) / `status_expire` / `status_transfer`, `status_convert` (budget, total, schedule), `status_ignored` (capped / empty), `status_stack_expire` (Poison cohort, D-048), `detonate` |
 | Resources and timeline | `resource_gain` / `resource_spend` / `resource_transfer`, `energy_gain` / `energy_spend` / `energy_transfer`, `rate_change`, `gauge_shift`, `gauge_shift_blocked`, `gauge_paused` / `gauge_resumed` |
 | Chain | `reaction`, `reaction_skip`, `reserve_release`, `called_attack`, `extra_turn_start` / `extra_turn_end` |
 | Turns and roots | `end_turn_chosen` (End Turn with the Quick Action unused; D-046), `turn_batch`, `turn_order_skip`, `turn_start`, `turn_skipped`, `turn_end`, `action_used` (extra), `action_resolved` (attack_id), `taunt_consumed`, `root_open` (budget), `root_close` (spent / left) |
@@ -353,17 +366,14 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 ## 16. Questions for the owner
 
 Answered at the 4B gate: Q1 → D-038, Q2 → D-040 (deferred to 4D), Q3 → D-041, Q4 → D-042, Q5–Q7 → D-043.
+Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, Q11 → D-051. **No open engine question.**
 
-Open (4E-1 gate):
-- **Q8** Converting into a status the holder already has (e.g. Poison → Burn while a Burn exists) uses ordinary D-010
-  reapplication with the floor mean per tick (D-040). A weaker converted Burn can therefore extend an existing stronger
-  Burn's duration at the stronger potency (the ordinary D-010 effect). Keep, or should conversion never extend?
-- **Q9** A copy/transfer joining an existing Poison pool sets the shared expiry to max(current, carried) (D-039), so the
-  existing stacks can gain duration up to the carried remaining. Keep, or keep the pool's own expiry?
-- **Q10** A Poison `stacks_bp` share copies the OLDEST stacks first. Keep, or newest / strongest first?
-- **Q11 (D-046, pre-existing rule, now order-free):** a cheap single-target offensive Quick Action (e.g. jab) consumes a
-  Taunt, after which the Main Action may target anyone — before D-046 only in the order bonus → main, now in either order.
-  Keep, or should only the Main Action consume a Taunt?
-- **Verifications:** complete release-package isolation — DONE in CI run 31 (full release configuration and unsigned
-  release APK checked by `check-web.js` / `check-apk.js --expect-release`; repeated every CI run). Still outstanding:
-  determinism and responsiveness on the real phone (the lab's Determinism check provides the comparison).
+Deferred (not blockers): Alchemical Poison/Bleed conversion normalization (Phase 4D, owner review first); stronger Taunt
+variants that forbid Quick Actions (design possibility, D-051); authored abilities that extend or add damage to a finite
+converted status (define with the ability, D-047); see `docs/pve/README.md` for the full deferred list.
+
+- **Verifications:** release-package isolation — DONE in CI from run 31 (full release configuration and unsigned
+  release APK, `check-web.js` / `check-apk.js --expect-release`), repeated every run. Real-phone determinism — VERIFIED
+  for build 34 (engine 0.7.0-4E1) by the owner on 2026-12-09: MATCH 14/14, digest 4f3dda394271d497 = Node, 183 ms on the
+  owner's Android 17 phone (WebView 158) — that build only; every new build needs its own check. Responsiveness and
+  sustained performance on the phone: still under owner evaluation.

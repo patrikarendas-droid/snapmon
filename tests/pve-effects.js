@@ -170,8 +170,8 @@ const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(
 { // copy into an EXISTING pool: the shared expiry becomes max(current, carried) — never a fresh full 400
   const { ev } = lab([st(0, 'B2', 'poison', 'A3', { coefPm: 100 }), st(250, 'B1', 'poison', 'A1', { coefPm: 100, stacks: 2 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
   const s2 = ev.find(e => e.type === 'status_stack' && e.target === 'B2');
-  ok(s2.expiresAt === U(650) && s2.added === 2 && s2.stacks === 3, 'existing pool on B2 (expires 400) + copy carrying 350 remaining (to 650) → shared expiry 650 = max(400, 650), not 700');
-  eq(rawOn(ev, 'B2', 300), [[400, 'A3', 10000], [400, 'A2', 20000], [500, 'A3', 10000], [500, 'A2', 20000], [600, 'A3', 10000], [600, 'A2', 20000]], 'ticks continue on the old 100-cadence (400/500/600 ≤ 650), one packet per source'); }
+  ok(s2.expiresAt === U(650) && s2.added === 2 && s2.stacks === 3 && JSON.stringify(s2.cohorts.map(c => [c.expiresAt / 1000, c.stacks])) === '[[400,1],[650,2]]', 'existing pool on B2 (expires 400) + copy carrying 350 remaining → two cohorts: 1 stack to 400, 2 stacks to 650 (effect ends at 650; never a fresh 700)');
+  eq(rawOn(ev, 'B2', 300), [[400, 'A3', 10000], [400, 'A2', 20000], [500, 'A2', 20000], [600, 'A2', 20000]], 'D-048 (supersedes the D-039 shared max): A3\'s own stack keeps its expiry 400 (last tick 400), the copied stacks keep theirs (650); old 100-cadence, one packet per source'); }
 { const { ev } = lab([st(200, 'B2', 'poison', 'A3', { coefPm: 100 }), st(30, 'B1', 'poison', 'A1', { coefPm: 100 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
   ok(ev.find(e => e.type === 'status_stack' && e.target === 'B2').expiresAt === U(600), 'a SHORTER carried duration (B1 expires 430) never shortens the existing pool on B2 (stays 600)'); }
 { // mixed potencies: B1 carries 10 raw (A1) + 50 raw (A3); A2 copies at 30 with 75 % potency → stacks 7.5 + 37.5 raw, both owned by A2
@@ -236,6 +236,77 @@ const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(
   ok(ab && ab.absorbed === 7 && ab.grants[0].consumed === 7 && br && br.actor === 'A1' && br.absorbed === 7 && !dmgOn(ev, 'B1').length,
     'efficiency 115 %: a 7-point grant (capacity 8) absorbing 7 uses ceil(7 × 0.8696) = 7 points → that partial absorption empties it and now emits a break (was removed silently)'); }
 
+/* ---------- D-052: effective stats come from the engine's own modifier source ---------- */
+{ const { b } = lab([st(5, 'A1', 'strength', 'A1'), st(5, 'A1', 'haste', 'A1'), st(5, 'A1', 'fortification', 'A1'), st(5, 'A1', 'precision', 'A1')], { until: 50 });
+  const x = b.view().actors.find(a => a.id === 'A1').stats;
+  eq([x.attack.base, x.attack.effective, x.defense.effective, x.speed.base, x.speed.rate_bp, x.speed.effective], [100, 125, 125, 1, 12500, 1.25], 'Strength +25 % → Attack 125 (base 100); Fortification → Defense 125; Haste → rate 125 % (Speed 1 → 1.25)');
+  ok(x.accuracy_bp === b._ctx.byId.A1.accuracyBp + 1500 && x.attack.bp === 12500, 'Precision adds to accuracy; the view returns the same bp the attack uses (ops.statMods)'); }
+
+/* ---------- D-047 (Q8): finite, budget-aware conversion merge ---------- */
+const refreshOf = (ev, id, kind) => ev.filter(e => e.type === 'status_refresh' && e.target === id && e.status === kind && e.merge === 'finite');
+{ // owner's example: existing Burn 100 raw with ONE tick left + converted Burn 10 raw × 3 → 100, 10, 10 (never 100, 100, 100)
+  const { ev } = lab([st(50, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 25000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  const cv = ev.find(e => e.type === 'status_convert'), m = refreshOf(ev, 'B1', 'burn')[0];
+  ok(cv.budget === 50000 && cv.total === 30000, 'Poison 25 raw × 2 remaining ticks = 50 → 60 % = 30 raw → 10 / 10 / 10');
+  eq(rawOn(ev, 'B1', 260).filter(x => x[0] !== 310 && x[0] !== 410).map(x => [x[0], x[1], x[2]]), [[350, 'A2', 100000], [450, 'A1', 10000], [550, 'A1', 10000]], 'merged on the existing cadence: 100 (existing, A2) at 350, then 10 and 10 (converted, A1) at 450 / 550');
+  ok(m && m.lost === 10000 && m.expiresAt === U(550) && !ev.some(e => e.type === 'damage' && e.status === 'burn' && at(e) > 550), 'the overlapped 10 is lost (strongest wins, nothing added); expiry = last packet (550); no further Burn damage');
+  ok(100000 + 10000 + 10000 <= 100000 + 30000, 'total 120 raw ≤ existing 100 + converted 30'); }
+{ // weaker existing (5 raw, one tick left) + converted 10 × 3 → 10, 10, 10; stronger existing 100 × 3 + 10 × 3 → 100 × 3
+  const { ev } = lab([st(50, 'B1', 'burn', 'A2', { potency: 5000 }), st(10, 'B1', 'poison', 'A1', { potency: 25000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  eq(rawOn(ev, 'B1', 300).filter(x => x[0] % 100 === 50 || x[0] === 550).map(x => [x[0], x[1], x[2]]), [[350, 'A1', 10000], [450, 'A1', 10000], [550, 'A1', 10000]], 'weaker existing Burn: the converted packets win at every position (5 lost)');
+  const { ev: ev2 } = lab([st(250, 'B1', 'burn', 'A2', { potency: 100000 }), st(10, 'B1', 'poison', 'A1', { potency: 25000 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }])]);
+  const m2 = refreshOf(ev2, 'B1', 'burn')[0];
+  eq(rawOn(ev2, 'B1', 300).filter(x => x[0] % 100 === 50).map(x => x[2]), [100000, 100000, 100000], 'stronger existing Burn with 3 ticks left keeps 100 × 3; the converted 30 is lost entirely (no extension, no extra packets)');
+  ok(m2.lost === 30000 && m2.expiresAt === U(550), 'lost 30 reported; expiry stays at its last tick 550'); }
+{ // a partially consumed schedule meets another schedule; then an ordinary Burn onto a scheduled one; extension adds no packets
+  const { ev } = lab([st(0, 'B1', 'burn', 'A1', { schedule: [30000, 20000, 10000] }), st(150, 'B1', 'burn', 'A2', { schedule: [15000, 15000, 15000] })]);
+  const m = refreshOf(ev, 'B1', 'burn')[0];
+  eq(rawOn(ev, 'B1').map(x => [x[0], x[1], x[2]]), [[100, 'A1', 30000], [200, 'A1', 20000], [300, 'A2', 15000], [400, 'A2', 15000]], 'schedule 30/20/10 after one tick (20, 10 left) + 15 × 3 → 20 (A1), 15 (A2), 15 (A2)');
+  ok(m.lost === 25000, 'lost = 15 (beaten by 20) + 10 (beaten by 15) = 25'); }
+{ const { ev } = lab([st(10, 'B1', 'poison', 'A1', { potency: 8 }), opsAt(150, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }]), st(260, 'B1', 'burn', 'A2', { coefPm: 250 })]);
+  eq(rawOn(ev, 'B1', 150).map(x => [x[0], x[1], x[2]]), [[250, 'A1', 5], [350, 'A2', 25000], [450, 'A2', 25000], [550, 'A2', 25000]], 'ordinary Burn (25 × 3) onto a converted 5/5/4 after one tick: per position the stronger packet; the ordinary application keeps its own 3 ticks');
+  const { ev: ev2 } = lab([st(10, 'B1', 'poison', 'A1', { potency: 8 }), opsAt(150, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'burn', to: 'target' }, { op: 'extend', kind: 'burn', units: 200, to: 'target' }])]);
+  eq(rawOn(ev2, 'B1', 150).map(x => x[2]), [5, 5, 4], 'extending a converted Burn by 200 adds time but NO packets (no fallback to an ordinary potency after the schedule)'); }
+{ // Shock: existing 8 × 3 pulses with one tick left + converted 2.2 × 3 pulses × 3 → [8,8,8], [2.2×3], [2.2×3]
+  const { ev } = lab([st(50, 'B1', 'shock', 'A2', { potency: 8000 }), st(10, 'B1', 'poison', 'A1', { potency: 16500 }), opsAt(260, 'A1', 'B1', [{ op: 'convert', kind: 'poison', into: 'shock', to: 'target' }])]);
+  const p = dmgOn(ev, 'B1').filter(e => e.status === 'shock' && at(e) > 260);
+  eq([...new Set(p.map(at))].map(t => [t, p.filter(e => at(e) === t).map(e => e.raw_milli)]), [[350, [8000, 8000, 8000]], [450, [2200, 2200, 2200]], [550, [2200, 2200, 2200]]], 'Shock: the stronger tick (by pulse sum) wins per position: 24 vs 6.6 keeps the existing tick; the converted ticks fill the later positions'); }
+
+/* ---------- D-048 (Q9): carried Poison keeps its own remaining duration; D-049 (Q10): newest stacks first ---------- */
+{ // owner's example: 8 stacks with 100 left + 4 copied stacks with 250 left → 8 expire after 100, 4 after 250
+  const { ev, b } = lab([st(0, 'B2', 'poison', 'A3', { potency: 10000, stacks: 8 }), st(150, 'B1', 'poison', 'A1', { potency: 10000, stacks: 4 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
+  eq(rawOn(ev, 'B2', 300), [[400, 'A3', 80000], [400, 'A2', 40000], [500, 'A2', 40000]], 'B2: 8 own stacks (A3) tick to 400 only; 4 copied stacks (copier A2) tick at 400 and 500 (expire 550)');
+  const se = ev.find(e => e.type === 'status_stack_expire' && e.target === 'B2');
+  ok(se && at(se) === 400 && se.expired === 8 && se.stacks === 4 && ev.some(e => e.type === 'status_expire' && e.target === 'B2' && e.status === 'poison' && at(e) === 550), 'partial expiry at 400 (8 stacks), the effect ends with its last cohort at 550');
+  const rec = b.record(); ok(E.sim.replay(rec, E.profile.resolve(P0, { hit: { crit_chance_bp: 0 }, technical: { max_time_units: 800 } })).ok, 'mixed-cohort battle replays to the same fingerprint'); }
+{ // reverse: 8 stacks with 350 left + 4 copied with 100 left
+  const { ev } = lab([st(250, 'B2', 'poison', 'A3', { potency: 10000, stacks: 8 }), st(0, 'B1', 'poison', 'A1', { potency: 10000, stacks: 4 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])]);
+  eq(rawOn(ev, 'B2', 300), [[350, 'A3', 80000], [350, 'A2', 40000], [450, 'A3', 80000], [550, 'A3', 80000], [650, 'A3', 80000]], 'reverse: the copied 4 (to 400) stop after 350; the own 8 keep their 650'); }
+{ // ordinary reapplication refreshes ONLY the ordinary cohort; repeated copy carries each stack's own remaining time; detonate budget per cohort
+  const base = [st(0, 'B2', 'poison', 'A3', { potency: 10000, stacks: 8 }), st(150, 'B1', 'poison', 'A1', { potency: 10000, stacks: 4 }), opsAt(300, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1 }])];
+  let { ev } = lab([...base, st(320, 'B2', 'poison', 'A3', { potency: 10000 })]);
+  const stk = ev.find(e => e.type === 'status_stack' && e.target === 'B2' && at(e) === 320);
+  eq(stk.cohorts.map(c => [c.expiresAt / 1000, c.stacks, c.carried]), [[550, 4, true], [720, 9, false]], 'ordinary stack at 320: the 9 ordinary stacks share the refreshed 720; the carried 4 keep 550');
+  ({ ev } = lab([...base, opsAt(320, 'A2', 'B2', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 2 }])]));
+  const c3 = ev.find(e => e.type === 'status_apply' && e.target === 'B3' && e.status === 'poison');
+  eq(c3.cohorts.map(c => [c.expiresAt / 1000, c.stacks]), [[400, 8], [550, 4]], 'copying the mixed pool again carries each stack\'s own remaining time (400 / 550), not one maximum');
+  ({ ev } = lab([...base, opsAt(320, 'A2', 'B2', [{ op: 'detonate', kind: 'poison', bp: 10000, to: 'target' }])]));
+  ok(ev.find(e => e.type === 'detonate' && e.target === 'B2').budget === 8 * 10000 * 1 + 4 * 10000 * 2, 'remaining budget per cohort: 8 × 10 × 1 tick (400) + 4 × 10 × 2 ticks (400, 500) = 160 raw');
+  ({ ev } = lab([...base, opsAt(320, 'B3', 'B2', [{ op: 'cleanse', n: 1, to: 'target' }])]));
+  ok(ev.some(e => e.type === 'status_remove' && e.target === 'B2' && e.status === 'poison' && e.reason === 'cleanse') && !rawOn(ev, 'B2', 320).length, 'cleanse removes the whole mixed Poison pool'); }
+{ // newest first: 4 stacks applied in one step (same timestamp, insertion order 10/20/30/40 raw); copying 50 % takes the 3rd and 4th
+  const L4 = [1, 2, 3, 4].map(k => ({ owner: 'A1', potency: 10000 * k }));
+  const { ev } = lab([st(10, 'B1', 'poison', 'A1', { stackList: L4 }), opsAt(30, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1, stacks_bp: 5000 }])]);
+  eq(ev.find(e => e.type === 'status_apply' && e.target === 'B2').potencies, [30000, 40000], 'copy 50 % of 4 stacks → the two NEWEST (3rd, 4th: 30 and 40 raw), in their order');
+  const { ev: ev2 } = lab([st(10, 'B1', 'poison', 'A1', { potency: 10000 }), st(20, 'B1', 'poison', 'A1', { potency: 20000 }), st(30, 'B1', 'poison', 'A1', { potency: 30000 }), opsAt(40, 'A2', 'B1', [{ op: 'copy', kind: 'poison', from: 'target', to: 'all_enemies', count: 1, stacks_bp: 3400 }])]);
+  eq(ev2.find(e => e.type === 'status_apply' && e.target === 'B2').potency, 30000, '34 % of 3 → 1 stack (floor, min 1; rounding unchanged): the newest (30 raw)'); }
+{ // recipient cap: 18 stacks + a 4-stack transfer (10/20/30/40) → room 2 → the newest two (30, 40) are accepted
+  const L4 = [1, 2, 3, 4].map(k => ({ owner: 'B3', potency: 10000 * k }));
+  const { ev } = lab([st(0, 'B2', 'poison', 'A3', { potency: 1000, stacks: 18 }), st(10, 'A1', 'poison', 'B3', { stackList: L4 }), opsAt(20, 'A1', 'B2', [{ op: 'transfer', kind: 'poison', from: 'self', to: 'target', ratio_bp: 10000 }])]);
+  const s2 = ev.find(e => e.type === 'status_stack' && e.target === 'B2' && at(e) === 20);
+  ok(s2.added === 2 && s2.dropped === 2 && JSON.stringify(s2.potencies) === '[30000,40000]' && s2.stacks === 20, 'cap 20: room 2 → the two newest transferred stacks (30, 40 raw) join; owners kept (B3)'); }
+
+
 /* ---------- controls and timeline effects; control uptime (D3) ---------- */
 { const { b } = lab([st(0, 'B1', 'haste', 'B1')], { until: 300 }); const rc = b.events().filter(e => e.type === 'rate_change' && e.actor === 'B1').map(e => [at(e), e.rate_bp]);
   eq(rc, [[0, 12500], [200, 10000]], 'Haste effect: rate 125 % for 200 units, then back to 100 %'); }
@@ -246,7 +317,8 @@ const rawOn = (ev, id, from = 0) => dmgOn(ev, id).filter(e => at(e) > from).map(
 { const sc = { teams: { A: [{ actions: ['lab.strike', 'lab.sweep', 'lab.jab'], energy: 10 }], B: [{ stats: { speed: 1 } }, { stats: { speed: 1 } }] }, labEvents: [st(10, 'A1', 'silence', 'B1')] };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0), seed: 1 }); const r = b.advance().request;
   ok(r.slot === 'turn' && r.options.filter(o => o.legal).map(o => o.action).join() === 'basic' && r.options.find(o => o.action === 'lab.jab').reason === 'silenced' && !b.decide({ action: 'lab.strike', targets: ['B1'] }).ok && !b.decide({ action: 'lab.jab', targets: ['B1'] }).ok, 'Silence: only the basic action is legal; the Quick Action jab is unavailable (silenced)');
-  ok(b.decide({ action: 'basic', targets: ['B1'] }).ok && b.advance().request.t > r.t && b.events().filter(e => e.type === 'turn_end' && e.actor === 'A1').length === 1, 'after the basic Main Action no legal Quick Action remains → the turn ends by itself (no End Turn request)'); }
+  ok(b.decide({ action: 'basic', targets: ['B1'] }).ok && (q => q.t === r.t && q.complete && q.canEnd)(b.advance().request) && !b.events().some(e => e.type === 'turn_end' && e.actor === 'A1'), 'after the basic Main Action no legal Quick Action remains → the turn is complete but waits for End Turn (D-050)');
+  ok(b.decide({ end: true }).ok && b.advance().request.t > r.t && b.events().filter(e => e.type === 'turn_end' && e.actor === 'A1').length === 1, 'End Turn ends it (one turn end)'); }
 { const sc = { teams: { A: [{ actions: ['lab.strike', 'lab.sweep'], energy: 10 }], B: [{ stats: { speed: 1 } }, { stats: { speed: 1 } }] }, labEvents: [opsAt(10, 'B2', 'A1', [{ op: 'status', kind: 'taunt', to: 'target' }])] };
   const b = E.battle.createBattle({ scenario: sc, profile: E.profile.resolve(P0), seed: 1 }); let r = b.advance().request;
   ok(JSON.stringify(r.options.find(o => o.action === 'basic').targets) === '[["B2"]]' && JSON.stringify(r.options.find(o => o.action === 'lab.sweep').targets) === '[["B1","B2"]]', 'Taunt: single-target offensive choices must target the taunter; the all-enemy sweep is unaffected');

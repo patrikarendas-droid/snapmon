@@ -76,6 +76,7 @@
   // replay(record, profile) → { ok, fingerprint, expected, summary }
   function replay(rec, profile, log) {
     if (rec.format === 'snapmon-pve-replay-1') return { ok: false, error: `replay recorded with engine ${rec.engine} (format snapmon-pve-replay-1: mandatory bonus-before-main turns); engine ${B.ENGINE_VERSION} uses flexible Main/Quick Actions (D-046), so its decisions cannot be re-run faithfully` };
+    if (rec.format === 'snapmon-pve-replay-2') return { ok: false, error: `replay recorded with engine ${rec.engine} (format snapmon-pve-replay-2: automatic turn end, alternating tie priority); engine ${B.ENGINE_VERSION} needs an explicit End Turn decision (D-050) and draws tie priority per contested timestamp (D-053), so its decisions cannot be re-run faithfully` };
     if (rec.format !== B.REPLAY_FORMAT) throw new Error('not a replay record');
     if (rec.engine !== B.ENGINE_VERSION) return { ok: false, error: `engine ${rec.engine} ≠ ${B.ENGINE_VERSION}` };
     if (rec.profile.hash !== profile.record.hash) return { ok: false, error: 'profile hash differs' };

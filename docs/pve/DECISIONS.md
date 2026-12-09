@@ -555,3 +555,484 @@ Regenerate expected deterministic fixtures for the revised engine. Explain why a
 
 Preserve independence from playback speed, animation, compression, skipping and inspection.
 ```
+
+### D-047 · Finite, budget-aware merge of converted Burn/Shock (Q8; supersedes the D-040 floor-mean merge) [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** When a finite (converted) packet schedule meets an existing Burn/Shock — or any Burn/Shock application meets an instance that already has a schedule — the engine merges by POSITION on the existing instance's cadence: position k = its k-th upcoming tick (a converted schedule's first packet therefore lands on the existing next tick, never an extra tick). Where both have a packet the stronger one (raw sum of its pulses) is kept, ties keep the existing packet, and the weaker packet is lost, never added; positions only one side has keep that side's packet (with its owner). The result is a finite schedule whose expiry is its last packet. Example (owner): existing 100 raw with one tick left + converted 10/10/10 → 100, 10, 10 (lost 10). The total can never exceed existing remaining raw + incoming converted raw; `status_refresh` (merge: finite) reports the lost raw. An ordinary application onto a scheduled instance becomes its own n-tick schedule (n = ticks a fresh instance would get) and merges the same way. A scheduled instance has NO packets beyond its list (no fallback to an ordinary potency); an authored extension adds time but no packets (future abilities that add damage must say so). Ordinary strongest-wins (D-010) for ordinary-on-ordinary is unchanged. Conversion into Poison/Bleed stays deferred (D-040, Phase 4D).
+- **Spec:** §4.5 detonation/conversion row — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+### Q8 — Preserve finite conversion damage budgets
+
+The owner agrees that converting a damaging status into Burn or Shock must not unintentionally extend a stronger existing status at its original potency.
+
+Preserve the approved finite conversion calculation, deterministic residual allocation and distinction between raw damage and final mitigated damage rounding.
+
+For example, consider:
+
+- Existing Burn: 100 raw damage, one tick remaining.
+- Converted Burn: 10 raw damage per tick, three ticks remaining.
+
+The conversion must not cause the existing 100-potency Burn to deal three ticks of 100.
+
+The combined remaining raw damage must not exceed the sum of the pre-existing effect's remaining raw budget and the permitted incoming conversion budget.
+
+Preserve ordinary strongest-wins reapplication for ordinary authored Burn/Shock applications. Conversion must have a distinct, finite-budget-aware merging policy.
+
+Recommended implementation interpretation:
+
+- Preserve the existing status's scheduled damage and cadence where possible.
+- At overlapping eligible tick positions, preserve strongest-wins behavior rather than freely adding two ordinary instances of the same status.
+- Any additional duration attributable to conversion may contain only damage supported by the remaining converted budget.
+- Never extrapolate a converted schedule's ordinary potency after its finite packets are exhausted.
+- Do not silently duplicate residual packets or create free bonus ticks.
+- An ordinary refresh must not accidentally turn a finite converted schedule into an unlimited ordinary damage schedule.
+
+For aligned ticks in the example above, a resulting schedule of 100, 10, 10 is consistent with the intended strongest-wins and finite-budget rules; 100, 100, 100 is not.
+
+Inspect the actual implementation and select the simplest deterministic merge representation satisfying these requirements. Document the exact technical interpretation, including any budget lost through strongest-wins overlap, timing or rounding.
+
+Test conversion into an empty target, ordinary existing Burn/Shock, weaker and stronger existing effects, previously converted effects, unequal remaining durations, partially consumed schedules, tiny budgets and uneven residual allocation.
+
+Also address the previously identified fallback risk when a finite converted schedule expires or is refreshed/extended. No undocumented fallback damage is permitted.
+
+Explicitly authored future abilities that extend or add damage to a status may define their own additional effects, but do not implement those exceptions speculatively.
+
+Conversion into Poison/Bleed remains deferred to Alchemical in Phase 4D.
+```
+
+### D-048 · Copied/transferred Poison keeps its own remaining duration (Q9; supersedes the D-039 shared max) [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** Each Poison stack has an insertion number and an expiry. ORDINARY stacks (direct applications) share one expiry, refreshed by every ordinary application that adds stacks to max(current, now + 400); stacks that arrive by COPY or TRANSFER carry their own remaining time (× duration ratio, floor, min 1 unit) and never inherit the ordinary refresh. Stacks with the same expiry form a cohort. The Poison instance ticks on its one cadence over the stacks still active (expiry ≥ tick time), one packet per source per tick (D-009), as one tick root; each cohort expiry prunes its stacks (`status_stack_expire`) after the tick at that time; the effect ends with its last cohort. Remaining budget, detonation and conversion sum potency × remaining ticks per cohort. Copy/transfer of a mixed pool carries every selected stack's own remaining time. An authored extend moves every cohort by the same amount. Cap 20 across all cohorts; cleanse removes the whole Poison. Copy owner = copier, transfer keeps each stack's owner. Rounding: potency floor with a 1-milli minimum, duration floor with a 1-unit minimum, Bleed units floor with a 1-unit minimum (these minimums are the documented exceptions to strict downward rounding).
+- **Spec:** §4.5 status operations row — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+### Q9 — Independent duration for copied/transferred Poison
+
+Owner decision: do not share duration when copied or transferred Poison joins an existing Poison pool.
+
+Example:
+
+- Target has eight existing stacks with 100 time units remaining.
+- Four copied stacks arrive with 250 time units remaining.
+
+Expected:
+
+- The original eight expire after their remaining 100 time units.
+- The four incoming stacks expire after their remaining 250 time units.
+- Neither group inherits the other's longer or shorter duration merely because they share a target.
+
+The reverse case must also work.
+
+Implement independent remaining expiry for carried stacks or deterministic expiry cohorts, without unnecessarily duplicating the entire Poison subsystem.
+
+Preserve:
+
+- The total 20-stack cap across the target's Poison.
+- Individual stack potency.
+- Original source ownership on transfer.
+- Copier ownership on copy.
+- Existing approved potency/duration scaling.
+- Ordinary new-stack refresh behavior for ordinary Poison applications.
+- No refresh when a capped ordinary application adds zero stacks.
+- Poison cleansing as removal of the entire Poison effect unless a specific authored mechanic explicitly says otherwise.
+- Source-attributed damage aggregation.
+
+Implementation interpretation for mixed pools:
+
+- Ordinary Poison stacks may retain their established shared refresh behavior.
+- Independently carried stacks must not inherit that ordinary refresh merely because they coexist with ordinary stacks.
+- Subsequent copying/transferring must carry each selected stack's actual remaining duration, not a single maximum duration for the whole target.
+- Explicit authored extension or refresh operations should have documented semantics; do not inadvertently extend every cohort through a generic ordinary application.
+- Preserve the existing tick cadence where appropriate and prohibit free immediate damage ticks from copying/transferring.
+
+Use a deterministic representation that respects expiry ordering, remaining-budget calculations, detonation, conversion and source-specific damage.
+
+Do not create a new independent Chain Capacity root for every Poison stack. Preserve the existing meaningful aggregation of Poison packets per source at a tick and avoid accidental capacity multiplication merely because different expiry cohorts now exist.
+
+Update status inspection to expose different remaining durations clearly, grouping stacks where sensible.
+
+Test mixed-potency, mixed-source and mixed-duration pools, both directions of duration inequality, partial expiration, cap handling, ordinary reapplication, repeated copying/transferring, cleansing, remaining-budget calculations and deterministic replay.
+
+Check transfer rounding documentation: current minimum-unit exceptions must be distinguished from strict downward rounding. Avoid unrelated numerical balance changes.
+```
+
+### D-049 · Newest Poison stacks first (Q10) [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** When only a share of a Poison pool is copied (`stacks_bp`, n = max(1, floor(count × share))), the n NEWEST stacks by insertion order are selected (application order; stacks applied in one step keep their listed order; a copied/transferred batch keeps its source order). When the recipient's cap limits a batch, the newest entries of the batch are the ones accepted. Potencies, remaining times and ownership rules of D-048 apply.
+- **Spec:** §4.5 status operations row — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+### Q10 — Copy newest Poison stacks first
+
+Owner decision: newest stacks first when copying only a fraction of a Poison pool.
+
+For four stacks ordered from oldest to newest, copying 50% selects stacks three and four.
+
+Preserve the selected stacks' individual potencies, remaining durations and the existing copy-ownership rule.
+
+Define newest by deterministic application/insertion order, not strongest potency.
+
+Use stable ordering for stacks applied simultaneously. Preserve a deterministic and documented order when a copied or transferred batch contains multiple stacks.
+
+When recipient capacity limits the number accepted, ensure selection and insertion behavior remain consistent with newest-first priority.
+
+Do not change the existing percentage-to-stack-count rounding policy unless a genuine defect requires correction.
+
+Test partial copying, equal-potency and mixed-potency stacks, same-timestamp applications, heterogeneous expiries, recipient cap and repeated copies.
+```
+
+### D-050 · Mandatory End Turn (supersedes the D-046 automatic turn end) [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** A normal, non-skipped turn ends only through an explicit End Turn decision `{ end: true }`, accepted once the Main Action has resolved — also when both slots are used, Energy is 0, or no Quick Action is equipped or legal. Before the Main Action End Turn is refused. The request carries `canEnd` (Main done) and `complete` (Main done and nothing else legal). One deterministic decision model for player, AI and auto-play (the AI policies submit End Turn themselves). While the engine waits, no simulated time passes, nothing is drawn and the fingerprint does not change; how long a person waits is not recorded. End Turn starts the existing turn-end root, no extra root. Unchanged: flexible Main/Quick order (D-046), one turn start/end, roots, Stun skip, defeat, battle end (no request), Main-only extra turns inside their root (they end when their action resolves; no End Turn).
+- **Spec:** §3 main/Quick bullet and §4 turn boundary — marked v1.1 amendments.
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 4. Mandatory manual End Turn
+
+The owner reports that automatic progression causes their own monster's actions and the enemy's actions to blend together.
+
+Owner decision: the player must explicitly decide when to end their normal turn, even when there are no remaining usable actions.
+
+This supersedes D-046's automatic turn-ending behavior for completed ordinary player-controlled turns.
+
+Retain flexible Main/Quick ordering:
+
+- One required Main Action.
+- At most one optional Quick Action.
+- Either order.
+- Used slots cannot be reused.
+- Both action categories remain visible during the normal turn.
+
+New turn-completion behavior:
+
+- The End Turn button is always visible during a manually controlled normal turn.
+- Before a Main Action has been performed, End Turn is disabled.
+- During action or reaction playback, End Turn is disabled until the current action and all immediate descendants have resolved.
+- After the Main Action has resolved, End Turn becomes available.
+- Using both action slots must not automatically advance the turn.
+- Having no Energy must not automatically advance the turn.
+- Having no legal or equipped Quick Action must not automatically advance the turn.
+- The player can inspect the resulting battlefield, statuses, log and timeline indefinitely before pressing End Turn.
+- Only pressing End Turn allows the ordinary completed turn to finish and the next combatant to proceed.
+
+When playback is skipped, resolve to the current player's completed action state, not the next combatant's turn.
+
+Prefer a single deterministic engine turn-completion decision model used by both manual play and AI. AI and auto-play should automatically submit the appropriate legal End Turn decision, without requiring human confirmation.
+
+Do not introduce a separate wall-clock-dependent combat engine or make battle fingerprints depend on how long the player waits.
+
+Preserve:
+
+- No simulated time passing while awaiting input.
+- One normal-turn start and one normal-turn end.
+- Independent chosen Main, Quick, turn-start and turn-end roots.
+- All existing causal budget and reaction rules.
+- No repeated recovery, ticks or gauge consumption.
+- Existing Stun skip, defeat and battle termination rules.
+- Existing main-only granted extra turns within their originating roots.
+
+If a granted extra turn, defeat or other exception affects the boundary, make it clear through presentation rather than silently changing the underlying mechanic.
+
+End Turn itself must not create an additional independent action root beyond the already approved turn-end root.
+```
+
+### D-051 · Ordinary Taunt may be satisfied by a Quick Action (Q11); stronger Taunt variants deferred [4E-1 revision]
+
+- **Rule:** Retained as implemented: an eligible chosen single-target offensive Quick Action (e.g. jab) must target the taunter and consumes an ordinary Taunt, after which the Main Action may target anyone — in either order. Newest Taunt replaces (D-043); AoE, called attacks and reactions are not constrained. Future design possibility (not implemented, no rules decided): stronger Taunt variants that also forbid Quick Actions.
+- **Spec:** §4 controls row (no change; recorded).
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+### Q11 — Ordinary Taunt and Quick Action counterplay
+
+Owner decision: retain current ordinary Taunt behavior.
+
+An eligible chosen single-target offensive Quick Action may satisfy and consume ordinary Taunt, allowing a subsequent Main Action to target another enemy.
+
+Preserve existing behavior for eligible Main Actions, targeting restrictions, charges, newest-Taunt replacement, AoE, called attacks and automatic reactions.
+
+Record a future design possibility for stronger Taunt variants that specifically prohibit Quick Actions.
+
+Do not implement stronger Taunt variants now. Their exact restrictions, duration, consumption rules, availability and balance remain future design decisions.
+
+Q11 ordinary Taunt is settled. Stronger variants are a separate deferred feature, not an unresolved blocker for the current laboratory.
+```
+
+### D-052 · Effective combat stats and readable effects in the lab [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** The engine view exposes base and effective stats from the SAME modifier source the attack code uses (`ops.statMods`: Attack × (1 + strongest Strength), Defense × (1 + strongest Fortification), accuracy + Precision, evasion + Evasion, crit + Focus; Speed × gauge rate incl. Haste/Chill). The lab shows e.g. "Attack 125 (+25; base 100)". Modifiers that depend on the incoming attack, type or effect (Vulnerability, Guard, Resistance, Exposure, Decay, Corrosion, Reflection) are listed as conditional, never folded into one number. Effect identifiers are shown as readable names (gauge_lock → Gauge Lock); durations as units left plus end time, with the note that time is simulated (Speed 100 = one gauge cycle per 100 units).
+- **Spec:** Lab presentation (no rule change).
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 7. Effective combat stats and readable effects
+
+The owner inspected a monster with base Attack 100 and an active +25% Strength effect. The inspection sheet still displayed Attack 100, making the practical effect unclear.
+
+Display base and effective combat values where meaningful.
+
+Examples:
+
+- Attack 125 (+25; base 100).
+- Speed 125 effective gauge rate, base Speed 100.
+- Clearly identify temporary modifiers and their actual contribution.
+
+For stats that depend on the incoming attack, target, damage type or conditional effects, do not display a misleading universal effective value. Explain conditional modifiers separately.
+
+Reuse the engine's actual calculation logic rather than independently recreating formulas in the UI.
+
+Present internal effect identifiers as human-readable names, for example:
+
+- gauge_lock → Gauge Lock
+- strength → Strength
+
+Make remaining duration understandable. Explain that simulated time is not wall-clock seconds and that Speed 100 normally completes a gauge cycle in 100 time units.
+
+Display expiration time alongside remaining duration where useful for laboratory diagnostics.
+
+Preserve access to source, potency, charges, stacks, remaining duration and relevant raw diagnostic values.
+```
+
+### D-053 · Seeded 50/50 team priority per contested timestamp (supersedes the D-035 alternation) [4E-1 revision (engine 0.8.0)]
+
+- **Rule:** At every timestamp where both teams have ready normal turns, one draw from the dedicated "tiebreak" stream (`below(2)`: 0 → A first) decides which team goes first; stable within-team order and interleaving (D-035 points 4, 6, 8) stay. One draw per contested timestamp; a follow-up batch at the same timestamp reuses it; uncontested timestamps draw nothing; no draw at battle creation; extra turns and called actions never draw or change it. Only priority is random — never Speed, gauge or overshoot. The forecast replays the same rule with a COPY of the stream's counters (counter-based RNG), so it shows exactly the draws the scheduler will make if nothing changes, and inspecting/scrolling/re-rendering never consumes or rerolls them. Equal-Speed 1v1: one turn each per timestamp, so at most two consecutive natural turns (verified over 200 seeds; report `docs/pve/reports/TIE_PRIORITY_SEEDED_2026-12-09.md`).
+- **Spec:** §4 time/tie order (after the D-035 amendment) — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 8. Seeded randomized priority at contested timestamps
+
+The owner found the strict alternating equal-time priority rule too predictable.
+
+In an equal-Speed 1v1, the existing rule repeatedly produces:
+
+A → B → B → A → A → B → B → A.
+
+Owner decision: replace strict alternation with independent seeded 50/50 team priority at each contested timestamp.
+
+Important: randomize priority only, never Speed or action-gauge progression.
+
+Requirements:
+
+- When opposing teams have eligible normal turns at exactly the same timestamp, select which team goes first using a fair 50/50 seeded draw.
+- Retain stable within-team ordering and interleaving between teams.
+- Make one priority draw per contested timestamp, not one draw per actor.
+- Follow-up eligible turn batches at the same timestamp retain the priority already chosen for that timestamp.
+- Non-contested timestamps do not consume tie-breaking draws.
+- Extra turns and called actions cannot manipulate or reroll tie priority.
+- Use the dedicated tie-breaking RNG stream, independent of combat and AI randomness.
+- Preserve deterministic replays.
+
+The upcoming timeline must preview the same future tie-breaking results that the scheduler will use, assuming no intervening changes.
+
+Inspection, forecast recalculation, scrolling, tooltip display, playback speed and repeated viewing must not consume or reroll the actual RNG stream.
+
+Use a non-mutating copied/preview RNG state or another deterministic mechanism that preserves this property. If future actions change which timestamps are contested, update the forecast consistently and identify it as conditional.
+
+### Maximum consecutive turns requirement
+
+For a 1v1 with identical effective Speed, synchronized gauge eligibility and no timeline manipulation or skipped/granted turns:
+
+- Both monsters receive exactly one normal turn at each shared eligibility timestamp.
+- Either monster may act twice consecutively across the boundary between two timestamps.
+- Neither monster may act three or more consecutive natural turns solely because of tie-breaking RNG.
+
+This should be guaranteed by correct timestamp batching, not by an artificial global consecutive-turn cap.
+
+Preserve legitimate longer sequences caused by genuine Speed differences, gauge Advance/Delay, Haste, Chill, Freeze, Stun, unequal rosters, defeat or explicitly granted extra actions.
+
+Repeat the prior mirror-battle and side-swap diagnostics with sufficient seeds.
+
+Report team bias, priority distribution, observed turn streaks and variation. Do not automatically rebalance abilities based on the results.
+```
+
+### D-054 · Turn separation and slower playback in the lab (provisional presentation) [4E-1 revision]
+
+- **Rule:** Playback is cut into segments, one per resolved decision, each carrying the engine view and forecast taken right after it, so cards, effects and the timeline always match the playback position (later enemy results are never shown early). Turn start/end lines ("▶ … TURN START", "■ … turn over") separate turns in the log; extra actions are labelled as granted, not a normal turn; the acting combatant is highlighted; a turn bar says whose turn it is and when the player's turn is complete and waits for End Turn. End Turn is always visible in a manual turn, disabled before the Main Action and during playback. Skip shows everything resolved up to the next decision. Pacing halved: 1,040 ms per event (was 520), 340 ms accelerated (was 170); acceleration after 3 and compression after 10 reactions kept; speeds 0.5×, 1×, 2×, 4×. Provisional; no effect on simulated time, RNG or results.
+- **Spec:** Lab presentation (no rule change).
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 5. Clear separation between combatant turns
+
+The owner needs to understand when one combatant finishes acting and another begins.
+
+Improve turn presentation through clear, compact visual cues:
+
+- Distinct active-combatant highlighting.
+- Readable turn-start and turn-end messages.
+- Clear separation between the player's actions and subsequent enemy actions.
+- A visible indication when the player's turn is complete and waiting for End Turn.
+- Log grouping or visual separators between normal turns.
+- Clearly distinguished extra actions and reactions, without implying they are ordinary turns.
+
+Ensure the presented HP, Shield, Energy, effects, timeline and active combatant correspond to the current playback position.
+
+Do not reveal an enemy's already-calculated future damage while the previous action is still being presented.
+
+Avoid excessive full-screen interruptions, mandatory confirmations during enemy turns or decorative animation work. This remains a functional laboratory.
+```
+
+```text
+## 6. Reduce default combat playback speed by half
+
+Owner decision: current combat events happen too quickly. Try 50% of Build 34's default playback speed.
+
+For example, if an ordinary event currently remains visible for 520 ms, the revised default should be approximately 1,040 ms.
+
+Apply this consistently to the existing presentation timing, including appropriate scaling of accelerated playback.
+
+Retain:
+
+- Readable early reactions.
+- Existing acceleration after the first three reactions.
+- Existing compression after ten reactions.
+- Full combat log.
+- Chain-ending explanations.
+- Skip to the resolved action state.
+
+Retain playback controls at 1×, 2× and 4× relative to the new default, and add an optional 0.5× slower inspection setting if it fits cleanly.
+
+This is provisional presentation tuning, not a final pacing decision.
+
+No changes to simulated time, Speed stats, gauge progression, RNG, damage, reaction eligibility, Chain Capacity or actual combat outcomes.
+```
+
+### D-055 · Hold-to-read information windows [4E-1 revision]
+
+- **Rule:** A press held 450 ms (provisional) on an action (Main or Quick, also when unavailable or used), passive, effect, stat, Energy, Shield or resource shows a floating window built from the action/passive definitions, the profile and the engine view. It is anchored at the FIRST contact point: lower-right press → its bottom-right corner at the finger (extends up-left); lower-left → bottom-left (up-right); upper-right → top-right (down-left); upper-left → top-left (down-right); quadrants of the usable viewport (safe-area insets removed). If it does not fit it flips to the other side, otherwise it is clamped — screen safety wins over exact anchoring. It shows only while the finger is down: release, touch cancel, moving more than 10 px before recognition (scrolling), Back, backgrounding or leaving hides it. After a shown window the release-generated click is swallowed (nothing is selected or executed); short taps are unchanged; native long-press menus and text selection are suppressed only on these targets. The window ignores touches (pointer-events: none) and never touches combat state, time or RNG. Unavailable actions use aria-disabled instead of the disabled attribute so they stay inspectable.
+- **Spec:** Lab presentation (no rule change).
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 10. Hold-to-read contextual information windows
+
+The owner explicitly wants floating information windows that appear while an eligible element is long-pressed and disappear immediately upon release.
+
+Do not implement these as conventional persistent modals or tap-to-toggle popups.
+
+### Applicable elements
+
+Implement reusable tooltip support for existing Combat Laboratory elements where applicable:
+
+- Active abilities, including Main and Quick Actions.
+- Passive abilities where currently exposed.
+- Status effects.
+- Combat stats.
+- Combat resources.
+- Specialization information when such elements exist in later milestones.
+
+Do not implement the future ability registry or specializations merely to populate these tooltips.
+
+Use the existing laboratory definitions and engine metadata as the source of truth.
+
+### Tooltip contents
+
+Show concise, player-friendly information.
+
+For active abilities:
+
+- Human-readable name.
+- What the ability actually does.
+- Action category.
+- Energy cost.
+- Cooldown and current availability where relevant.
+- Valid target type.
+- Damage/healing scaling.
+- Additional effects, conditions and relevant durations.
+
+For effects:
+
+- Human-readable name and purpose.
+- Magnitude.
+- Remaining duration.
+- Source/owner where relevant.
+- Relevant restrictions, stacks or charges.
+
+For passive mechanics, include trigger conditions and Chain Capacity cost where defined.
+
+For resources and stats, explain their role, current values, and relevant generation/consumption rules without inventing unsupported mechanics.
+
+Descriptions should explain gameplay consequences, not merely repeat internal identifiers or raw coefficients.
+
+### Gesture behavior
+
+- A normal short tap preserves its existing behavior.
+- A sustained press on an eligible element displays its tooltip.
+- The tooltip remains visible only while the initiating finger is held down.
+- Releasing the finger dismisses it immediately.
+- Touch cancellation, navigation, app backgrounding, battle teardown or losing the relevant target must dismiss it safely.
+- Long-pressing an ability must not select, confirm or execute it accidentally.
+- A long-press must suppress the corresponding release-generated click.
+- Disabled, unaffordable, on-cooldown and already-used abilities remain inspectable.
+- Normal scrolling must continue to work; dragging before long-press recognition must cancel the pending tooltip rather than obstruct scrolling.
+- Prevent unwanted native context menus or text-selection behavior on dedicated hold-to-inspect targets without disabling normal selection elsewhere.
+
+Choose a reasonable initial long-press threshold and document it as provisional UX tuning.
+
+### Exact finger-relative placement
+
+Use the actual initial touch contact coordinates, not the center or edge of the pressed button.
+
+The tooltip should extend away from the finger and toward the usable screen space.
+
+Use the following quadrant rules:
+
+- Lower-right press: tooltip bottom-right corner anchored to the finger; window extends upward and leftward.
+- Lower-left press: tooltip bottom-left corner anchored to the finger; window extends upward and rightward.
+- Upper-right press: tooltip top-right corner anchored to the finger; window extends downward and leftward.
+- Upper-left press: tooltip top-left corner anchored to the finger; window extends downward and rightward.
+
+Determine upper/lower and left/right using the usable viewport.
+
+The owner accidentally repeated bottom-right when describing the left-side case; the intended behavior is mirrored positioning.
+
+Requirements:
+
+- Anchor to the actual touch location whenever it fits.
+- Keep the tooltip entirely within the visible usable screen, accounting for Android status/navigation bars and safe-area insets.
+- If the preferred quadrant does not have enough room, intelligently constrain, reposition or flip the tooltip.
+- Screen-boundary safety takes priority over exact corner anchoring in exceptional cases.
+- Keep information away from the finger as much as possible.
+- Handle narrow screens, large text, screen edges and corners, and longer descriptions.
+- Do not make the user release the finger to scroll or dismiss a supposedly hold-only tooltip.
+- Use compact content and responsive sizing.
+- The tooltip itself must not interfere with the initiating touch lifecycle or generate accidental actions.
+- Do not alter combat state, simulated time or RNG through tooltip interaction.
+
+Test all four quadrants, exact contact anchoring, edge cases, touch cancellation, release dismissal, disabled ability inspection, normal short taps, scrolling and no accidental action execution.
+
+Keep the implementation reusable for the full future ability registry.
+```
+
+### D-056 · Timeline grouped by timestamp [4E-1 revision]
+
+- **Rule:** The forecast is shown as groups, one per timestamp, in chronological order: a "now" group with the combatant whose decision is pending, then each timestamp with its ready combatants in the order the scheduler will use; same-time groups show the seeded priority ("tie: A first"); ↻ marks a combatant acting again right after itself (e.g. across two timestamps). The groups are labelled a forecast that assumes nothing changes; they refresh after each segment.
+- **Spec:** Lab presentation (no rule change).
+- **Owner decision (verbatim, Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt):**
+
+```text
+## 9. Timeline readability
+
+Group upcoming turns by their scheduled timestamp, so equal-time eligibility and within-timestamp ordering are visually apparent.
+
+Retain the chronological order within each group.
+
+Make it easy to distinguish:
+
+- The current acting combatant.
+- Other combatants eligible at the current timestamp.
+- Future timestamp groups.
+- Consecutive turns across timestamp boundaries.
+
+Preserve the dynamic nature of the timeline and update it after relevant Speed, gauge, control and roster changes.
+
+Avoid turning the forecast into a fixed-round display. Combat remains a dynamic action-gauge system.
+
+The timeline must remain compact, horizontally navigable and readable on small Android screens.
+```

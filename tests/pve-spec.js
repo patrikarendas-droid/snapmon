@@ -1,5 +1,5 @@
 // PvE specification and decision log (Phase 4.0b): verbatim sources unchanged; SPEC.md v1.1 = spec v1.0 plus ONLY the
-// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-046 once each,
+// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-056 once each,
 // with the owner's 25 answers verbatim; every amendment cites existing decisions; D-018 (Second Wind) is the changed rule.
 // Usage: node tests/pve-spec.js
 'use strict';
@@ -33,7 +33,7 @@ ok(kept.join('\n') === v10, 'SPEC.md without its amendment blocks (and with the 
 // DECISIONS.md
 const dec = R('docs/pve/DECISIONS.md'), resp = R('docs/pve/sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt');
 const ids = [...dec.matchAll(/^### (D-\d{3}) · /mg)].map(m => m[1]);
-const want = Array.from({ length: 46 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
+const want = Array.from({ length: 56 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
 ok(JSON.stringify(ids) === JSON.stringify(want), `decision log has ${want[0]}…${want[want.length - 1]} exactly once each, in order`);
 const secC = resp.slice(resp.indexOf('C. ANSWERS TO ALL 25 QUESTIONS'), resp.indexOf('D. TECHNICAL / TEST REQUIREMENTS'));
 const answers = secC.split('\n').map(l => l.trim().match(/^(\d+)\. (.*)$/)).filter(Boolean);
@@ -59,6 +59,12 @@ ok(/### D-031 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*released capacity stays availabl
   const part = (x, y) => b6.slice(b6.indexOf(x), b6.indexOf(y, b6.indexOf(x))).replace(/\n+$/, '');
   ok([part('2. Approved gameplay change', '3. Combat Laboratory interface'), part('4. Engine and causal integrity', '5. AI, replay and determinism'), part('5. AI, replay and determinism', '6. Required verification')].every(q => dec.includes('```text\n' + q + '\n```')), 'the 4E-1 revision (Quick Action, flexible order) appears verbatim in D-046');
   ok(/\*\*\[v1\.1 · D-046\]\*\* \*\*Quick Action and flexible order \(supersedes/.test(R('docs/pve/SPEC.md')) && /### D-046 · [^\n]*supersedes the bonus-before-main/.test(dec), 'D-046 recorded; SPEC.md marks the superseded bonus-before-main rule'); }
+{ const b7 = R('docs/pve/sources/Owner_Phase_4E1_Consolidated_Revision_2026-12-09.txt');
+  const part = (x, y) => b7.slice(b7.indexOf(x), b7.indexOf(y, b7.indexOf(x))).replace(/\n+$/, '');
+  const qs = [['### Q8 —', '### Q9 —'], ['### Q9 —', '### Q10 —'], ['### Q10 —', '### Q11 —'], ['### Q11 —', '## 4. Mandatory'], ['## 4. Mandatory', '## 5. Clear'], ['## 5. Clear', '## 6. Reduce'], ['## 6. Reduce', '## 7. Effective'], ['## 7. Effective', '## 8. Seeded'], ['## 8. Seeded', '## 9. Timeline'], ['## 9. Timeline', '## 10. Hold'], ['## 10. Hold', '## 11. Verification']];
+  ok(qs.every(([x, y]) => dec.includes('```text\n' + part(x, y) + '\n```')), 'the consolidated 4E-1 revision (Q8–Q11, End Turn, presentation, ties, timeline, tooltips) appears verbatim in D-047…D-056');
+  const sp = R('docs/pve/SPEC.md');
+  ok(/\[v1\.1 · D-053\]\*\* \*\*Tie priority changed again \(supersedes the D-035 alternation\)/.test(sp) && /\[v1\.1 · D-050 · D-051\]\*\* \*\*Mandatory End Turn \(supersedes D-046/.test(sp) && /supersedes the D-040 floor-mean merge/.test(sp), 'SPEC.md marks the superseded alternation, automatic turn end and floor-mean merge'); }
 ok(/### D-026 · Post-capture PvE identity boundary/.test(dec) && /never influence the existing pre-capture hunt/.test(dec), 'post-capture PvE identity boundary recorded (D-026)');
 
 console.log(errors.length ? `\n${errors.length} PvE spec check(s) FAILED` : '\nall PvE spec checks passed');

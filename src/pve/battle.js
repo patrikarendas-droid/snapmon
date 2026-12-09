@@ -22,8 +22,8 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.7.0-4E1';
-  const REPLAY_FORMAT = 'snapmon-pve-replay-2'; // -1 = engines ≤ 0.6.0 (mandatory bonus-before-main turn model)
+  const ENGINE_VERSION = '0.8.0-4E1';
+  const REPLAY_FORMAT = 'snapmon-pve-replay-3'; // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority)
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
 
@@ -42,9 +42,9 @@
     const counters = {}, rootsByKind = {};
     const decisions = [];
     const S = { now: 0, seq: 0, rootSeq: 0, root: null, rootEvents: 0, outcome: null, turn: null, pending: null, itemSeq: 0, attackSeq: 0, shieldSeq: 0, batch: null, pkt: [] };
-    // D-035: neutral tie order. Initial side priority from the dedicated "tiebreak" stream (never "combat" or "ai:*").
-    S.tie = { next: rng.below('tiebreak', 2) === 0 ? 'A' : 'B', usedAt: null, usedValue: null };
-    S.tieFirst = S.tie.next;
+    // D-053 (replaces D-035 alternation): an independent seeded 50/50 team priority per CONTESTED timestamp, drawn from
+    // the dedicated "tiebreak" stream (never "combat" or "ai:*"); follow-up batches at that timestamp reuse it.
+    S.tie = { usedAt: null, usedValue: null };
     const queue = new core.Heap((a, b) => a.t - b.t || a.phase - b.phase || a.order - b.order || a.seq - b.seq);
 
     /* ---------- actors ---------- */
@@ -296,8 +296,7 @@
         case 'act': { // D-046: Main required, Quick optional, either order; re-evaluated after every resolved action root
           if (!a.alive) { S.turn.stage = 'end'; return; }
           const u = S.turn.used;
-          if (!u.main || (!u.quick && legal(a, 'quick').some(x => x.legal))) { S.pending = { actor: a.id, slot: 'turn' }; return; }
-          S.turn.stage = 'end'; return; // both slots used, or nothing legal left for the Quick slot: no pointless End Turn
+          S.pending = { actor: a.id, slot: 'turn' }; return; // D-050: the turn ends only through End Turn ({ end: true }), even with nothing left to do
         }
         case 'end':
           if (!S.turn.endDone) { S.turn.endDone = true; runRoot('turn_end', { actor: a.id }, () => emit('turn_end', { actor: a.id })); return; }
@@ -318,13 +317,14 @@
       for (let i = 0; i < Math.max(Pl.length, Ql.length); i++) { if (Pl[i]) out.push(Pl[i]); if (Ql[i]) out.push(Ql[i]); }
       return out;
     }
-    function batchOrder(members, t, tie) {
+    // draw: the tie RNG to use — the real stream for the scheduler, a COPY of its counters for the forecast (no mutation)
+    function batchOrder(members, t, tie, draw) {
       members = members.slice().sort((x, y) => x.order - y.order);
       const contested = members.some(a => a.side === 'A') && members.some(a => a.side === 'B');
-      if (!contested) return { order: members, contested: false, first: null };
+      if (!contested) return { order: members, contested: false, first: null }; // uncontested: no draw
       let first;
-      if (tie.usedAt === t) first = tie.usedValue;
-      else { first = tie.next; tie.usedAt = t; tie.usedValue = first; tie.next = otherSide(first); }
+      if (tie.usedAt === t) first = tie.usedValue; // follow-up batch at the same timestamp: same priority, no new draw
+      else { first = draw.below('tiebreak', 2) === 0 ? 'A' : 'B'; tie.usedAt = t; tie.usedValue = first; }
       return { order: interleave(members, first), contested: true, first };
     }
     const readyAtNow = a => a.alive && !a.frozen && a.readyAt === S.now;
@@ -346,7 +346,7 @@
       if (it.t < S.now) throw new Error('internal: time went backwards');
       S.now = it.t;
       if (it.kind === 'turn') {
-        const b = batchOrder(actors.filter(readyAtNow), S.now, S.tie);
+        const b = batchOrder(actors.filter(readyAtNow), S.now, S.tie, rng);
         S.batch = { t: S.now, ids: b.order.map(a => a.id), i: 0 };
         emit('turn_batch', { actors: S.batch.ids, contested: b.contested, first: b.first });
         return;
@@ -385,7 +385,8 @@
       if (S.outcome) return { status: 'ended', outcome: S.outcome };
       if (S.pending) {
         const a = byId[S.pending.actor];
-        if (S.pending.slot === 'turn') { const u = S.turn.used; return { status: 'decision', request: { actor: a.id, slot: 'turn', extra: false, t: S.now, options: turnOptions(a), used: { main: u.main, quick: u.quick }, canEnd: u.main && !u.quick } }; }
+        if (S.pending.slot === 'turn') { const u = S.turn.used, options = turnOptions(a);
+          return { status: 'decision', request: { actor: a.id, slot: 'turn', extra: false, t: S.now, options, used: { main: u.main, quick: u.quick }, canEnd: u.main, complete: u.main && !options.some(o => o.legal) } }; }
         return { status: 'decision', request: { actor: a.id, slot: S.pending.slot, extra: !!S.pending.extra, t: S.now, options: legal(a, S.pending.slot), used: null, canEnd: false } };
       }
       return { status: 'running' };
@@ -393,12 +394,11 @@
     function decide(d) {
       if (!S.pending) return { ok: false, error: 'no decision is pending' };
       const a = byId[S.pending.actor], slot = S.pending.slot, extra = !!S.pending.extra;
-      if (slot === 'turn' && d && d.end === true) { // End Turn: only after the Main Action, with the Quick slot unused
+      if (slot === 'turn' && d && d.end === true) { // End Turn (D-050): allowed once the Main Action has resolved; the only way a completed turn ends
         const u = S.turn.used;
         if (!u.main) return { ok: false, error: 'the Main Action is required before the turn can end' };
-        if (u.quick) return { ok: false, error: 'both slots are used; the turn ends by itself' };
         decisions.push({ actor: a.id, slot, t: S.now, end: true, action: null, targets: null, extra: false });
-        S.pending = null; emit('end_turn_chosen', { actor: a.id, quick_unused: true }); S.turn.stage = 'end';
+        S.pending = null; emit('end_turn_chosen', { actor: a.id, quick_unused: !u.quick }); S.turn.stage = 'end';
         return { ok: true };
       }
       const err = validateDecision(a, slot === 'turn' ? ['main', 'quick'] : ['main'], d, slot === 'turn' ? S.turn.used : null);
@@ -427,23 +427,30 @@
         const rate = a.spd * rateBp(a);
         for (let k = 1; k <= n; k++) { const need = k * THRESHOLD - g; pred.push({ a, t: need <= 0 ? from : from + core.ceilDiv(need, rate) }); }
       }
-      const tie = Object.assign({}, S.tie), times = [...new Set(pred.map(x => x.t))].sort((x, y) => x - y), out = [];
+      // forecast: same rules on copies; the tie draws come from a COPY of the RNG counters, so viewing the forecast never
+      // consumes or rerolls the real stream, and it shows exactly the draws the scheduler will make if nothing changes (D-053)
+      const tie = Object.assign({}, S.tie), preview = new core.Rng(seed, rng.state().counters), times = [...new Set(pred.map(x => x.t))].sort((x, y) => x - y), out = [];
       for (const t of times) {
         const at = pred.filter(x => x.t === t).map(x => x.a);
         let order;
         if (S.batch && t === S.batch.t) {
           const rest = S.batch.ids.slice(S.batch.i).map(id => byId[id]).filter(a => at.includes(a));
           const extra = at.filter(a => !rest.includes(a));
-          order = rest.concat(extra.length ? batchOrder(extra, t, tie).order : []);
-        } else order = batchOrder(at, t, tie).order;
-        for (const a of order) out.push({ actor: a.id, t, units: core.units(t, SUB) });
+          order = rest.concat(extra.length ? batchOrder(extra, t, tie, preview).order : []);
+        } else order = batchOrder(at, t, tie, preview).order;
+        const contested = order.some(a => a.side === 'A') && order.some(a => a.side === 'B');
+        for (const a of order) out.push({ actor: a.id, t, units: core.units(t, SUB), contested, first: contested && tie.usedAt === t ? tie.usedValue : null });
         if (out.length >= n) break;
       }
       return out.slice(0, n);
     }
     function view() {
+      // stats: base and effective values from the engine's own modifier source (ops.statMods, rateBp) — D-052
+      const stats = a => { const m = ctx.ops.statMods(a), r = rateBp(a);
+        return { attack: { base: a.atk, bp: m.attackBp, effective: a.atk * m.attackBp / 10000 }, defense: { base: a.def, bp: m.defenseBp, effective: a.def * m.defenseBp / 10000 },
+          speed: { base: a.spd, rate_bp: r, effective: a.spd * r / 10000 }, accuracy_bp: m.accuracyBp, evasion_bp: m.evasionBp, crit_bp: m.critBp }; };
       return { t: S.now, units: core.units(S.now, SUB), outcome: S.outcome,
-        actors: actors.map(a => ({ id: a.id, side: a.side, name: a.name, hp: a.hp, maxHp: a.maxHp, attack: a.atk, defense: a.def, speed: a.spd, energy: a.energy, alive: a.alive,
+        actors: actors.map(a => ({ id: a.id, side: a.side, name: a.name, hp: a.hp, maxHp: a.maxHp, attack: a.atk, defense: a.def, speed: a.spd, energy: a.energy, alive: a.alive, stats: stats(a), passives: a.passiveDefs.map(d => d.id),
           gauge: a.gauge, rate_bp: rateBp(a), paused: paused(a), stunPending: ctx.effects.has(a, 'stun'), cooldowns: Object.assign({}, a.cooldowns), actions: a.actions.map(x => x.id),
           shield: ctx.ops.shieldTotal(a), shields: a.shields.map(g => ({ gid: g.gid, owner: g.owner, points: g.points, expiresAt: g.expiresAt })),
           effects: ctx.effects.live(a).map(ctx.effects.snap), resources: Object.assign({}, a.res) })) };
@@ -469,7 +476,7 @@
       if (e.actor && !byId[e.actor]) throw new Error(`labEvents[${i}]: unknown actor ${e.actor}`);
       push({ t: at, phase: PHASE.TIMER, order: i, kind: 'timer', handler: 'lab', data: e });
     });
-    emit('battle_start', { engine: ENGINE_VERSION, profile: profileRecord.id + '@' + profileRecord.version, profile_hash: profileRecord.hash, seed, tie_first: S.tieFirst,
+    emit('battle_start', { engine: ENGINE_VERSION, profile: profileRecord.id + '@' + profileRecord.version, profile_hash: profileRecord.hash, seed, tie_rule: 'seeded-per-contested-timestamp',
       chain_bonus: scenario.chainBonus || null,
       actors: actors.map(a => ({ id: a.id, hp: a.hp, atk: a.atk, def: a.def, spd: a.spd, energy: a.energy, actions: a.actions.map(x => x.id), passives: a.passiveDefs.map(d => d.id) })) });
 

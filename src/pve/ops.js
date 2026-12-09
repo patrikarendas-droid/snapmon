@@ -21,6 +21,11 @@
     const hpPct = a => a.hp * 1000000 / a.maxHp;
     const lowest = list => list.slice().sort((x, y) => hpPct(x) - hpPct(y) || x.order - y.order)[0] || null;
 
+    /* ---------- stat modifiers: the ONE source used by attacks and by the lab's effective-stat display (D-052) ---------- */
+    function statMods(a) {
+      return { attackBp: 10000 + FX().strongest(a, 'strength'), defenseBp: 10000 + FX().strongest(a, 'fortification'),
+        accuracyBp: a.accuracyBp + FX().strongest(a, 'precision'), evasionBp: a.evasionBp + FX().strongest(a, 'evasion'), critBp: a.critChanceBp + FX().strongest(a, 'focus') };
+    }
     /* ---------- protection ---------- */
     const shieldTotal = a => a.shields.reduce((s, g) => s + g.points, 0);
     const shieldCap = a => Math.floor(a.maxHp * P.protection.shield_cap_hp_bp / 10000);
@@ -111,7 +116,7 @@
     function statusDamage(sourceId, target, rawMilli, type, info) {
       if (!target.alive || rawMilli <= 0) return { actual: 0 };
       const q = dmg.statusPacket({ rawMilli, typeBp: typeMults(target, type), incomingBp: incomingMults(target, false), defense: target.def,
-        defBp: 10000 + FX().strongest(target, 'fortification'), defenseConstant: P.damage.defense_constant, minPositive: P.damage.min_positive_damage });
+        defBp: statMods(target).defenseBp, defenseConstant: P.damage.defense_constant, minPositive: P.damage.min_positive_damage });
       return applyDamage(sourceId, target, q.amount, Object.assign({ type, direct: false, raw_milli: rawMilli }, info));
     }
     /* ---------- healing ---------- */
@@ -139,20 +144,20 @@
           const ic = FX().find(t, 'interception').find(e => e.charges > 0 && e.data && ctx.byId[e.data.protector] && ctx.byId[e.data.protector].alive && e.data.protector !== a.id && e.data.protector !== t.id);
           if (ic) { ic.charges--; ctx.emit('intercept', { actor: ic.data.protector, target: t.id, attacker: a.id, attack: attackId, hit: hi }); if (ic.charges <= 0) FX().remove(ic, 'consume'); t = ctx.byId[ic.data.protector]; }
         }
-        const acc = a.accuracyBp + FX().strongest(a, 'precision'), eva = t.evasionBp + FX().strongest(t, 'evasion');
+        const ma = statMods(a), mt = statMods(t), acc = ma.accuracyBp, eva = mt.evasionBp;
         const chance = dmg.hitChanceBp(acc, eva, P.hit.min_hit_bp, P.hit.max_hit_bp);
         if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', { actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }); return; }
-        const crit = rng.chanceBp('combat', a.critChanceBp + FX().strongest(a, 'focus') + (h.critBonusBp || 0));
+        const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0));
         a.stats.hits++; if (crit) a.stats.crits++;
         ctx.emit('hit', { actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance });
         if (crit) ctx.emit('critical_hit', { actor: a.id, target: t.id, attack: attackId, hit: hi });
-        const comps = [{ coefPm: h.coefPm, stat: h.stat === 'defense' ? a.def : a.atk, statBp: 10000 + FX().strongest(a, h.stat === 'defense' ? 'fortification' : 'strength'), typeBp: typeMults(t, h.type) }];
+        const comps = [{ coefPm: h.coefPm, stat: h.stat === 'defense' ? a.def : a.atk, statBp: h.stat === 'defense' ? ma.defenseBp : ma.attackBp, typeBp: typeMults(t, h.type) }];
         const emp = !empowered && FX().find(a, 'empowerment')[0];
-        if (emp) { empowered = true; const et = emp.type || h.type; comps.push({ coefPm: emp.bp, stat: a.atk, statBp: 10000 + FX().strongest(a, 'strength'), typeBp: typeMults(t, et) }); FX().remove(emp, 'consume'); }
+        if (emp) { empowered = true; const et = emp.type || h.type; comps.push({ coefPm: emp.bp, stat: a.atk, statBp: ma.attackBp, typeBp: typeMults(t, et) }); FX().remove(emp, 'consume'); }
         const outMult = []; if (a.traits.corrosion_out_bp && FX().has(a, 'corrosion') && !a.shields.length) outMult.push(a.traits.corrosion_out_bp);
         const q = dmg.directPacket({ components: comps, outgoingBp: Object.keys(a.outgoingMods).sort().map(k => a.outgoingMods[k]), outMultBp: outMult,
           critMultBp: crit ? P.hit.crit_mult_bp + (a.traits.crit_mult_bonus_bp || 0) : 10000, incomingBp: incomingMults(t, true),
-          defense: t.def, defBp: 10000 + FX().strongest(t, 'fortification'), defenseConstant: P.damage.defense_constant, penetrationBp: [h.penBp || 0], minPositive: P.damage.min_positive_damage });
+          defense: t.def, defBp: mt.defenseBp, defenseConstant: P.damage.defense_constant, penetrationBp: [h.penBp || 0], minPositive: P.damage.min_positive_damage });
         const r = applyDamage(a, t, q.amount, { type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp });
         if (opts.onHit && t.alive) runOps(opts.onHit, Object.assign({}, opts.env, { target: t, hitResult: r }));
       });
@@ -232,7 +237,7 @@
       if (moved > 0) { from.res[name] -= moved; to.res[name] += moved; ctx.emit('resource_transfer', { actor: from.id, target: to.id, resource: name, amount: moved }); }
       return moved;
     }
-    return { attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
+    return { statMods, attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
   }
   return { install };
 });
