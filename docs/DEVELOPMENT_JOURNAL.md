@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-09 (Build 38 combat refinement). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-10 (Build 39 combat UI refinement). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** Android game (owner decision 2026-11-24); the website is the developer catalogue only (browser game
   retired 2026-11-25; live website v0.6.0, production `5d9e1af`).
@@ -17,26 +17,30 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `21c8da0` (from `aaec121`). Normative
-  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-067 (owner
-  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.11.0-4E1**, profile
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `1ef810f` (from `aaec121`). Normative
+  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-075 (owner
+  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.12.0-4E1**, profile
   `p0@0.3.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
   fixtures only — no family/group registry yet. Hunting combat unchanged and separate.
 - **Done:** 4.0a/4.0b/4A/4B accepted (2026-12-08). **Phase 4E-1** phone lab (Settings → Developer & testing → Combat
   Laboratory, dev APK only; `docs/pve/LAB.md`) with Technical View and the developer-only **Battle View** (4E-1V,
   D-059); owner revisions D-046–D-063 (details in DECISIONS.md and the log). Build 38 refinement: **D-064** damage /
   healing variance ±15 % (approved), **D-067** multi-hit impacts 700 ms apart (approved); **D-065** one packet per owner
-  in a shared tick and **D-066** additive carried finite packets — recommended interpretations, owner confirmation
-  pending. Product direction, NOT decisions: future PvE opponents mostly non-SnapMon; paper-cutout look considered.
-- **Latest CI/APK:** CI run 39 (`48391226506`) green: debug APK build 39 (versionCode 1039); release APK without `src/pve`/`src/combat-lab`; emulator determinism `b9a1ce6e4b5b9247` = Node, V01 + V02 (715 ms) observed.
-- **Phone evidence:** builds 34/35 Determinism check MATCH 14/14 = Node (2026-12-09). Builds 36 and 38 partially played
-  ("looks/feels good so far"), no determinism result. Next build (0.11.0-4E1): needs phone check; expected `b9a1ce6e4b5b9247`.
-- **Owner still to test:** the refinement build — determinism, varied numbers, tooltip ranges, Double timing, AoE, V01,
-  conversion/extension, End Turn, hunting.
+  in a shared tick and **D-066** additive carried finite packets — owner-confirmed 2026-12-10 (D-068). Build 39 UI
+  refinement (owner-approved): D-068 exact missing-HP healing; D-069–D-075 target first / prepare / execute, concise
+  tooltips, exact inspection, Combat Help, Combat Cycles (100 units), provisional potency tiers, cooldown bar, pinned
+  turn strip, permanent UI principles. Product direction, NOT decisions: future PvE opponents mostly non-SnapMon; paper-cutout look considered.
+- **Latest CI/APK:** CI run 42 (`48540603820`, `1ef810f`) green: debug APK build 42 (versionCode 1042); release APK
+  without `src/pve`/`src/combat-lab`; emulator determinism `f6be4af36bc18d08` = Node, select → prepare → use, double tap.
+- **Phone evidence:** builds 34/35 Determinism check MATCH 14/14 = Node (2026-12-09). Builds 36, 38 and 39 partially
+  played ("looks/feels good so far", "all works"), no determinism result. Build 42 (0.12.0-4E1): needs phone check;
+  expected `f6be4af36bc18d08`.
+- **Owner still to test:** build 42 (Build 39 refinement) — determinism, select / double-tap inspect / prepare / use,
+  tooltips, inspection, Help, turn strip, cooldown bar, hunting.
 - **Deferred:** Alchemical conversion (4D), stronger Taunt, Resonant Relic review (4D), legacy object IDs (Phase 6),
   registry items and stress tests (4C–4F), real-device performance, future PvE opponents/art/structure. Full list with
   milestones and prerequisites: `docs/pve/README.md`.
-- **Next:** owner phone test + confirmation of D-065/D-066 + approval of the revised **4E-1 / 4E-1V** → only then 4C → 4D → 4E-2 →
+- **Next:** owner phone test + approval of the revised **4E-1 / 4E-1V** → only then 4C → 4D → 4E-2 →
   4F, each with an owner gate.
 - **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the
   default branch's `CLAUDE.md` and `pages.yml`); any merge, release, tag, deployment.
@@ -223,6 +227,23 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   push `649bd2a` went out with a failing orientation check (grep masked its exit status; corrected by `268fbad`); this
   entry was published only after both checks exited 0 directly. Needs phone check. Next: owner phone test, confirm
   D-065/D-066, 4E-1 / 4E-1V approval; 4C only after approval.
+- **2026-12-10 — Build 39 combat UI, tooltip and combat-cycle refinement (D-068–D-075)** (`feature/android-combat-lab`
+  `d03d0c0` + double-tap fixes `db8e3f5`, `1ef810f`; engine 0.12.0-4E1, profile p0@0.3.0). Owner brief saved verbatim; partial Build 39 playtest only ("all works",
+  popups feel good), no determinism result. Owner confirmed D-065 / D-066 (D-068) and made missing-HP healing exact (no
+  variance roll, no draw; modifiers, cap, rounding unchanged); no fixture uses it, so only the engine version changed the
+  digest (`b9a1ce6e4b5b9247` → `f6be4af36bc18d08`, verified by recomputing with the old version string). UI (both views):
+  single tap selects at once, double tap within 300 ms inspects (keyboard I), four ability states, first tap prepares
+  (green, pulsing), second tap uses once after revalidation, self / group actions use exact engine vectors, no queueing
+  during playback, selection cleared only at the displayed defeat (D-069); read-only `battle.inspect()` projection, so
+  inspection shows only the displayed state (D-070); concise data-driven tooltips + searchable Combat Help, three-layer
+  philosophy (D-071); provisional potency tiers, all current fixtures Medium (D-072); Combat Cycles = 100 units,
+  presentation only (D-073); cooldown bar from displayed time and a pinned Battle View turn strip with cycle marks
+  (boundary turn closes its cycle; provisional) replacing the turn banner (D-074); permanent principles (D-075). Changed
+  tests with dated notes: action/effect tooltip assertions moved to the kept detailed texts; browser flows now select →
+  prepare → use. New `tests/e2e-combat-lab-ui.js` (47 checks; tap round trip ≈ 115 ms in Chromium). Tests run locally:
+  fast logic suite exit 0; browser e2e-combat-lab (69), e2e-combat-lab-visual (63), e2e-combat-lab-ui (47), e2e-nav (13),
+  e2e-devtools (88). CI run 42 (`48540603820`, `1ef810f`) green: debug APK build 42 (versionCode 1042, 72,745,573 bytes, artifact `SnapMon-Dev-APK-0.6.0-build-42`); release config passes `--expect-release` (DEV_TOOLS false); emulator: determinism 14/14 = Node (`f6be4af36bc18d08`, 2581 ms; emulator, not a phone), real adb taps select → prepare → use, long press prepares nothing, pinned strip (13 turns, 4 cycle marks), double tap opens inspection (DevTools touch input), V01, V02 707 ms, update 1042 → 1043 keeps progress. Runs 40 (`d03d0c0`) and 41 (`db8e3f5`) failed only the new emulator double-tap check: a scroll between the taps reset the gesture, and the slow re-render after the first tap delayed the second handler (clicks 529 ms apart); fixed in the host (only finger-driven scrolls reset; taps timed by their pointerup input), each with a new browser check that fails without the fix. Needs phone check. Next: owner phone test and 4E-1 / 4E-1V approval; 4C only after
+  approval.
 
 ## History volumes
 

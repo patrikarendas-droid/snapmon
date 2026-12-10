@@ -47,3 +47,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   exclusions, no draws at 0 / in views, termination + replay at ±15 %); the other PvE arithmetic suites run with explicit
   zero variance; V02 impact split in `tests/combat-lab-visual.js`, measured HP-change timing in the browser test and the
   emulator step; `tools/pve/bias-report.js --profile` for variance on/off comparisons.
+- **Build 39 refinement (2026-12-10):** exact missing-HP healing in `tests/pve-variance.js`; concise tooltips, cycles,
+  potency tiers, hand-valued inspection projection and Help in `tests/combat-lab.js`; new browser suite
+  `tests/e2e-combat-lab-ui.js` (select / double-tap inspect / four states / prepare / use / no queueing / displayed-state
+  inspection / cooldown bar / strip = forecast / Help / reduced motion); emulator step taps select → prepare → use.
