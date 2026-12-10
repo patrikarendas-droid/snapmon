@@ -1,6 +1,6 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-09: implemented on `feature/android-combat-lab` (engine `0.11.0-4E1`, profile p0@0.3.0), revised after each of the owner's
+Status 2026-12-10: implemented on `feature/android-combat-lab` (engine `0.12.0-4E1`, profile p0@0.3.0), revised after each of the owner's
 phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
 timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
@@ -8,7 +8,9 @@ D-058 complete explanations) plus the limited **Battle View** (4E-1V, D-059; see
 partial build-36 playtest the targeted quickfix (D-060 additive conversion, D-061 effects end after their final tick,
 D-062 final-tick extension, D-063 feedback life 1 s + 1 s), and after a partial build-38 playtest the refinement
 (D-064 damage / healing variance ±15 %, D-065 per-owner tick packets, D-066 carried finite packets add, D-067 multi-hit
-impacts 700 ms apart). Waiting for the owner gate. **Developer-only,
+impacts 700 ms apart), and after a partial build-39 playtest the combat UI refinement (D-068 exact missing-HP healing;
+D-069–D-075: target first / prepare / execute, concise tooltips, exact inspection, Combat Help, Combat Cycles, potency
+tiers, cooldown bar, pinned turn strip; see "Build 39 interaction" below). Waiting for the owner gate. **Developer-only,
 experimental, memory-only.**
 
 ## Entry and isolation
@@ -156,6 +158,50 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
   evicted (Chromium, not a phone). **Reduced motion** (system setting): no idle bob, no lunge, shake or particles; the
   feedback is a static hold + fade with the same 1 s + 1 s life.
 
+## Build 39 interaction (D-069–D-075; both views)
+
+- **Target first (V03):** a single tap on a living monster selects it at once (cyan outline + ⌖; UI-only, no RNG, also
+  during playback); a second tap on the same monster within 300 ms (provisional) opens its inspection — taps never
+  execute. Slow taps, taps on different monsters, a drag / scroll / cancelled pointer only select. Keyboard: I on a
+  focused monster inspects. The selection survives turns, playback and view switches and clears only when the
+  displayed playback shows that monster's defeat (or on restart / exit). Tapping a defeated monster explains instead.
+- **Four ability states (V04):** neutral (no compatible selection; a tap says "Select a target first"), eligible
+  (yellow), prepared (green, "Tap again to use", pulsing glow + shimmer; static under reduced motion), unavailable
+  (subdued; a tap explains why). A selection the ability cannot use gives a short reason (e.g. "Self only: select
+  Striker itself."). Self actions need the acting monster selected; all-enemy and no-target actions are eligible
+  without a selection and use the engine's exact target vector.
+- **Two taps to execute (V05):** the first tap prepares, the second uses it once after revalidating the exact
+  decision (decision identity, action, target vector); another monster, another ability, Back (first), End Turn, AI
+  move, auto-play, a view switch or a new decision cancels it. Nothing can be tapped or queued during playback.
+  Hold-to-read works in every state and changes nothing.
+- **Concise tooltip (V06–V07):** title, "Main / Quick Action · target category", Energy cost, one specific sentence
+  from the data (types, % of Attack / Defense, hits, penetration, conditions, stacks, potency tier, cycles, ratios) and
+  one footer per named effect. No cooldown and no generic hit / crit / Defense / variance boilerplate. Unknown future
+  ops are flagged, never invented. The former detailed text is kept for inspection and Help.
+- **Exact inspection (V08):** HP / Shield / Energy as displayed; effects from the engine's read-only projection
+  (D-070) of the last completed playback step — upcoming base packets per tick and owner, ranges ×85–115 % before
+  mitigation, remaining cycles and ticks with the exact end time, Poison cohorts, Bleed pool and shares, remaining
+  base budget, potency tier; actions with cooldown in cycles. During playback it says so and never reveals later
+  results (measured: HP 545 shown while the engine already holds 500).
+- **Combat Help (V09):** menu → Combat Help: searchable rule sections (cycles, actions and targeting, damage /
+  variance, effects and stacking, conversion / copy / transfer / extension, Chain Capacity) and a detailed reference
+  for every lab action (47 sections). Three layers: tooltip = what it does, inspection = what is happening now,
+  Help = how exactly it works.
+- **Combat Cycles (D-073):** 1 cycle = 100 simulated units (an unmodified Speed 100 combatant's turn interval);
+  presentation only. Technical View, log and detailed reference keep exact units.
+- **Potency tiers (D-072, provisional, presentation only):** from the authored base coefficient (per mille of
+  Attack); Medium / High / Extreme start at — Burn per tick 150 / 350 / 600; Poison per stack per tick 60 / 150 / 250;
+  Shock per tick (pulses × pulse) 150 / 350 / 600; Bleed initial pool 200 / 500 / 900; Regeneration per tick
+  150 / 350 / 600 (below = Low). Current fixtures are all Medium (Burn 250, Poison 100, Shock 3 × 80 = 240, Bleed 350,
+  Regen 250). `POTENCY_BANDS` in `src/combat-lab/model.js`.
+- **Cooldown bar (V10):** a faint bar at the bottom of an ability on cooldown = remaining / original cooldown, from
+  `cooldownUntil` and the DISPLAYED time; it never moves with wall-clock time.
+- **Pinned turn strip (V11):** Battle View only; replaces the turn banner. Between the field and the actions: current
+  actor first (gold), then the existing conditional forecast (no new mechanic, no RNG); ally / enemy borders, sprite
+  icons, same-moment groups bracketed, ↻ for a repeated actor, faint cycle marks C1, C2 … — a turn exactly on a
+  boundary closes its cycle (t=100 is C1; provisional convention), and cycles without a turn show as a range "C3–6".
+  The Technical View keeps its exact timeline and turn bar.
+
 ## Playback (D-045, D-054; provisional pacing)
 
 - The engine resolves first; playback only reveals. Each resolved decision is one segment with its own engine view and
@@ -187,7 +233,9 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 | 35 (versionCode 1035) | 0.8.0-4E1 | 2026-12-09: Determinism check MATCH 14/14 in 234 ms (same phone: Android 17, WebView 158.0.8127.92). Gameplay of the revision (End Turn, presentation, tooltips) still being evaluated | `cf0e10283a84850a` = Node |
 | 36 (versionCode 1036) | 0.9.0-4E1 | 2026-12-09: partial playtest only — the owner started playing the Battle View ("looks good so far"); damage numbers disappeared too quickly (→ V01, D-063). No Build 36 determinism result yet (CI emulator: `b822008ae4e5b1fa` = Node). | not checked on the phone |
 | 38 (versionCode 1038) | 0.10.0-4E1 | 2026-12-09: partial playtest only — "feels good so far"; Double's hits felt simultaneous (→ V02); variance requested. No Build 38 determinism result (CI emulator: `20b5241acd44e5e6` = Node). | not checked on the phone |
-| next build (Build 38 refinement) | 0.11.0-4E1 | NOT yet phone-verified. Expected determinism digest `b9a1ce6e4b5b9247` (Node). All 14 winners unchanged; event counts and lengths change in 8 of 14 battles because damage now varies (±15 %). At variance 0 the new engine reproduces build 38 exactly in all 14 (outcome, end time, per-actor HP and damage dealt). | `b9a1ce6e4b5b9247` expected |
+| 39 (versionCode 1039) | 0.11.0-4E1 | 2026-12-10: partial playtest only — "all works", the damage popups feel good; UI refinements requested (→ V03–V11). No Build 39 determinism result (CI emulator: `b9a1ce6e4b5b9247` = Node). | not checked on the phone |
+| next build (Build 39 refinement) | 0.12.0-4E1 | NOT yet phone-verified. Expected determinism digest `f6be4af36bc18d08` (Node). Only the engine version inside every fingerprint changed (no fixture uses `heal_missing`; with the old version string the digest is still `b9a1ce6e4b5b9247`). | `f6be4af36bc18d08` expected |
+| (superseded expectation) Build 38 refinement | 0.11.0-4E1 | NOT yet phone-verified. Expected determinism digest `b9a1ce6e4b5b9247` (Node). All 14 winners unchanged; event counts and lengths change in 8 of 14 battles because damage now varies (±15 %). At variance 0 the new engine reproduces build 38 exactly in all 14 (outcome, end time, per-actor HP and damage dealt). | `b9a1ce6e4b5b9247` expected |
 | (superseded expectation) Build 36 quickfix | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |
 
 The 183 ms (build 34; a later re-run took 228 ms) and 234 ms (build 35) figures are single measurements on one phone for those 14 battles; it says nothing about other devices, the
@@ -221,8 +269,17 @@ still being evaluated by the owner.
 - V02 (Build 38 refinement): `tests/combat-lab-visual.js` checks the impact split (Double = two beats, 700 ms; Sweep on 15 = one
   beat; events unchanged); `tests/e2e-combat-lab-visual.js` measures B1's HP text changes (702 ms at 1×, 352 ms at 2×,
   each impact only its own hit); the emulator step observes the same in the Android WebView.
+- `node tests/e2e-combat-lab-ui.js <url> <shots>` — Build 39 interaction (headless Chromium with touch, not a phone; 45
+  checks): single tap selects at once (tap round trip ≈ 115 ms), double tap within 300 ms inspects, slow / different /
+  dragged taps only select, no RNG from selection, the four states and reasons, prepare / replace / cancel, long press
+  without side effects, exactly one execution with the exact vector, no queueing, inspection during playback shows the
+  displayed state, self and group actions, Back order, view switch, keyboard I, cooldown bar 50 % from displayed time,
+  selection cleared exactly at the displayed defeat, strip = forecast with independent cycle marks, synthetic cycle
+  ranges, Help search, reduced motion, 320 px. The Technical and visual browser tests use the same two-tap flow
+  (dated notes where an assertion was restated, never removed).
 - Emulator step 6f (`tools/android/emulator-smoke.js`, CI): determinism in the real Android WebView = Node fingerprints,
-  real taps for action/target/Confirm (Technical View), a Battle View battle with a REAL tap on an enemy on the field
+  real adb taps for select → prepare → use (Technical View; Build 39), a long press that prepares nothing, a double tap
+  that inspects (sent as CDP touch events, because adb taps are slower than the 300 ms window), the pinned strip, a Battle View battle with a REAL tap on an enemy on the field
   (sprites rendered, animations bounded, replayed in Node), the WebView battle replayed in Node, hardware Back, timings
   (emulator ≠ phone).
 

@@ -286,6 +286,22 @@
       const t = e.nextTickAt + (n - 1) * IV; if (t !== e.expiresAt) { e.expiresAt = t; schedExpiry(e); }
       ensureTick(e); syncOwner(e); return true;
     }
+    // READ-ONLY inspection projection (Build 39 UI, D-070): exact upcoming BASE packets with their owners, next tick, cohorts,
+    // pool and budget. Never mutates, never emits, never draws; not part of any event (fingerprints are unaffected).
+    function inspect(e) {
+      const o = { iid: e.iid, kind: e.kind, owner: e.owner, type: e.type || null, expiresAt: e.expiresAt, nextTickAt: KINDS[e.kind].ticking ? e.nextTickAt : null, interval: IV };
+      if (timed(e)) {
+        o.ticks = Array.from({ length: upN(e) }, (_, k) => { const c = combine(e, comps(e, k)); return { at: e.nextTickAt + k * IV, raw: c.raw, parts: c.parts.map(g => ({ owner: g.owner, raw: Array.isArray(g.raw) ? g.raw.slice() : g.raw })) }; });
+        o.budget = budget(e); o.ordinary = ordTicks(e) ? { potency: e.potency, pulses: e.pulses, owner: e.ordOwner, ticks: ordTicks(e) } : null; o.finite = hasFin(e) ? finRaw(e) : 0;
+        const by = new Map(); for (const t of o.ticks) for (const g of t.parts) by.set(g.owner, (by.get(g.owner) || 0) + packetSum(g.raw)); o.byOwner = [...by].map(([owner, raw]) => ({ owner, raw }));
+      } else if (e.kind === 'poison') {
+        o.cohorts = cohorts(e).map(c => Object.assign({}, c, { ticks: ticksUntil(e, c.expiresAt) }));
+        const by = new Map(); for (const st of e.stacks) { const g = by.get(st.owner) || { owner: st.owner, stacks: 0, perTick: 0, budget: 0 }; g.stacks++; g.perTick += st.potency; g.budget += st.potency * ticksUntil(e, effExp(e, st)); by.set(st.owner, g); }
+        o.byOwner = [...by.values()]; o.budget = budget(e); o.stacks = e.stacks.length;
+      } else if (e.kind === 'bleed') { o.pool = e.pool; o.shares = e.shares.map(x => ({ owner: x.owner, units: x.units })); o.budget = budget(e); }
+      else { o.bp = e.bp == null ? null : e.bp; o.charges = e.charges == null ? null : e.charges; }
+      return o;
+    }
     // remaining packets (combined) inside the lifetime; null for kinds without packets
     const packetsLeft = e => timed(e) ? packets(e) : null;
     // can this effect still perform its gameplay function? Burn/Shock/Regen: an upcoming positive packet; Bleed: a pool;
@@ -481,7 +497,7 @@
       if (list.length) ctx.emit('effects_cleared', { actor: holder.id, reason: 'defeat', effects: list });
       for (const k of ['haste', 'chill']) if (list.some(x => x.kind === k)) ctx.recomputeRate(holder);
     }
-    return { KINDS, DAMAGING, functional, extendable, packetsLeft, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
+    return { KINDS, DAMAGING, functional, extendable, packetsLeft, inspect, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
   }
   return { install, KINDS, defaults };
 });

@@ -22,7 +22,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.11.0-4E1';
+  const ENGINE_VERSION = '0.12.0-4E1';
   const REPLAY_FORMAT = 'snapmon-pve-replay-3'; // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority)
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
@@ -480,7 +480,9 @@
       chain_bonus: scenario.chainBonus || null,
       actors: actors.map(a => ({ id: a.id, hp: a.hp, atk: a.atk, def: a.def, spd: a.spd, energy: a.energy, actions: a.actions.map(x => x.id), passives: a.passiveDefs.map(d => d.id) })) });
 
-    return { advance, decide, status, view, timeline, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE }, _ctx: ctx };
+    // read-only effect inspection for the lab (D-070): exact base packets / owners / cohorts / pools; no events, no draws
+    function inspect() { const out = {}; for (const a of actors) out[a.id] = ctx.effects.live(a).map(ctx.effects.inspect); return { t: S.now, actors: out }; }
+    return { advance, decide, status, view, timeline, inspect, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE }, _ctx: ctx };
   }
   return { createBattle, ENGINE_VERSION, REPLAY_FORMAT, PHASE };
 });

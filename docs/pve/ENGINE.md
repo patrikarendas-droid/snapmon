@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-09: **engine 0.11.0-4E1, profile p0@0.3.0; Build 38 refinement (D-064 damage / healing variance ±15 %, D-065 one packet per owner in a shared tick, D-066 carried finite packets add, D-067 Battle View multi-hit impacts), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-10: **engine 0.12.0-4E1, profile p0@0.3.0; Build 39 refinement (D-068: D-065 / D-066 confirmed by the owner, missing-HP healing exact; read-only `inspect()` projection for the lab, D-070), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -147,7 +147,12 @@ dedicated counter-based `variance` stream as `10000 − r + rng.below('variance'
 (direct: after the hit and crit rolls, before Barrier / Shield / HP; heal: before the cap). v multiplies inside the exact
 rational product below (direct: next to the crit multiplier, so a crit multiplies the rolled value), then the single
 half-up rounding and minimum-positive rule apply. Eligible / excluded packets: `docs/pve/DECISIONS.md` D-064; in the code
-callers pass `vary: true` (DoT ticks, Regen, coefficient splash / recoil / heals, `heal_missing`; direct hits always roll).
+callers pass `vary: true` (DoT ticks, Regen, coefficient splash / recoil / heals; direct hits always roll).
+**Exact missing-HP healing (D-068, engine 0.12.0):** `heal_missing` (a percentage of MISSING HP) no longer rolls
+and draws nothing; Decay and other healing modifiers, the HP cap, rounding and events are unchanged. Amounts derived
+from resolved damage (lifesteal-like, reflect) stay exact as before. No lab fixture uses `heal_missing`: the 14 recorded
+battles are unchanged except for the engine version inside every fingerprint (digest `b9a1ce6e4b5b9247` →
+`f6be4af36bc18d08`); 0.11.0 replays are refused with an explanation.
 
 ```
 DIRECT HIT (one packet per successful hit):
@@ -285,6 +290,12 @@ magnitude, type, charges.
 - **Defaults for explanations:** `effects.defaults(P)` returns the same `bp(kind)` / `duration(kind)` that `install`
   uses, so the lab's explanations (D-058) never hold a second copy of the numbers.
 
+**Read-only inspection projection (D-070, engine 0.12.0):** `effects.inspect(e)` and `battle.inspect()` describe every
+live effect for the lab's inspection sheet: the upcoming BASE raw packet per tick with per-owner parts (Shock per
+pulse), next tick, ordinary / finite parts, Poison cohorts and per-owner packets, Bleed pool and owner shares, and the
+remaining base budget. They emit no events, draw nothing, mutate nothing (no pruning) and are not part of `snap()` or any
+fingerprint; `tests/combat-lab.js` checks hand values and that inspection changes neither the RNG state nor the events.
+
 ## 9. Protection
 
 - **Shield:**
@@ -417,9 +428,9 @@ Answered 2026-12-09 and implemented: Q8 → D-047, Q9 → D-048, Q10 → D-049, 
 
 Answered 2026-12-09 (Build 36 quickfix) and implemented: **Q12 → D-061** (periodic effects end after their final
 functional tick); the finite-extension question → **D-062** (option C, final-tick potency); conversion overlap → D-060
-(additive). **No open engine question.** For explicit owner confirmation (implemented as recommended, Build 38
-refinement): one packet per owner in a shared tick (D-065), additive carried finite packets (D-066), and the variance
-eligibility details (D-064: `heal_missing` and recoil roll; lab fixture packets do not).
+(additive). **No open engine question.** Confirmed by the owner on 2026-12-10 (D-068): one packet per owner in a
+shared tick (D-065) and additive carried finite packets (D-066); with one change to the D-064 eligibility details:
+`heal_missing` is now exact (no roll), coefficient recoil still rolls, lab fixture packets do not.
 
 Deferred (not blockers): Alchemical Poison/Bleed conversion normalization (Phase 4D, owner review first); stronger Taunt
 variants that forbid Quick Actions (design possibility, D-051); authored abilities that extend or add damage to a finite

@@ -99,7 +99,7 @@
   .cbl-slot-ok{background:#1d3e33;color:#bff7e3} .cbl-slot-used{background:#2b2442;color:#b9b0dd} .cbl-slot-off{background:#3a2430;color:#ffc4cf}
   .clab-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .clab-beat{font-size:12.5px;min-height:18px;color:#ffe9a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .clab-sheet{position:absolute;inset:0;background:rgba(5,4,10,.7);display:flex;align-items:flex-end;z-index:2}
+  .clab-sheet{position:absolute;inset:0;background:rgba(5,4,10,.7);display:flex;align-items:flex-end;z-index:30}
   .clab-sheet > div{width:100%;max-height:85vh;overflow-y:auto;background:#1b1530;border-radius:16px 16px 0 0;border-top:1px solid #4a3f78;padding:12px max(12px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 12px) max(12px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));user-select:text}
   .clab-sheet h3{margin:0 0 6px;font-size:16px}
   .clab-sheet table{width:100%;border-collapse:collapse;font-size:12px}
@@ -114,6 +114,37 @@
   .clab-seg button{min-height:44px;padding:0 12px;border:0;background:#221b38;cursor:pointer}
   .clab-seg button.cbl-on{background:#3b2a7a;color:#7cf5d3;font-weight:700}
   .clab-bvmode .clab-log{max-height:24vh}
+  /* Build 39 (V03–V11): target-first selection, four ability states, cooldown bar, pinned turn strip, help */
+  .clab [data-c="card"]{touch-action:manipulation}
+  .clab-c.cbl-pick{outline:2px solid #4fe3ff;outline-offset:1px}
+  .clab-c.cbl-pick .cbl-nm::before{content:'⌖ ';color:#4fe3ff}
+  .clab-act{position:relative;overflow:hidden;touch-action:manipulation}
+  .clab-act[data-state="eligible"]{border-color:#e6c34a;background:#2d2711}
+  .clab-act[data-state="eligible"] span{color:#f3dc8a}
+  .clab-act[data-state="prep"]{border-color:#5fe08f;background:#163a26}
+  .clab-act[data-state="prep"] span{color:#b8f5cf;font-weight:700}
+  .clab-act[data-state="prep"]::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 12px 2px rgba(95,224,143,.7);opacity:.35;animation:clabCharge 1.5s ease-in-out infinite;pointer-events:none}
+  .clab-act[data-state="prep"]::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,#7cf5a0,transparent);transform:translateX(-100%);animation:clabShimmer 1.8s linear infinite;pointer-events:none}
+  @keyframes clabCharge{50%{opacity:1}}
+  @keyframes clabShimmer{to{transform:translateX(100%)}}
+  .clab-act[data-state="off"]{opacity:.45}
+  .clab-cd{position:absolute;left:0;bottom:0;height:3px;background:rgba(124,200,255,.6);pointer-events:none}
+  .clab-hint{font-size:12px;color:#ffe9a6;min-height:16px;margin-top:4px}
+  .clab-xtra{font:700 10px var(--font-body,system-ui);color:#1b1206;background:#ffcf5a;border-radius:5px;padding:1px 5px}
+  .clab-strip{flex:0 0 auto;display:flex;gap:4px;align-items:center;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;background:#151126;border-top:1px solid #2e2648;padding:4px max(8px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) 4px max(8px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));min-height:30px}
+  .clab-sc{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;font-size:11px;border:1px solid #3a3160;border-radius:7px;padding:1px 5px;background:#221b38;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+  .clab-sc.cbl-A{border-color:#57b6ff} .clab-sc.cbl-B{border-color:#ff6b7d}
+  .clab-sc.cbl-now{box-shadow:0 0 0 2px #ffcf5a;font-weight:700}
+  .clab-sc.cbl-again::after{content:'↻';color:#ffcf5a}
+  .clab-sc img{width:18px;height:18px;object-fit:contain}
+  .clab-sc img.cbl-px{image-rendering:pixelated}
+  .clab-sg{flex:0 0 auto;display:inline-flex;gap:2px;border:1px dashed #5a4d8c;border-radius:8px;padding:1px}
+  .clab-cyc{flex:0 0 auto;font-size:9px;color:#8b84a8;border-left:1px dashed #4a3f78;padding-left:3px;margin-left:1px;align-self:stretch;display:flex;align-items:center}
+  .clab-help input{width:100%;min-height:44px;border-radius:10px;border:1px solid #3a3160;background:#0f0c19;color:#f1ecff;padding:0 10px;font:inherit;margin:4px 0 6px}
+  .clab-help details{border-bottom:1px solid #2e2648;padding:6px 0}
+  .clab-help summary{cursor:pointer;font-weight:700;min-height:32px}
+  .clab-help p{margin:4px 0;color:#d9d2f7;font-size:12.5px}
+  @media (prefers-reduced-motion: reduce){.clab-act[data-state="prep"]::after{animation:none;opacity:.8}.clab-act[data-state="prep"]::before{animation:none;opacity:0}}
   `;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -133,9 +164,13 @@
     const style = document.createElement('style'); style.id = 'clab-style'; style.textContent = CSS; document.head.appendChild(style);
     const root = document.createElement('div'); root.id = 'clab'; root.className = 'clab'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Combat Laboratory (experimental)');
     document.body.appendChild(root);
-    L = { root, style, listeners: [], screen: 'chooser', s: null, timer: null, playing: null, speed: 1, sel: null, sheet: null, log: [], seed: 1 + Math.floor(Math.random() * 99999), logFull: false, measures: [], mode: lastMode, bv: null, fx: null };
+    L = { root, style, listeners: [], screen: 'chooser', s: null, timer: null, playing: null, speed: 1, pick: null, prep: null, tap: null, hint: '', sheet: null, log: [], seed: 1 + Math.floor(Math.random() * 99999), logFull: false, measures: [], mode: lastMode, bv: null, fx: null };
     on(root, 'click', onClick);
-    on(document, 'visibilitychange', () => { if (document.hidden && L && L.bv) L.bv.cancel(); }); // transient visuals only; state is re-rendered
+    on(document, 'visibilitychange', () => { if (document.hidden && L) { L.tap = null; if (L.bv) L.bv.cancel(); } }); // transient visuals only; state is re-rendered
+    // gesture history (double tap) never survives scrolling, a cancelled pointer or backgrounding (V03)
+    on(root, 'scroll', () => { if (L) L.tap = null; }, true); on(window, 'pointercancel', () => { if (L) L.tap = null; }, true);
+    on(root, 'keydown', e => { const c = e.target.closest && e.target.closest('[data-c="card"]'); if (c && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); inspectSheet(c.getAttribute('data-id')); } }); // keyboard inspection
+    on(root, 'input', e => { if (e.target && e.target.id === 'clabHelpQ') filterHelp(e.target.value); });
     Tip.bind(root);
     showChooser();
     return true;
@@ -156,14 +191,15 @@
     if (!L) return 'handled';
     Tip.hide();
     if (L.sheet) { closeSheet(); return 'handled'; }
-    if (L.screen === 'battle' && L.sel && L.sel.action) { L.sel = null; renderDock(); renderTeams(); return 'handled'; }
+    L.tap = null;
+    if (L.screen === 'battle' && L.prep) { L.prep = null; L.hint = ''; renderDock(); return 'handled'; } // a prepared action is cancelled first
     if (L.screen !== 'chooser') { stopPlayback(); dropBV(); L.playing = null; showChooser(); return 'handled'; }
     close(); return 'handled';
   }
 
   /* ---------------- chooser ---------------- */
   function showChooser(msg) {
-    stopPlayback(); dropBV(); L.screen = 'chooser'; L.s = null; L.sel = null; L.playing = null;
+    stopPlayback(); dropBV(); L.screen = 'chooser'; L.s = null; L.pick = null; L.prep = null; L.tap = null; L.hint = ''; L.playing = null;
     const P = M().PRESETS;
     L.root.innerHTML = `<header class="clab-top"><button class="clab-btn" data-c="close" aria-label="Close">‹</button>
         <div class="clab-title"><b>Combat Laboratory <span class="clab-badge">EXPERIMENTAL</span></b><span>engine ${esc(window.PVE.battle.ENGINE_VERSION)} · profile ${esc(M().profile().record.id)}@${esc(M().profile().record.version)}</span></div></header>
@@ -186,7 +222,8 @@
     stopPlayback();
     let s;
     try { s = script ? M().replaySession(script) : M().createSession({ preset: presetId, seed }); } catch (e) { showChooser('Could not start: ' + e.message); return; }
-    L.s = s; L.seed = s.seed; L.screen = 'battle'; L.sel = null; L.tl = s.battle.timeline(12); L.log = []; L.chain = M().chainTracker(); L.inspect = null; L.replayOf = script || null;
+    L.s = s; L.seed = s.seed; L.screen = 'battle'; L.pick = null; L.prep = null; L.tap = null; L.hint = ''; L.tl = s.battle.timeline(12); L.log = []; L.chain = M().chainTracker(); L.inspect = null; L.replayOf = script || null;
+    L.ins = s.battle.inspect(); // read-only exact effect projection of the displayed position (no draws)
     L.view = s.battle.view(); L.disp = dispFrom(L.view); L.nm = M().namer(L.view); L.fx = VM() ? VM().fromView(L.view) : null;
     L.costumes = VM() ? VM().assign(s.preset.id, s.seed, s.preset.scenario) : null; // presentation only; the engine never sees it
     layout();
@@ -204,15 +241,16 @@
         <button class="clab-btn" data-c="menu" aria-label="Menu">☰</button></header>
       <div class="clab-main${battle ? ' clab-bvmode' : ''}" id="clabMain">
         ${battle ? `<div id="clabField"></div>
-        <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>
-        <div class="clab-h"><span>Next turns</span><span id="clabT"></span></div><div class="clab-tl" id="clabTL"></div>`
+        <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>`
         : `<div class="clab-h"><span>Team B (AI)</span><span id="clabBInfo"></span></div><div class="clab-team" id="clabB"></div>
         <div class="clab-h"><span>Next turns</span><span id="clabT"></span></div><div class="clab-tl" id="clabTL"></div>
         <div class="clab-h"><span>Chain Capacity</span></div><div class="clab-chain" id="clabChain"></div>
         <div class="clab-h"><span>Team A (you)</span><span id="clabAInfo"></span></div><div class="clab-team" id="clabA"></div>`}
         <div class="clab-h"><span>Combat log</span><button class="clab-btn" data-c="logFull" style="min-height:32px">Full log</button></div><div class="clab-log" id="clabLog"></div>
       </div>
+      ${battle ? '<div class="clab-strip" id="clabStrip" role="list" aria-label="Turn order (forecast if nothing changes)"></div>' : ''}
       <div class="clab-dock" id="clabDock"></div>`;
+    L.tap = null; L.prep = null;
     if (battle) L.bv = BV().mount($('#clabField'), { view: L.view, costumes: L.costumes });
   }
   const grouped = () => !!L.bv; // Battle View groups one attack's events into one beat (model.plan opts.group)
@@ -222,7 +260,7 @@
   // cards, effects and timeline shown always belong to the playback position, never to later enemy actions.
   function advanceLoop() {
     const s = L.s, segs = [], t0 = performance.now();
-    const snap = () => { const ev = M().takeNew(s); if (ev.length) segs.push({ events: ev, view: s.battle.view(), tl: s.battle.timeline(12) }); };
+    const snap = () => { const ev = M().takeNew(s); if (ev.length) segs.push({ events: ev, view: s.battle.view(), tl: s.battle.timeline(12), ins: s.battle.inspect() }); };
     snap(); // the player's own decision (if any)
     let guard = 0;
     while (s.st.status === 'decision' && guard++ < 5000) {
@@ -231,14 +269,14 @@
       snap();
     }
     L.measures.push({ engineMs: performance.now() - t0, events: segs.reduce((n, x) => n + x.events.length, 0) }); if (L.measures.length > 200) L.measures.shift();
-    L.afterView = s.battle.view();
+    L.afterView = s.battle.view(); L.afterIns = s.battle.inspect();
     L.segs = segs; L.segAt = 0; L.beats = []; L.beatAt = 0;
     L.playing = segs.length ? { total: segs.reduce((n, x) => n + M().plan(x.events, L.nm, { group: grouped() }).length, 0), done: 0 } : null;
-    if (!L.playing) { L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); if (s.st.status === 'decision') L.curActor = s.st.request.actor; renderAll(); return; }
+    if (!L.playing) { L.view = L.afterView; L.ins = L.afterIns; L.disp = dispFrom(L.view); L.tl = s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); if (s.st.status === 'decision') L.curActor = s.st.request.actor; renderAll(); return; }
     nextSegment(); renderAll(); playNext();
   }
   function nextSegment() { const g = L.segs[L.segAt++]; L.seg = g; L.beats = M().plan(g.events, L.nm, { group: grouped() }); L.beatAt = 0; }
-  function finishSegment() { if (L.attackStyles) L.attackStyles.clear(); L.view = L.seg.view; L.disp = dispFrom(L.view); L.tl = L.seg.tl; if (VM()) L.fx = VM().fromView(L.view); } // authoritative state at that point
+  function finishSegment() { if (L.attackStyles) L.attackStyles.clear(); L.view = L.seg.view; L.ins = L.seg.ins; L.disp = dispFrom(L.view); L.tl = L.seg.tl; if (VM()) L.fx = VM().fromView(L.view); } // authoritative state at that point
   function playNext() {
     if (!L || !L.playing) return;
     while (L.beatAt >= L.beats.length) { finishSegment(); if (L.segAt >= L.segs.length) return endPlayback(); nextSegment(); renderTeams(); renderTimeline(); renderSub(); }
@@ -273,7 +311,8 @@
   }
   function endPlayback() {
     stopPlayback(); L.playing = null; L.beat = '';
-    L.view = L.afterView; L.disp = dispFrom(L.view); L.tl = L.s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); // authoritative engine state
+    L.view = L.afterView; L.ins = L.afterIns; L.disp = dispFrom(L.view); L.tl = L.s.battle.timeline(12); if (VM()) L.fx = VM().fromView(L.view); // authoritative engine state
+    if (L.pick && L.disp[L.pick] && !L.disp[L.pick].alive) L.pick = null;
     if (L.s.st.status === 'decision') { L.curActor = L.s.st.request.actor; L.curExtra = !!L.s.st.request.extra; }
     renderAll();
     if (L.s.st.status === 'decision' && M().autoDecision(L.s)) advanceLoop(); // auto-play switched on during playback
@@ -286,7 +325,7 @@
     else if (e.type === 'shield_gain' && t) t.shield = e.total; else if (e.type === 'shield_absorb' && t) t.shield = e.remaining;
     else if (e.type === 'shield_expire' && t) t.shield = Math.max(0, t.shield - e.points);
     else if ((e.type === 'energy_gain' || e.type === 'energy_spend' || e.type === 'turn_start') && a && e.energy != null) a.energy = e.energy;
-    else if (e.type === 'defeat' && a) { a.alive = false; a.hp = 0; a.shield = 0; }
+    else if (e.type === 'defeat' && a) { a.alive = false; a.hp = 0; a.shield = 0; if (L.pick === e.actor) L.pick = null; }
   }
 
   /* ---------------- rendering ---------------- */
@@ -297,14 +336,14 @@
   }
   const effLabel = e => M().human(e.kind) + (e.stacks ? '×' + e.stacks : '') + (e.pool ? ' ' + e.pool : '') + (e.charges != null && e.kind === 'barrier' ? '×' + e.charges : '');
   function card(a, v) {
-    const d = L.disp[a.id] || a, sel = L.sel, isTgt = sel && sel.targetsFlat && sel.targetsFlat.has(a.id), isSel = sel && sel.targets && sel.targets.includes(a.id);
+    const d = L.disp[a.id] || a, isPick = L.pick === a.id;
     const pct = Math.max(0, Math.round(100 * d.hp / a.maxHp)), sh = Math.min(100, Math.round(100 * d.shield / a.maxHp));
     const actor = v.pendingActor === a.id, playingNow = L.playing && L.curActor === a.id;
     const remaining = e => e.expiresAt == null ? '∞' : tu(Math.max(0, e.expiresAt - v.t));
     const chips = a.effects.map(e => `<span class="clab-chip ${harmful(e.kind) ? 'cbl-bad' : 'cbl-good'}" data-tip="effect:${a.id}:${e.iid}">${esc(effLabel(e))} ${remaining(e)}</span>`).join('')
       + Object.entries(a.resources || {}).filter(([, n]) => n > 0).map(([k, n]) => `<span class="clab-chip cbl-res" data-tip="res:${a.id}:${k}">${esc(M().human(k))} ${n}</span>`).join('')
       + (a.stunPending ? '<span class="clab-chip cbl-bad">STUN</span>' : '');
-    return `<button class="clab-c cbl-${a.side}${d.alive ? '' : ' cbl-dead'}${actor ? ' cbl-act' : ''}${playingNow ? ' cbl-playing' : ''}${isTgt ? ' cbl-tgt' : ''}${isSel ? ' cbl-sel' : ''}" data-c="card" data-id="${a.id}" id="clab-${a.id}">
+    return `<button class="clab-c cbl-${a.side}${d.alive ? '' : ' cbl-dead'}${actor ? ' cbl-act' : ''}${playingNow ? ' cbl-playing' : ''}${isPick ? ' cbl-pick' : ''}" data-c="card" data-id="${a.id}" id="clab-${a.id}" aria-pressed="${isPick}" aria-label="${esc(a.name)} (team ${a.side})${isPick ? ', selected target' : ''}. Tap to target, double-tap or press I to inspect.">
       <span class="cbl-nm">${esc(a.name)}</span><span class="cbl-id">${a.id} · Spd ${a.speed}${a.rate_bp !== 10000 ? ' (' + a.rate_bp / 100 + '%)' : ''} · gauge ${Math.min(100, Math.floor(a.gauge / 1e9))}%</span>
       <div class="clab-bar"><i class="${pct < 25 ? 'cbl-crit' : pct < 50 ? 'cbl-lo' : ''}" style="width:${pct}%"></i>${sh ? `<s style="width:${sh}%"></s>` : ''}</div>
       <div class="clab-num"><span>HP ${d.hp}/${a.maxHp}${d.shield ? ` · <span data-tip="shield:${a.id}">🛡${d.shield}</span>` : ''}</span><span data-tip="energy:${a.id}">⚡${d.energy}</span></div>
@@ -315,7 +354,7 @@
   function renderTeams(flash) {
     const v = Object.assign({}, L.playing ? L.view : L.afterView || L.view);
     v.pendingActor = !L.playing && L.s.st.status === 'decision' ? L.s.st.request.actor : null;
-    if (L.bv) { L.bv.render({ view: v, disp: L.disp, fx: L.fx || {}, cur: L.playing ? L.curActor : null, pending: v.pendingActor, targets: L.sel && L.sel.targetsFlat, selected: L.sel && L.sel.targets }); return; }
+    if (L.bv) { L.bv.render({ view: v, disp: L.disp, fx: L.fx || {}, cur: L.playing ? L.curActor : null, pending: v.pendingActor, targets: null, selected: L.pick ? [L.pick] : [] }); return; }
     for (const side of ['A', 'B']) {
       const list = v.actors.filter(a => a.side === side), el = $('#clab' + side); if (!el) continue;
       el.classList.toggle('cbl-dense', list.length > 6);
@@ -325,6 +364,7 @@
     if (flash) for (const id of flash) { const c = $('#clab-' + id); if (c) c.classList.add('cbl-flash'); }
   }
   function renderTimeline() {
+    if ($('#clabStrip')) renderStrip();
     const el = $('#clabTL'); if (!el) return;
     // D-054/D-056: the forecast belongs to the playback position (segment snapshot); grouped by timestamp; same-time
     // groups show the seeded priority already drawn or previewed; ↻ marks a combatant acting again right after itself
@@ -336,6 +376,32 @@
     el.innerHTML = head + (groups.length ? groups.map(g => `<div class="clab-tlg${g.t === now ? ' cbl-nowg' : ''}"><small>t=${g.units}${g.contested && g.first ? ' · tie: ' + g.first + ' first' : ''}</small><div>${g.items.map(x => { const again = x.actor === prev; prev = x.actor;
       return `<span class="cbl-${x.actor[0]}${again ? ' cbl-again' : ''}">${esc(nm(x.actor))}</span>`; }).join('')}</div></div>`).join('') : '<span>—</span>');
     const t = $('#clabT'); if (t) t.textContent = `now t=${tu(now)} · forecast if nothing changes`;
+  }
+  // V11: compact, always-visible turn order above the actions (Battle View), from the SAME conditional forecast as the
+  // Technical View (L.tl, taken at the displayed playback position; no RNG). Faint marks separate global Combat Cycles
+  // (multiples of 100 units; a turn exactly on a boundary CLOSES that cycle: t=100 is cycle 1, t=150 and t=200 cycle 2 —
+  // a Speed 100 combatant acts once per cycle, at its end); cycles that pass without a turn are shown as a range.
+  function renderStrip() {
+    const el = $('#clabStrip'); if (!el || !L.s) return;
+    el.innerHTML = stripHtml(L.tl || [], L.view.t, L.playing ? L.curActor : (L.s.st.status === 'decision' ? L.s.st.request.actor : null), !!L.playing);
+  }
+  // pure markup of the strip for a forecast list (exposed to tests): no engine access, no RNG
+  function stripHtml(tlIn, now, cur, playing) {
+    const v = L.view, CY = M().CYCLE_UNITS * 1000, nm = id => ((v && v.actors.find(a => a.id === id)) || {}).name || id;
+    const icon = id => { const d = L.bv && L.bv.describe(id); return d && d.src ? `<img src="${d.src}" alt=""${d.pixelated ? ' class="cbl-px"' : ''}>` : ''; };
+    const chip = (id, cls, extra) => `<span class="clab-sc cbl-${id[0]}${cls}" role="listitem" data-sid="${id}" title="${esc(nm(id))}">${icon(id)}${esc(nm(id))}${extra || ''}</span>`;
+    const cyOf = t => Math.max(1, Math.ceil(t / CY));
+    let html = '', prevCy = cyOf(now), prev = cur;
+    html += `<span class="clab-cyc" data-cyc="${prevCy}">C${prevCy}</span>`;
+    if (cur) html += chip(cur, ' cbl-now', '');
+    const tl = tlIn.filter(x => !(cur && x.actor === cur && x.t === now && !playing));
+    for (let i = 0; i < tl.length;) {
+      const t = tl[i].t, grp = []; while (i < tl.length && tl[i].t === t) grp.push(tl[i++]);
+      const c = cyOf(t); if (c !== prevCy) { html += `<span class="clab-cyc" data-cyc="${c}"${c - prevCy > 1 ? ` data-skip="${c - prevCy - 1}"` : ''}>${c - prevCy > 1 ? 'C' + (prevCy + 1) + '–' + c : 'C' + c}</span>`; prevCy = c; }
+      const chips = grp.map(x => { const again = x.actor === prev; prev = x.actor; return chip(x.actor, again ? ' cbl-again' : '', ''); }).join('');
+      html += grp.length > 1 ? `<span class="clab-sg" title="same moment${grp[0].contested && grp[0].first ? ' · tie: team ' + grp[0].first + ' first' : ''}">${chips}</span>` : chips;
+    }
+    return html;
   }
   function renderChain() {
     const el = $('#clabChain'); if (!el) return;
@@ -352,17 +418,38 @@
     el.innerHTML = rows.map(r => `<div class="cbl-${r.cls}"><span class="cbl-t">${tu(r.t)}</span> ${esc(r.text)}</div>`).join('');
     el.scrollTop = el.scrollHeight;
   }
+  // V04: the state of one ability button for the displayed decision. Engine options (legality, exact target vectors) are
+  // the only authority; the selected monster (L.pick) is UI-only. Group / no-target modes use the engine's exact vector.
+  const GROUP = { enemy_all: 1, none: 1 }, SINGLE = { enemy: 1, ally: 1, team: 1, self: 1 };
+  const WHY = { energy: 'Not enough Energy', cooldown: 'Still recharging', silenced: 'Silenced', no_target: 'No legal target', slot_used: 'Already used this turn' };
+  const sameVec = (x, y) => !!x && !!y && x.length === y.length && x.every((q, i) => q === y[i]);
+  function decisionKey() { const r = L.s && L.s.st.status === 'decision' ? L.s.st.request : null; return r ? [L.s.seen, r.actor, r.slot, r.used ? +r.used.main + '' + +r.used.quick : '-'].join('|') : null; }
+  function actState(o, req) {
+    const def = window.PVE.actions.REGISTRY[o.action], mode = def && def.target, nm = id => ((L.afterView || L.view).actors.find(a => a.id === id) || {}).name || id;
+    if (!o.legal) return { state: 'off', why: WHY[o.reason] || o.reason };
+    let vec = null;
+    if (GROUP[mode]) vec = o.targets[0] || [];
+    else if (SINGLE[mode]) {
+      const pick = L.pick && L.disp[L.pick] && L.disp[L.pick].alive ? L.pick : null;
+      if (!pick) return { state: 'neutral', why: mode === 'self' ? `Select ${nm(req.actor)} itself first` : 'Select a target first' };
+      if (!o.targets.some(t => t.length === 1 && t[0] === pick)) return { state: 'mismatch', why: mode === 'self' ? `Self only: select ${nm(req.actor)} itself` : `Can't target ${nm(pick)} with this (${M().brief(o.action).header.split(' · ')[1].toLowerCase()})` };
+      vec = [pick];
+    } else return { state: 'off', why: `Target mode “${mode}” is not supported by this screen yet (see Help)` }; // surfaced, never guessed
+    const prep = L.prep && L.prep.key === decisionKey() && L.prep.action === o.action && sameVec(L.prep.targets, vec);
+    return { state: prep ? 'prep' : 'eligible', vec };
+  }
   function renderDock() {
     const el = $('#clabDock'); if (!el) return;
-    const s = L.s;
+    const s = L.s, bvm = !!L.bv;
     if (L.playing) {
       const cur = L.curActor && (L.view.actors.find(a => a.id === L.curActor) || {}), mine = cur && cur.side === 'A';
       const waitMine = s.st.status === 'decision' && s.st.request.actor[0] === 'A' && !s.auto.A && s.st.request.slot === 'turn';
-      el.innerHTML = `<div class="clab-turnbar${cur && !mine ? ' cbl-enemy' : ''}" id="clabTurnbar">${cur ? (L.curExtra ? 'EXTRA action: ' : mine ? 'Your combatant acts: ' : 'Enemy turn: ') + esc(cur.name) : 'Resolving…'}</div>
+      el.innerHTML = `${bvm ? '' : `<div class="clab-turnbar${cur && !mine ? ' cbl-enemy' : ''}" id="clabTurnbar">${cur ? (L.curExtra ? 'EXTRA action: ' : mine ? 'Your combatant acts: ' : 'Enemy turn: ') + esc(cur.name) : 'Resolving…'}</div>`}
         <div class="clab-beat" id="clabBeat">${esc(L.beat || 'Playing…')}</div>
         <div class="clab-row" style="margin-top:6px"><span class="clab-p" style="margin:0">Playback ${L.playing.done}/${L.playing.total}</span>
         ${M().PACE.speeds.map(x => `<button class="clab-btn${L.speed === x ? ' cbl-on' : ''}" data-c="speed" data-k="${x}">${x}×</button>`).join('')}
-        <button class="clab-btn cbl-pri" data-c="skip">Skip ▸▸</button>${waitMine ? '<button class="clab-btn" data-c="endTurn" disabled id="clabEnd">End turn</button>' : ''}</div>`;
+        <button class="clab-btn cbl-pri" data-c="skip">Skip ▸▸</button>${waitMine ? '<button class="clab-btn" data-c="endTurn" disabled id="clabEnd">End turn</button>' : ''}</div>
+        <div class="clab-hint" id="clabHint" role="status" aria-live="polite">${esc(L.hint || '')}</div>`;
       return;
     }
     if (s.st.status === 'ended') {
@@ -373,13 +460,14 @@
     }
     if (s.st.status !== 'decision') { el.innerHTML = '<div class="clab-beat">…</div>'; return; }
     const req = s.st.request, v = L.afterView || L.view, me = v.actors.find(a => a.id === req.actor);
-    const sel = L.sel && L.sel.actor === req.actor && L.sel.slot === req.slot ? L.sel : null;
-    const P = M().profile().profile;
-    const WHY = { energy: 'not enough Energy', cooldown: 'on cooldown', silenced: 'silenced', no_target: 'no target', slot_used: 'used this turn' };
+    if (L.prep && L.prep.key !== decisionKey()) L.prep = null; // preparation never leaks into another decision
+    const P = M().profile().profile, now = v.t;
     const btn = o => {
-      const cd = o.cooldownUntil != null && o.cooldownUntil > v.t && o.reason !== 'slot_used' ? ` · cooldown ${tu(o.cooldownUntil - v.t)}` : '';
-      const why = !o.legal ? ' · ' + (WHY[o.reason] || o.reason) : '';
-      return `<button class="clab-act${sel && sel.action === o.action ? ' cbl-sel' : ''}" data-c="act" data-k="${esc(o.action)}" data-tip="action:${req.actor}:${esc(o.action)}" ${o.legal ? '' : 'aria-disabled="true" data-off="1"'}><b>${esc(M().actionName(o.action))}</b><span>${o.cost ? o.cost + ' Energy' : 'free'}${cd}${why}</span></button>`;
+      const st = actState(o, req), def = window.PVE.actions.REGISTRY[o.action];
+      const cdLen = (P.cooldowns[def.cooldown] || 0) * 1000, left = o.cooldownUntil != null ? o.cooldownUntil - now : 0;
+      const bar = cdLen > 0 && left > 0 ? `<i class="clab-cd" style="width:${Math.max(0, Math.min(100, Math.round(100 * left / cdLen)))}%" data-cd="${left}"></i>` : ''; // V10: displayed time only
+      const sub = st.state === 'prep' ? '▶ Tap again to use' : st.state === 'eligible' ? `◇ ${o.cost ? o.cost + ' Energy' : 'free'} · ready` : st.state === 'off' ? `${o.cost ? o.cost + ' Energy · ' : ''}${st.why}` : `${o.cost ? o.cost + ' Energy' : 'free'}`;
+      return `<button class="clab-act" data-c="act" data-k="${esc(o.action)}" data-state="${st.state}" data-tip="action:${req.actor}:${esc(o.action)}" ${st.state === 'off' ? 'aria-disabled="true" data-off="1"' : ''} ${st.state === 'prep' ? 'aria-pressed="true"' : ''} aria-label="${esc(M().actionName(o.action))}: ${esc(sub.replace(/^[▶◇] /, ''))}"><b>${esc(M().actionName(o.action))}</b><span>${esc(sub)}</span>${bar}</button>`;
     };
     // slot state (D-046): Available · Used this turn · Unavailable (reason)
     const slotState = k => {
@@ -387,7 +475,7 @@
       if (req.used && req.used[k]) return { cls: 'used', text: 'Used this turn' };
       if (!list.length) return { cls: 'off', text: k === 'quick' && req.extra ? 'Not in an extra turn' : 'None equipped' };
       if (list.some(o => o.legal)) return { cls: 'ok', text: 'Available' };
-      const rs = [...new Set(list.map(o => WHY[o.reason] || o.reason))];
+      const rs = [...new Set(list.map(o => (WHY[o.reason] || o.reason).toLowerCase()))];
       return { cls: 'off', text: 'Unavailable · ' + rs.join(', ') };
     };
     const section = (k, title) => {
@@ -395,41 +483,51 @@
       return `<div class="clab-slot" data-slot="${k}"><div class="clab-sloth"><b>${title}</b><span class="cbl-slot-${stt.cls}" id="clabSlot-${k}">${esc(stt.text)}</span></div>
         ${list.length ? `<div class="clab-acts">${list.map(btn).join('')}</div>` : ''}</div>`;
     };
-    // turn bar (D-054): whose turn, and — once the Main Action is done — that the turn waits for End Turn
-    const bar = req.extra ? `<div class="clab-turnbar" id="clabTurnbar">EXTRA action for ${esc(me.name)} — granted inside the current chain (Main Action only; not a normal turn)</div>`
+    // Technical View keeps its turn bar (D-054); the Battle View shows the pinned turn strip instead (V11)
+    const bar = bvm ? '' : req.extra ? `<div class="clab-turnbar" id="clabTurnbar">EXTRA action for ${esc(me.name)} — granted inside the current chain (Main Action only; not a normal turn)</div>`
       : req.complete ? `<div class="clab-turnbar cbl-wait" id="clabTurnbar">${esc(me.name)}: turn complete — review the battlefield, then press End turn</div>`
       : req.canEnd ? `<div class="clab-turnbar cbl-wait" id="clabTurnbar">${esc(me.name)}: Main Action done — use the Quick Action or press End turn</div>`
-      : `<div class="clab-turnbar" id="clabTurnbar">${esc(me.name)}'s turn — choose the Main Action (and optionally one Quick Action, in any order)</div>`;
-    let body = `${bar}<div class="clab-row"><b>${esc(me.name)}</b><span class="clab-p" style="margin:0">⚡${me.energy}/${P.energy.max}</span>
+      : `<div class="clab-turnbar" id="clabTurnbar">${esc(me.name)}'s turn — select a target, tap an ability to prepare it, tap again to use it</div>`;
+    let body = `${bar}<div class="clab-row"><b>${esc(me.name)}</b>${req.extra ? '<span class="clab-xtra" id="clabExtra">EXTRA</span>' : ''}<span class="clab-p" style="margin:0">⚡${me.energy}/${P.energy.max}</span>
       <span style="flex:1"></span><button class="clab-btn" data-c="auto1">AI move</button>${req.extra ? '' : `<button class="clab-btn${req.canEnd ? ' cbl-pri' : ''}" data-c="endTurn" id="clabEnd" ${req.canEnd ? '' : 'disabled'}>End turn</button>`}</div>`;
     body += `
-${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Actions')}`;
-    if (sel) {
-      const opt = req.options.find(o => o.action === sel.action);
-      const single = opt.targets.every(t => t.length === 1);
-      body += `<div class="clab-why">${esc(M().explain(sel.action))}</div>`;
-      if (single && opt.targets.length > 1) body += `<div class="clab-why">${sel.targets ? 'Target: ' + esc(sel.targets.map(id => (v.actors.find(a => a.id === id) || {}).name || id).join(', ')) : 'Tap a highlighted combatant (or pick below).'}</div>
-        <div class="clab-row" style="margin-top:4px">${opt.targets.map(t => `<button class="clab-btn${sel.targets && sel.targets[0] === t[0] ? ' cbl-on' : ''}" data-c="tgt" data-k="${t[0]}">${esc((v.actors.find(a => a.id === t[0]) || {}).name || t[0])}</button>`).join('')}</div>`;
-      body += `<div class="clab-row" style="margin-top:6px"><button class="clab-btn cbl-pri" data-c="confirm" ${sel.targets ? '' : 'disabled'}>Confirm</button><button class="clab-btn" data-c="cancel">Cancel</button></div>`;
-    }
+${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Actions')}<div class="clab-hint" id="clabHint" role="status" aria-live="polite">${esc(L.hint || '')}</div>`;
     el.innerHTML = body;
   }
 
   /* ---------------- interaction ---------------- */
-  function chooseAction(id) {
-    const req = L.s.st.request, opt = req.options.find(o => o.action === id); if (!opt || !opt.legal) return;
-    L.sel = { actor: req.actor, slot: req.slot, action: id, targets: opt.targets.length === 1 ? opt.targets[0] : null };
-    L.sel.targetsFlat = opt.targets.every(t => t.length === 1) && opt.targets.length > 1 ? new Set(opt.targets.map(t => t[0])) : null;
-    renderDock(); renderTeams();
+  // V03: a short tap selects a living monster at once (also during playback); a second tap on the SAME monster within
+  // DOUBLE_MS opens its inspection. Taps never execute anything. Selection is UI-only (not an engine decision).
+  const DOUBLE_MS = 300;
+  function tapActor(id) {
+    const now = performance.now(), prev = L.tap;
+    if (prev && prev.id === id && now - prev.t < DOUBLE_MS) { L.tap = null; return inspectSheet(id); }
+    L.tap = { id, t: now };
+    const d = L.disp && L.disp[id];
+    if (!d || !d.alive) { L.hint = 'Defeated — it can be inspected (double-tap), not targeted.'; renderDock(); return; }
+    if (L.pick !== id) { L.pick = id; L.prep = null; } // a different monster cancels a prepared action; the same one keeps it
+    L.hint = ''; renderTeams(); renderDock();
   }
-  function chooseTarget(id) {
-    if (!L.sel || !L.sel.targetsFlat || !L.sel.targetsFlat.has(id)) return false;
-    L.sel.targets = [id]; renderDock(); renderTeams(); return true;
+  // V04/V05: tap an ability: explain (neutral / mismatch / unavailable), prepare (eligible) or use it (prepared)
+  function tapAction(id) {
+    const req = L.s.st.request, o = req.options.find(x => x.action === id); if (!o) return;
+    const st = actState(o, req);
+    if (st.state === 'prep') return usePrepared();
+    if (st.state === 'eligible') { L.prep = { key: decisionKey(), actor: req.actor, slot: req.slot, action: id, targets: st.vec }; L.hint = ''; renderDock(); return; }
+    L.hint = st.why + '.'; renderDock();
+  }
+  function usePrepared() {
+    if (!L.prep || L.playing || L.submitting) return;
+    const p = L.prep; L.prep = null;
+    // revalidate against the engine's CURRENT legal options, exactly (Taunt, Energy, cooldown, slots, defeat …)
+    const req = L.s.st.status === 'decision' ? L.s.st.request : null, o = req && req.options.find(x => x.action === p.action);
+    if (!req || p.key !== decisionKey() || !o || !o.legal || !o.targets.some(t => sameVec(t, p.targets))) { L.hint = 'That action is no longer possible — choose again.'; renderDock(); return; }
+    L.submitting = true; try { submit({ action: p.action, targets: p.targets }); } finally { L.submitting = false; }
   }
   function submit(d) {
     const r = M().decide(L.s, d);
-    if (!r.ok) { host.toast && host.toast(r.error, 'bad'); return; }
-    L.sel = null; advanceLoop();
+    if (!r.ok) { L.hint = r.error; renderDock(); return; }
+    L.prep = null; L.hint = ''; advanceLoop();
   }
   function onClick(ev) {
     const t = ev.target.closest('[data-c]'); if (!t || !L) return;
@@ -446,6 +544,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (c === 'copyText') return copyText($('#clabCopyBox').value, 'Copied.');
     if (!L.s) return;
     if (c === 'menu') return menuSheet();
+    if (c === 'help') return helpSheet();
     if (c === 'speed') { L.speed = +k; renderDock(); return; }
     if (c === 'skip') return skipPlayback();
     if (c === 'logFull') { L.logFull = !L.logFull; renderLog(); return; }
@@ -454,15 +553,12 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (c === 'replay') { closeSheet(); return start(null, null, L.s.battle.record()); }
     if (c === 'verify') return verifySheet();
     if (c === 'export') return exportSheet();
-    if (c === 'autoA') { L.s.auto.A = !L.s.auto.A; closeSheet(); if (!L.playing) advanceLoop(); return; }
-    if (c === 'card') { const id = t.getAttribute('data-id'); if (!L.playing && chooseTarget(id)) return; return inspectSheet(id); }
-    if (L.playing || L.s.st.status !== 'decision') return;
-    if (c === 'act') return chooseAction(k);
-    if (c === 'tgt') return chooseTarget(k);
-    if (c === 'cancel') { L.sel = null; renderDock(); renderTeams(); return; }
-    if (c === 'confirm' && L.sel && L.sel.targets) return submit({ action: L.sel.action, targets: L.sel.targets });
-    if (c === 'endTurn') return submit({ end: true });
-    if (c === 'auto1') { const s = L.s, side = s.st.request.actor[0]; const d = s.ai[side](Object.assign({ actorSide: side }, s.st.request), s.battle.view()); return submit(d); }
+    if (c === 'autoA') { L.s.auto.A = !L.s.auto.A; L.prep = null; closeSheet(); if (!L.playing) advanceLoop(); return; }
+    if (c === 'card') return tapActor(t.getAttribute('data-id'));
+    if (L.playing || L.s.st.status !== 'decision') return; // no queueing during playback
+    if (c === 'act') return tapAction(k);
+    if (c === 'endTurn') { L.prep = null; return submit({ end: true }); }
+    if (c === 'auto1') { L.prep = null; const s = L.s, side = s.st.request.actor[0]; const d = s.ai[side](Object.assign({ actorSide: side }, s.st.request), s.battle.view()); return submit(d); }
   }
 
   // switch Technical ↔ Battle View at a safe boundary (not while playback runs): same session, same events and state
@@ -470,7 +566,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (!L || !['battle', 'technical'].includes(k)) return false;
     if (L.screen === 'chooser') { L.mode = lastMode = k; showChooser(); return true; }
     if (L.playing) { host.toast && host.toast('Switch the view after the playback (or Skip first).', 'bad'); return false; }
-    L.mode = lastMode = k; closeSheet(); layout(); L.fx = VM() ? VM().fromView(L.afterView || L.view) : null; renderAll(); return true;
+    L.mode = lastMode = k; L.prep = null; closeSheet(); layout(); L.fx = VM() ? VM().fromView(L.afterView || L.view) : null; renderAll(); return true;
   }
 
   /* ---------------- sheets ---------------- */
@@ -483,30 +579,51 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
       <div class="clab-row" style="margin-top:6px"><button class="clab-btn" data-c="verify">Verify replay</button><button class="clab-btn" data-c="export">Copy diagnostics + replay</button><button class="clab-btn${s.auto.A ? ' cbl-on' : ''}" data-c="autoA">Auto-play team A: ${s.auto.A ? 'on' : 'off'}</button></div>
       <div class="clab-row" style="margin-top:6px"><span class="clab-p" style="margin:0">View</span><span class="clab-seg" role="group" aria-label="Presentation"><button data-c="mode" data-k="battle" class="${L.mode === 'battle' ? 'cbl-on' : ''}" ${L.playing ? 'disabled' : ''}>Battle View</button><button data-c="mode" data-k="technical" class="${L.mode === 'technical' ? 'cbl-on' : ''}" ${L.playing ? 'disabled' : ''}>Technical View</button></span></div>
       ${L.playing ? '<p class="clab-p"><small>The view can be switched at a decision point (after playback, or press Skip first). Switching never changes the battle.</small></p>' : ''}
-      <div class="clab-row" style="margin-top:6px"><button class="clab-btn" data-c="back">Presets</button><button class="clab-btn" data-c="sheetClose">Close</button></div>
+      <div class="clab-row" style="margin-top:6px"><button class="clab-btn" data-c="help">Combat Help</button><button class="clab-btn" data-c="back">Presets</button><button class="clab-btn" data-c="sheetClose">Close</button></div>
       <p class="clab-p">Engine time for the last decisions: ${esc(perfText())}</p>`);
   }
   function perfText() { const m = L.measures.slice(-20); if (!m.length) return '—'; const ms = m.map(x => x.engineMs).sort((a, b) => a - b); return `median ${ms[Math.floor(ms.length / 2)].toFixed(1)} ms, max ${ms[ms.length - 1].toFixed(1)} ms over ${m.length} (measured on this device)`; }
+  // V08: exact inspection of the DISPLAYED position: HP / Shield / Energy / alive from the playback display state, effects
+  // and exact numbers from the last resolved segment snapshot (L.view / L.ins; never the engine's future state)
   function inspectSheet(id) {
-    const v = L.view, a = v.actors.find(x => x.id === id); if (!a) return;
-    const nm = L.nm, P = M().profile().profile, st = a.stats, f = M().fmt;
+    const v = L.view, a0 = v.actors.find(x => x.id === id); if (!a0) return;
+    const d = L.disp[id] || a0, a = Object.assign({}, a0, { hp: d.hp, shield: d.shield, energy: d.energy, alive: d.alive });
+    const nm = L.nm, P = M().profile().profile, st = a.stats, f = M().fmt, now = v.t, insOf = iid => ((L.ins && L.ins.actors[id]) || []).find(x => x.iid === iid);
     const stat = (k, label, val) => `<span class="clab-chip" data-tip="stat:${a.id}:${k}">${label} ${val}</span>`;
     const delta = (x, b) => x === b ? '' : ` (${x > b ? '+' : ''}${f(x - b)}; base ${b})`;
-    const row = e => `<tr data-tip="effect:${a.id}:${e.iid}"><td><b>${esc(M().human(e.kind))}</b>${e.type ? ' (' + esc(e.type) + ')' : ''}</td><td>${e.expiresAt == null ? 'until consumed / depleted' : tu(Math.max(0, e.expiresAt - v.t)) + ' units left (ends t=' + tu(e.expiresAt) + ')'}${e.cohorts && e.cohorts.length > 1 ? '<br>' + e.cohorts.map(c => `${c.stacks} until t=${tu(c.expiresAt)}`).join(' · ') : ''}</td><td>${esc(e.owner ? nm(e.owner) : '—')}</td><td>${[
-      e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.potency && e.kind !== 'poison' ? (e.potency / 1000).toFixed(2) + ' raw/tick' : '', e.schedule ? 'finite: ' + e.schedule.length + ' packets left' : '', e.pulses ? e.pulses + ' pulses' : '', e.bp ? (e.bp / 100) + '%' : '', e.charges != null ? e.charges + ' charges' : ''].filter(Boolean).join(', ')}</td></tr>`;
-    const acts = a.actions.map(x => { const def = window.PVE.actions.REGISTRY[x]; const until = a.cooldowns[x]; return `<tr data-tip="action:${a.id}:${x}"><td>${esc(M().actionName(x))}<br><small>${def.slot === 'quick' ? 'Quick' : 'Main'}</small></td><td>${def.basic ? 'free' : P.costs[def.cost] + ' Energy'}</td><td>${until != null && until > v.t ? 'ready at t=' + tu(until) : 'ready'}</td><td>${esc(M().explain(x))}</td></tr>`; }).join('');
+    const left = e => e.expiresAt == null ? 'until consumed / depleted' : `${M().cyc(Math.max(0, e.expiresAt - now) / 1000)} left (ends t=${tu(e.expiresAt)})`;
+    const row = e => { const x = insOf(e.iid), tier = M().potencyTier(e.kind, P, {});
+      return `<tr data-tip="effect:${a.id}:${e.iid}"><td><b>${esc(M().human(e.kind))}</b>${e.type ? ' (' + esc(e.type) + ')' : ''}${tier ? '<br><small>' + tier.tier + ' potency</small>' : ''}</td><td>${left(e)}</td><td>${esc(e.owner ? nm(e.owner) : '—')}</td><td>${[
+        e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.bp ? (e.bp / 100) + '%' : '', e.charges != null ? e.charges + ' charges' : ''].filter(Boolean).join(', ')}</td></tr>`
+        + (x ? `<tr><td colspan="4"><small>${M().inspectLines(x, P, now, q => nm(q)).map(esc).join('<br>')}</small></td></tr>` : ''); };
+    const acts = a.actions.map(x => { const def = window.PVE.actions.REGISTRY[x]; const until = a.cooldowns[x], cd = P.cooldowns[def.cooldown];
+      return `<tr data-tip="action:${a.id}:${x}"><td>${esc(M().actionName(x))}<br><small>${def.slot === 'quick' ? 'Quick' : 'Main'}</small></td><td>${def.basic ? 'free' : P.costs[def.cost] + ' Energy'}<br><small>${cd ? 'cooldown ' + M().cyc(cd) : 'no cooldown'}</small></td><td>${until != null && until > now ? 'ready in ' + M().cyc((until - now) / 1000) : 'ready'}</td><td>${esc(M().explain(x))}</td></tr>`; }).join('');
     sheet(`<h3>${esc(a.name)} · ${a.id} (team ${a.side})</h3>
+      ${L.playing ? '<p class="clab-p"><small>Playback in progress: HP, Shield and Energy as shown now; effect details as of the last completed step (later results are not revealed).</small></p>' : ''}
       <p class="clab-p">HP ${a.hp}/${a.maxHp} · <span data-tip="shield:${a.id}">Shield ${a.shield}</span> · <span data-tip="energy:${a.id}">Energy ${a.energy}/${P.energy.max}</span> · gauge ${Math.floor(a.gauge / 1e9)}%${a.paused ? ' · PAUSED' : ''}${a.stunPending ? ' · STUN pending' : ''}${a.alive ? '' : ' · DEFEATED'}</p>
       <div class="clab-chips" id="clabStats">${stat('attack', 'Attack', f(st.attack.effective) + delta(st.attack.effective, st.attack.base))}${stat('defense', 'Defense', f(st.defense.effective) + delta(st.defense.effective, st.defense.base))}${stat('speed', 'Speed', f(st.speed.effective) + (st.speed.rate_bp !== 10000 ? ` (base ${st.speed.base} × ${st.speed.rate_bp / 100} % rate)` : ''))}${stat('accuracy', 'Hit/avoid/crit', (st.accuracy_bp / 100) + ' / ' + (st.evasion_bp / 100) + ' / ' + (st.crit_bp / 100) + ' %')}</div>
       <p class="clab-p">${esc(M().conditional(a))}</p>
       <h3>Effects</h3>${a.effects.length ? `<table><tr><th>Effect</th><th>Remaining</th><th>Source</th><th>Detail</th></tr>${a.effects.map(row).join('')}</table>` : '<p class="clab-p">none</p>'}
-      <p class="clab-p"><small>${esc(M().TIME_NOTE)} Now t=${tu(v.t)}.</small></p>
-      <h3>Shield grants</h3>${a.shields.length ? `<table>${a.shields.map(g => `<tr><td>${g.points} points</td><td>from ${esc(nm(g.owner))}</td><td>expires t=${tu(g.expiresAt)}</td></tr>`).join('')}</table>` : '<p class="clab-p">none</p>'}
+      <p class="clab-p"><small>Amounts are BASE raw values before Defense, resistances, Vulnerability and Shield; the HP actually lost appears in the log. ${esc(M().TIME_NOTE)} One Combat Cycle = 100 units. Now t=${tu(now)}.</small></p>
+      <h3>Shield grants</h3>${a.shields.length ? `<table>${a.shields.map(g => `<tr><td>${g.points} points</td><td>from ${esc(nm(g.owner))}</td><td>expires in ${M().cyc(Math.max(0, g.expiresAt - now) / 1000)} (t=${tu(g.expiresAt)})</td></tr>`).join('')}</table>` : '<p class="clab-p">none</p>'}
       <h3>Resources</h3><p class="clab-p">${Object.entries(a.resources).map(([k, n]) => `<span class="clab-chip cbl-res" data-tip="res:${a.id}:${k}">${esc(M().human(k))} ${n}</span>`).join(' ') || 'none'}</p>
       <h3>Passives (synthetic)</h3>${a.passives.length ? `<p class="clab-p">${a.passives.map(x => `<span class="clab-chip" data-tip="passive:${a.id}:${x}">${esc(x.replace(/^lab\.p\./, ''))}</span>`).join(' ')}</p>` : '<p class="clab-p">none</p>'}
-      <h3>Actions</h3><table>${acts}</table>
-      <p class="clab-p"><small>Hold any stat, effect, action or passive to read what it does.</small></p>
-      <div class="clab-row" style="margin-top:8px"><button class="clab-btn" data-c="sheetClose">Close</button></div>`);
+      <h3>Actions (detailed)</h3><table>${acts}</table>
+      <p class="clab-p"><small>Hold any stat, effect, action or passive to read what it does. Combat Help (menu) explains the rules.</small></p>
+      <div class="clab-row" style="margin-top:8px"><button class="clab-btn" data-c="help">Combat Help</button><button class="clab-btn" data-c="sheetClose">Close</button></div>`);
+  }
+  // V09: Combat Help / technical reference (organized, searchable; Back / Close as every sheet)
+  function helpSheet() {
+    const h = M().help(), sec = x => `<details data-help="${esc(x.id)}"${x.open ? ' open' : ''}><summary>${esc(x.title)}</summary>${x.lines.map(l => `<p>${esc(l)}</p>`).join('')}</details>`;
+    sheet(`<div class="clab-help"><h3>Combat Help</h3><p class="clab-p"><small>What does it do? Hold an ability. What is happening now? Double-tap a monster. How exactly does it work? Here.</small></p>
+      <input id="clabHelpQ" type="search" placeholder="Search the rules and abilities" aria-label="Search Combat Help">
+      ${h.sections.map((x, i) => sec(Object.assign({ open: i === 0 }, x))).join('')}
+      <h3 style="margin-top:10px">Ability reference (detailed)</h3>${h.reference.map(sec).join('')}
+      <div class="clab-row" style="margin-top:8px"><button class="clab-btn" data-c="sheetClose">Close</button></div></div>`);
+  }
+  function filterHelp(q) {
+    q = String(q || '').trim().toLowerCase();
+    for (const d of (L.sheet ? L.sheet.querySelectorAll('details[data-help]') : [])) { const hit = !q || d.textContent.toLowerCase().includes(q); d.style.display = hit ? '' : 'none'; if (q && hit) d.open = true; }
   }
   function copyText(text, okMsg) {
     try { navigator.clipboard.writeText(text).then(() => host.toast && host.toast(okMsg || 'Copied.'), () => fallbackCopy(text)); } catch (e) { fallbackCopy(text); }
@@ -614,9 +731,13 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     // test/diagnostic hooks (read-only views of the lab; they cannot reach the game's save)
     debug: {
       state: () => L && { screen: L.screen, preset: L.s && L.s.preset.id, seed: L.s && L.s.seed, status: L.s && L.s.st.status, request: L.s && L.s.st.request && { actor: L.s.st.request.actor, slot: L.s.st.request.slot, t: L.s.st.request.t, extra: L.s.st.request.extra, used: L.s.st.request.used, canEnd: L.s.st.request.canEnd, complete: L.s.st.request.complete },
-        playing: !!L.playing, beats: L.beats ? L.beats.length : 0, beatAt: L.beatAt, sheet: !!L.sheet, sel: L.sel && { action: L.sel.action, targets: L.sel.targets }, log: L.log.length, listeners: L.listeners.length, speed: L.speed, auto: L.s && L.s.auto, chain: L.chain && { length: L.chain.length, left: L.chain.left, last: L.chain.last } },
+        playing: !!L.playing, beats: L.beats ? L.beats.length : 0, beatAt: L.beatAt, sheet: !!L.sheet, pick: L.pick, prep: L.prep && { action: L.prep.action, targets: L.prep.targets.slice() }, hint: L.hint || '', sel: L.prep && { action: L.prep.action, targets: L.prep.targets.slice() }, log: L.log.length, listeners: L.listeners.length, speed: L.speed, auto: L.s && L.s.auto, chain: L.chain && { length: L.chain.length, left: L.chain.left, last: L.chain.last } },
       start: (p, seed) => L && start(p, seed), decide: d => L && !L.playing && L.s && L.s.st.status === 'decision' && (submit(d), true), view: () => L && L.s && L.s.battle.view(), skip: () => L && L.playing && skipPlayback(), fingerprint: () => L && L.s && L.s.battle.fingerprint(), record: () => L && L.s && L.s.battle.record(),
       determinism: () => L && M().determinism(window.CombatLabExpected), tip: () => Tip.state(),
+      options: () => L && L.s && L.s.st.status === 'decision' ? L.s.st.request.options.map(o => ({ action: o.action, legal: o.legal, reason: o.reason || null, targets: o.targets.map(t => t.slice()), cooldownUntil: o.cooldownUntil == null ? null : o.cooldownUntil })) : [],
+      shown: id => L && L.disp && L.disp[id] ? Object.assign({}, L.disp[id]) : null, forecast: () => L && L.tl ? L.tl.map(x => Object.assign({}, x)) : [], now: () => L && L.view ? L.view.t : null,
+      rng: () => L && L.s ? JSON.stringify(L.s.battle._ctx.rng.state()) : null, stripHtml: (tl, now, cur) => L && L.s ? stripHtml(tl, now, cur, false) : '',
+      states: () => L ? Object.fromEntries([...L.root.querySelectorAll('.clab-act')].map(b => [b.dataset.k, b.dataset.state])) : {},
       mode: () => L && L.mode, setMode: k => L && setMode(k), bv: () => L && L.bv && L.bv.stats(), bvFeedback: () => L && L.bv ? L.bv.feedback() : [], fx: () => L && L.fx && JSON.parse(JSON.stringify(L.fx)), costumes: () => L && L.costumes, segments: () => L && L.segs ? L.segs.length : 0, curActor: () => L && L.curActor, measures: () => L && L.measures.slice(), logTail: n => L && L.log.slice(-(n || 20)),
     },
   };

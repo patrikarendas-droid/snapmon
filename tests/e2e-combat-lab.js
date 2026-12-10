@@ -39,6 +39,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     return { ctx, page, cdp };
   }
   const st = page => page.evaluate(() => window.CombatLab && window.CombatLab.debug.state());
+  // 2026-12-10 (V03–V05): target first, then tap an ability twice (prepare, use); a double tap on a monster inspects it
+  const dbl = async (page, sel) => { await page.tap(sel); await page.tap(sel); };
   const back = page => page.evaluate(() => window.SnapmonNav.back());
   const shot = (page, name) => page.screenshot({ path: path.join(outDir, name + '.png') });
   const waitIdle = page => page.waitForFunction(() => { const s = window.CombatLab.debug.state(); return s && !s.playing; }, null, { timeout: 30000 });
@@ -90,15 +92,19 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       ms: (document.querySelector('#clabSlot-main') || {}).textContent, qs: (document.querySelector('#clabSlot-quick') || {}).textContent, skip: !!document.querySelector('[data-c="skipBonus"]'), end: !!document.querySelector('#clab [data-c="endTurn"]'), txt: document.querySelector('#clabDock').innerText }));
     ok(s.request.slot === 'turn' && d.main && d.quick && d.ms === 'Available' && d.qs === 'Available' && !d.skip && d.end && !/bonus/i.test(d.txt), `one dock with "Main Actions" and "Quick Actions" side by side from the start (both Available); no Skip-bonus step, End turn present (disabled until the Main Action), no "bonus" wording`); }
   const acts = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-act')].map(b => ({ k: b.dataset.k, dis: !!b.dataset.off, txt: b.innerText })));
-  ok(acts.length >= 4 && acts.some(a => a.k === 'basic' && /free/.test(a.txt)) && acts.some(a => /Energy/.test(a.txt)) && acts.filter(a => a.dis).every(a => /Energy|cooldown|silenced|no target/.test(a.txt)), 'the dock lists the legal actions with Energy cost; unavailable ones are disabled with the reason');
+  ok(acts.length >= 4 && acts.some(a => a.k === 'basic' && /free/.test(a.txt)) && acts.some(a => /Energy/.test(a.txt)) && acts.filter(a => a.dis).every(a => /Energy|recharging|Silenced|No legal target/i.test(a.txt)), 'the dock lists the legal actions with Energy cost; unavailable ones are disabled with the reason');
+  // 2026-12-10 (V03–V05, owner-approved): replaces "choose action → highlighted targets → Confirm"
   await page.tap('#clab .clab-act[data-k="basic"]');
-  const tg = await page.evaluate(() => ({ hl: [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id), why: document.querySelector('#clabDock').innerText }));
-  ok(tg.hl.length === 2 && tg.hl.every(id => id[0] === 'B') && /Target: one enemy/.test(tg.why) && /\+2 Energy/.test(tg.why), `choosing Basic attack highlights the legal targets (${tg.hl}) and explains the action`);
-  ok(await page.evaluate(() => document.querySelector('#clab [data-c="confirm"]').disabled), 'Confirm stays disabled until a target is chosen');
+  let h0 = await st(page);
+  ok(!h0.playing && !h0.prep && /Select a target first/.test(h0.hint) && !h0.request.used.main, 'target first: tapping Basic attack with no selection only says "Select a target first" (nothing prepared or executed)');
+  const tg = { hl: await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'basic').targets.map(t => t[0])) };
+  ok(tg.hl.length === 2 && tg.hl.every(id => id[0] === 'B') && /Single enemy/.test((await page.evaluate(() => window.CombatLab.debug.state())) && await page.evaluate(() => window.CombatLabModel.brief('basic').header)), `Basic attack: the engine's legal single-enemy targets (${tg.hl}); its concise description says "Single enemy"`);
   await page.tap(`#clab-${tg.hl[1]}`);
-  ok((await st(page)).sel.targets[0] === tg.hl[1], 'tapping a highlighted combatant card selects it as the target');
+  ok((await st(page)).pick === tg.hl[1] && (await page.evaluate(() => window.CombatLab.debug.states())).basic === 'eligible' && await page.evaluate(id => document.getElementById('clab-' + id).classList.contains('cbl-pick'), tg.hl[1]), 'a single tap on the enemy card selects it at once (cyan ⌖); Basic attack turns eligible (yellow)');
+  await page.tap('#clab .clab-act[data-k="basic"]');
+  ok((await page.evaluate(() => window.CombatLab.debug.states())).basic === 'prep' && /Tap again to use/.test(await page.textContent('#clab .clab-act[data-k="basic"]')) && !(await st(page)).playing, 'the first tap prepares it (green, "Tap again to use"); nothing is executed yet');
   await shot(page, 'target-412');
-  await page.tap('#clab [data-c="confirm"]');
+  await page.tap('#clab .clab-act[data-k="basic"]');
   s = await st(page);
   ok(s.playing && s.beats > 0, `the decision resolves and playback starts (${s.beats} beats)`);
   await page.tap('#clab [data-c="speed"][data-k="4"]');
@@ -108,9 +114,9 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   const after = await page.evaluate(() => ({ log: [...document.querySelectorAll('#clabLog div')].map(d => d.className.replace(/^cbl-/, '')), tl: document.querySelectorAll('#clabTL span').length, chain: document.querySelector('#clabChain').innerText }));
   ok(after.log.includes('turn') && after.log.includes('attack') && (after.log.includes('hit') || after.log.includes('crit')) && after.log.includes('damage'), 'the log shows turns, attacks, hits and damage as distinct classes');
   ok(after.tl >= 5 && /Team A/.test(after.chain) && /Team B/.test(after.chain), `timeline (${after.tl} upcoming turns) and Chain Capacity panel (both teams) are shown`);
-  // inspection sheet + Back
-  await page.tap('#clab-B1');
-  ok(await page.evaluate(() => !!document.querySelector('#clabSheet') && /Effects/.test(document.querySelector('#clabSheet').innerText) && /Actions/.test(document.querySelector('#clabSheet').innerText)), 'tapping a combatant (no target choice pending) opens its inspection sheet (effects, shields, resources, actions)');
+  // inspection sheet + Back (2026-12-10: a DOUBLE tap inspects; a single tap selects)
+  await dbl(page, '#clab-B1');
+  ok(await page.evaluate(() => !!document.querySelector('#clabSheet') && /Effects/.test(document.querySelector('#clabSheet').innerText) && /Actions/.test(document.querySelector('#clabSheet').innerText)), 'double-tapping a combatant opens its inspection sheet (effects, shields, resources, actions)');
   ok(await back(page) === 'handled' && !(await st(page)).sheet, 'Back closes the sheet');
 
   /* ===== 2b. flexible order + MANDATORY End Turn by TAPS (D-046, D-050) ===== */
@@ -120,17 +126,17 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       return { ms: (document.querySelector('#clabSlot-main') || {}).textContent, qs: (document.querySelector('#clabSlot-quick') || {}).textContent, end: !!end, endOn: !!end && !end.disabled, bar: (document.querySelector('#clabTurnbar') || {}).textContent || '',
         heavy: b('lab.heavy'), strike: b('lab.strike'), jab: b('lab.jab'), spark: b('lab.spark'), basic: b('basic'), quickVisible: !!document.querySelector('#clab .clab-slot[data-slot="quick"]') }; });
     const energy = id => page.evaluate(id => window.CombatLab.debug.view().actors.find(a => a.id === id).energy, id);
-    const tapAct = async (k, tgt) => {
-      await page.tap(`#clab .clab-act[data-k="${k}"]`);
-      const need = await page.evaluate(() => !!document.querySelector('#clab [data-c="confirm"][disabled]'));
-      if (need) { const t = tgt || await page.evaluate(() => document.querySelector('#clab .clab-c.cbl-tgt').dataset.id); await page.evaluate(id => document.getElementById('clab-' + id).scrollIntoView({ block: 'center' }), t); await page.tap('#clab-' + t); }
-      await page.tap('#clab [data-c="confirm"]'); await skipAll(page);
+    const tapAct = async (k, tgt) => { // 2026-12-10: select the target (if the action has one), then tap the ability twice
+      const o = await page.evaluate(k => window.CombatLab.debug.options().find(x => x.action === k), k);
+      if (o.targets.length && o.targets[0].length === 1) { const t = tgt && o.targets.some(v => v[0] === tgt) ? tgt : o.targets[0][0];
+        if ((await st(page)).pick !== t) { await page.evaluate(id => document.getElementById('clab-' + id).scrollIntoView({ block: 'center' }), t); await page.tap('#clab-' + t); } }
+      await page.tap(`#clab .clab-act[data-k="${k}"]`); await page.tap(`#clab .clab-act[data-k="${k}"]`); await skipAll(page);
     };
     const tapEnd = async () => { await page.tap('#clab [data-c="endTurn"]'); await skipAll(page); };
     const fresh = (x, id) => x.status === 'decision' && x.request.actor === id && !x.request.used.main && !x.request.used.quick;
     const toActor = async id => { for (let i = 0; i < 30; i++) { const x = await st(page); if (x.status !== 'decision' || fresh(x, id)) return x; if (x.request.used.main) await tapEnd(); else await tapAct('basic'); } return st(page); };
     let x = await toActor('A1'); const t1 = x.request.t; let d = await dock();
-    ok(await energy('A1') === 5 && d.end && !d.endOn && /choose the Main Action/.test(d.bar), 'turn 1: End turn is visible but DISABLED before the Main Action; the turn bar names the combatant');
+    ok(await energy('A1') === 5 && d.end && !d.endOn && /select a target/.test(d.bar) && /^Striker/.test(d.bar), 'turn 1: End turn is visible but DISABLED before the Main Action; the turn bar names the combatant (2026-12-10: and says to select a target first)');
     await tapAct('lab.heavy', 'B1');
     x = await st(page); d = await dock();
     ok(x.request.actor === 'A1' && x.request.t === t1 && x.request.complete && d.endOn && /turn complete/.test(d.bar) && await energy('A1') === 0, 'Main heavy → Energy 0, no Quick Action affordable → the turn does NOT advance: "turn complete", End turn enabled (D-050)');
@@ -145,7 +151,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     ok(x.request.actor === 'A2' && x.request.t === tA2 && x.request.complete && d.endOn && d.ms === 'Used this turn' && d.qs === 'Used this turn', 'Main → Quick: both slots used → the turn waits for End turn (both categories stay visible as used)');
     await tapEnd();
     x = await toActor('A1'); const t2 = x.request.t; d = await dock();
-    ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/.test(d.strike.txt) && !d.spark.dis && !d.endOn, `turn 2 (t=${t2 / 1000}): Energy 1 → strike unavailable (not enough Energy); Quick spark available; End turn disabled`);
+    ok(await energy('A1') === 1 && d.strike.dis && /not enough Energy/i.test(d.strike.txt) && !d.spark.dis && !d.endOn, `turn 2 (t=${t2 / 1000}): Energy 1 → strike unavailable (not enough Energy); Quick spark available; End turn disabled`);
     await tapAct('lab.spark');
     d = await dock(); x = await st(page);
     ok(x.request.actor === 'A1' && x.request.t === t2 && d.qs === 'Used this turn' && d.quickVisible && d.spark.dis && /used this turn/.test(d.spark.txt) && !d.strike.dis && !d.endOn, 'Quick first: spark +2 → Energy 2 → strike ENABLED; Quick shown as used; End turn still disabled (Main required)');
@@ -173,7 +179,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   { const P = await page.evaluate(() => window.CombatLabModel.PACE);
     ok(P.base === 1040 && P.fast === 340 && JSON.stringify(P.speeds) === '[0.5,1,2,4]', 'default pacing halved (520 → 1040 ms, 170 → 340 ms); speeds 0.5× / 1× / 2× / 4×');
     await page.evaluate(() => window.CombatLab.debug.start('basics', 11)); await waitIdle(page);
-    let x = await st(page); while (x.request.actor[0] !== 'A' || x.request.used.main) { if (x.request.used.main) await page.tap('#clab [data-c="endTurn"]'); else await page.tap('#clab .clab-act[data-k="basic"]'); await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); x = await st(page); }
+    let x = await st(page); while (x.request.actor[0] !== 'A' || x.request.used.main) { await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide(r.used.main ? { end: true } : { action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); }); await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); x = await st(page); }
     const me = x.request.actor, t0 = x.request.t;
     await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide({ action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); });
     const p1 = await page.evaluate(() => ({ playing: window.CombatLab.debug.state().playing, end: (b => b && b.disabled)(document.querySelector('#clab [data-c="endTurn"]')), half: !!document.querySelector('#clab [data-c="speed"][data-k="0.5"]') }));
@@ -190,8 +196,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   /* ===== 2d. effective stats, readable names, grouped timeline ===== */
   { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
     let x = await st(page); while (!(x.request.actor === 'A2' && !x.request.used.main)) { await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide(r.used.main ? { end: true } : { action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); }); await page.evaluate(() => window.CombatLab.debug.skip()); await waitIdle(page); x = await st(page); }
-    await page.tap('#clab .clab-act[data-k="lab.sharpen"]'); await page.tap('#clab [data-c="confirm"]'); await skipAll(page);
-    await page.tap('#clab-A2');
+    await page.tap('#clab-A2'); await page.tap('#clab .clab-act[data-k="lab.sharpen"]'); await page.tap('#clab .clab-act[data-k="lab.sharpen"]'); await skipAll(page); // self: select A2 itself
+    await page.waitForTimeout(350); await dbl(page, '#clab-A2');
     const sh = await page.evaluate(() => ({ stats: document.querySelector('#clabStats').innerText, txt: document.querySelector('#clabSheet').innerText }));
     ok(/Attack 125 \(\+25; base 100\)/.test(sh.stats) && /Speed 100/.test(sh.stats), `inspection shows effective Attack with base and modifier: "${sh.stats.split('\n')[0]}"`);
     ok(/Strength/.test(sh.txt) && !/\bstrength\b/.test(sh.txt.replace(/Strength/g, '')) && /not seconds/.test(sh.txt) && /ends t=/.test(sh.txt), 'effects use readable names (Strength), explain simulated time and show the end time');
@@ -257,9 +263,9 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
       window.CombatLab.debug.decide(r.request.used.main ? { end: true } : r.request.actor === 'A1' ? { action: 'lab.venom', targets: [tgt] } : { action: 'lab.zap', targets: [tgt] }); }, r);
     await skipAll(page);
   }
-  await page.tap('#clab-B1');
+  await dbl(page, '#clab-B1');
   const insp = await page.evaluate(() => document.querySelector('#clabSheet').innerText);
-  ok(/Poison/.test(insp) && /units left \(ends t=/.test(insp) && /Prism|Alchemist|Warden/.test(insp), 'inspection shows Poison/Shock (readable names) with remaining duration, end time and its source');
+  ok(/Poison/.test(insp) && /cycles? left \(ends t=/.test(insp) && /Prism|Alchemist|Warden/.test(insp) && /Remaining BASE damage|remaining BASE damage/.test(insp), 'inspection shows Poison/Shock (readable names) with remaining duration in cycles (2026-12-10), end time, its source and the exact remaining base damage');
   await shot(page, 'inspect-412'); await back(page);
 
   // Prism Circuit: mark, heal to full, strike → a long chain with live budgets, acceleration, compression and the end reason
@@ -313,11 +319,12 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
 
   /* ===== 5. Back order, teardown, save isolation ===== */
   await page.evaluate(() => window.CombatLab.debug.start('basics', 9)); await waitIdle(page);
-  await page.tap('#clab .clab-act[data-k="basic"]');
+  await page.tap('#clab-B1'); await page.tap('#clab .clab-act[data-k="basic"]'); // a PREPARED action (2026-12-10: replaces the pending target choice)
+  const b0 = (await st(page)).prep;
   const b1 = await back(page), s1 = await st(page);
   const b2 = await back(page), s2 = await st(page);
   const b3 = await back(page);
-  ok(b1 === 'handled' && !s1.sel && s1.screen === 'battle' && b2 === 'handled' && s2.screen === 'chooser' && b3 === 'handled' && !(await page.evaluate(() => window.CombatLab.isOpen())), 'Back: target choice → battle → presets → leaves the lab (never "exit")');
+  ok(b0 && b1 === 'handled' && !s1.prep && s1.pick === 'B1' && s1.screen === 'battle' && b2 === 'handled' && s2.screen === 'chooser' && b3 === 'handled' && !(await page.evaluate(() => window.CombatLab.isOpen())), 'Back: prepared action (cancelled, the selection stays) → battle → presets → leaves the lab (never "exit")');
   ok(await page.evaluate(() => !!document.querySelector('#sheet').innerHTML), 'leaving the lab returns to Settings');
   ok(await page.evaluate(() => !document.getElementById('clab') && !document.getElementById('clab-style')) && await page.evaluate(() => window.__ls) === ls0, 'teardown: no lab layer, no lab style, no leftover window/document listeners');
   { const snap1 = await page.evaluate(SNAP); const A = JSON.parse(snap0), B = JSON.parse(snap1);
@@ -339,11 +346,10 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     ok(lay.over.length === 0 && lay.docW <= vp.width, `${vp.width} px: nothing overflows horizontally (${JSON.stringify(lay.over)})`);
     ok(lay.dockIn && lay.dense && lay.foes === 15 && lay.scrolled > 0, `${vp.width} px: the action dock stays in the viewport; 15 foes in a dense grid; the battle area scrolls`);
     await shot(page, `swarm-${vp.width}`);
-    await page.tap('#clab .clab-act[data-k="lab.strike"]').catch(() => page.tap('#clab .clab-act[data-k="basic"]'));
-    const tgts = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id));
+    const tgts = await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'lab.strike').targets.map(t => t[0]));
     await page.evaluate(id => document.getElementById('clab-' + id).scrollIntoView(), tgts[tgts.length - 1]);
     await page.tap('#clab-' + tgts[tgts.length - 1]);
-    ok((await st(page)).sel && (await st(page)).sel.targets && (await st(page)).sel.targets[0] === tgts[tgts.length - 1], `${vp.width} px: the last of 15 foes can be scrolled to and tapped as the target`);
+    ok((await st(page)).pick === tgts[tgts.length - 1] && (await page.evaluate(() => window.CombatLab.debug.states()))['lab.strike'] === 'eligible', `${vp.width} px: the last of 15 foes can be scrolled to and tapped as the target (Strike becomes eligible)`);
     await shot(page, `swarm-target-${vp.width}`);
     await ctx.close();
   }

@@ -114,6 +114,21 @@ const varDraws = b => b._ctx.rng.state().counters.variance || 0;
   eq(amounts, vs.map(v => rhu(30000n * BigInt(v), 1000n * 10000n)), 'Regeneration: each tick rolls once; heal + overheal = the rolled amount');
   ok(!dmgOn(ev, 'B1').some(e => e.variance_bp != null), 'the lab fixture damage packet (exact raw) never rolls'); }
 
+/* ---------- 4b. D-068 (owner, 2026-12-10): healing a percentage of MISSING HP is exact — no roll, no draw ---------- */
+{ // B1 600 HP takes 300 (fixture packet, exact) → 300 missing; heal 50 % of missing = 150 exactly
+  const { b, ev } = lab([{ at: 5, op: 'damage', actor: 'B1', owner: 'A1', raw_milli: 450000 }, opsAt(10, 'B2', 'B1', [{ op: 'heal_missing', bp: 5000, to: 'target' }])], { until: 50, seed: 71, actors: { B1: { stats: { speed: 1, hp: 600 } } } });
+  const d = dmgOn(ev, 'B1')[0], h = ev.find(e => e.type === 'heal' && e.target === 'B1');
+  ok(d.actual === 300 && h && h.actual === 150 && h.variance_bp == null && varDraws(b) === 0, 'missing 300 HP × 50 % = 150 exactly; no variance multiplier, no draw (was ±15 % in build 39)'); }
+{ // normal healing modifiers still apply: Decay 70 % → 150 × 0.7 = 105; a second call heals 50 % of what is still missing
+  const { b, ev } = lab([{ at: 5, op: 'damage', actor: 'B1', owner: 'A1', raw_milli: 450000 }, st(6, 'B1', 'decay', 'A1'), opsAt(10, 'B2', 'B1', [{ op: 'heal_missing', bp: 5000, to: 'target' }, { op: 'heal_missing', bp: 5000, to: 'target' }])], { until: 50, seed: 72, actors: { B1: { stats: { speed: 1, hp: 600 } } } });
+  const hs = ev.filter(e => e.type === 'heal' && e.target === 'B1').map(e => e.actual);
+  eq(hs, [rhu(150000n * BigInt(P0.buffs.decay_heal_mult_bp), 1000n * 10000n), rhu(BigInt(Math.floor((300 - 105) * 5000 / 10000) * 1000) * BigInt(P0.buffs.decay_heal_mult_bp), 1000n * 10000n)], 'Decay 70 %: 150 → 105; then 50 % of the 195 still missing = 97 → 68 (modifiers and rounding as before, still exact)');
+  ok(varDraws(b) === 0, 'still no draw'); }
+{ // at full HP: 0 missing → nothing healed, no event, no draw; authored coefficient heals still roll
+  const { b, ev } = lab([opsAt(10, 'B2', 'B1', [{ op: 'heal_missing', bp: 5000, to: 'target' }]), opsAt(20, 'A1', null, [{ op: 'heal', coef_pm: 1000, to: 'self' }])], { until: 50, seed: 73 });
+  ok(!ev.some(e => (e.type === 'heal' || e.type === 'overheal') && e.target === 'B1') && varDraws(b) === 1 && ev.find(e => e.type === 'overheal' && e.target === 'A1').variance_bp === mults(73, 1, RH)[0],
+    'full HP: heal_missing heals nothing and draws nothing; the authored heal right after uses the FIRST variance draw'); }
+
 /* ---------- 5. excluded derived amounts: reflection, lifesteal, detonation, event-field amounts ---------- */
 { const { ev } = lab([st(5, 'B1', 'reflect', 'B1'), opsAt(10, 'A1', 'B1', [{ op: 'attack', hits: [{ basic: true }] }])], { until: 50, seed: 41 });
   const r = ev.find(e => e.type === 'damage' && e.source === 'reflected'), d = dmgOn(ev, 'B1')[0];

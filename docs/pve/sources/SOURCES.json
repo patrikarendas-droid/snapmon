@@ -77,6 +77,13 @@
       "bytes": 19630,
       "description": "Owner Build 38 targeted combat refinement brief (partial Build 38 playtest): universal damage/healing variance ±15 % (approved), per-owner tick packets and carried-finite additivity (recommended interpretations for review), V02 sequential multi-hit presentation (approved), fail-closed documentation safeguard (D-064–D-067)",
       "origin": "owner upload in the Claude Code session, 2026-12-09 (session upload 45909fcf-SnapMon_Build38_Combat_Refinement_2026-12-09.txt; byte-identical copy)"
+    },
+    {
+      "file": "Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt",
+      "sha256": "772a327bf2c8605b69c4068dc18911a9388413475532846f1f412cc34105d0b7",
+      "bytes": 29452,
+      "description": "Owner-approved Build 39 combat UI, tooltip and combat-cycle refinement brief: confirmations of D-065/D-066, exact missing-HP healing, V03–V11 (target-first two-tap interaction, concise tooltips, exact inspection, Help, Combat Cycles, potency tiers, cooldown bar, pinned turn strip), permanent player-experience principles (D-068–D-075)",
+      "origin": "owner upload in the Claude Code session, 2026-12-10 (session upload 8bc9951c-SnapMon_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt; byte-identical copy)"
     }
   ],
   "related": {

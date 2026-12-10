@@ -350,7 +350,7 @@
       }
       case 'status': return `${effectText(o.kind, P, o)}${o.to && o.to !== 'target' ? ' (on ' + to + ')' : ''}`;
       case 'heal': return `Heals ${to} for ${ofAtk(mag)}; healing above max HP is overheal (it can trigger reactions). ${o.field ? 'The amount comes from a resolved event: exact, no roll.' : varies(P, 'heal', mag, 'The heal')}`;
-      case 'heal_missing': return `Heals ${to} for ${pct(o.bp)} of missing HP; the heal rolls ×${pct(10000 - P.variance.heal_bp)}–${pct(10000 + P.variance.heal_bp)}.`;
+      case 'heal_missing': return `Heals ${to} for ${pct(o.bp)} of missing HP — exact: no variance roll (healing modifiers, the HP cap and rounding still apply).`;
       case 'shield': return `Gives ${to} ${ofAtk(mag)} Shield points: they absorb damage before HP (total cap ${pct(P.protection.shield_cap_hp_bp)} of max HP; each grant lasts ${units(P.protection.shield_lifetime)}).`;
       case 'barrier': return effectText('barrier', P, o);
       case 'damage': return `Deals ${ofAtk(mag)} ${o.type || 'physical'} non-direct damage to ${to} (no accuracy roll, no crit). ${o.field ? 'The amount comes from a resolved event: exact, no roll.' : varies(P, 'damage', mag, 'The packet')}`;
@@ -419,14 +419,24 @@
   // tooltip: { title, lines[] } for kind action | effect | passive | stat | resource | energy | shield
   function tip(kind, key, actor, ctx) {
     const P = P_(ctx && ctx.profile), now = ctx && ctx.t != null ? ctx.t : 0;
-    if (kind === 'action') {
+    if (kind === 'action') { // concise, player-facing (D-069): no cooldown, no generic boilerplate
+      const b = brief(key, ctx && ctx.profile); if (!b) return null;
+      const o = ctx && ctx.option;
+      const why = o && !o.legal ? ({ energy: 'not enough Energy', cooldown: 'still recharging', silenced: 'silenced', no_target: 'no legal target', slot_used: 'that slot was already used this turn' }[o.reason] || o.reason) : null;
+      return { title: b.title, lines: [b.header, b.cost, b.text, ...b.footers, why ? 'Unavailable now: ' + why + '.' : ''].filter(Boolean) };
+    }
+    if (kind === 'effect') { // concise chip window: what it does + remaining cycles (exact numbers: inspection)
+      const e = key, t = potencyTier(e.kind, P, {});
+      return { title: human(e.kind), lines: [effectBrief(e.kind, P, { bp: e.bp || undefined, type: e.type }), effectLive(e, now), 'Double-tap the monster for exact numbers.'].filter(Boolean) };
+    }
+    if (kind === 'actionFull') {
       const dsc = describeAction(key, ctx && ctx.profile); if (!dsc) return null;
       const o = ctx && ctx.option;
       const why = o && !o.legal ? ({ energy: 'not enough Energy', cooldown: 'on cooldown', silenced: 'silenced', no_target: 'no legal target', slot_used: 'that slot was already used this turn' }[o.reason] || o.reason) : null;
       return { title: dsc.title, lines: [dsc.header, ...dsc.lines, ...dsc.restrictions,
         o ? (o.legal ? 'Available now.' : 'Unavailable now: ' + why + (o.cooldownUntil && o.cooldownUntil > now ? ' (ready at t=' + (o.cooldownUntil / 1000) + ')' : '') + '.') : '', TIME_NOTE].filter(Boolean) };
     }
-    if (kind === 'effect') {
+    if (kind === 'effectFull') {
       const e = key, left = e.expiresAt == null ? 'until consumed / depleted' : ((e.expiresAt - now) / 1000) + ' units left (ends t=' + (e.expiresAt / 1000) + ')';
       const detail = [e.stacks ? e.stacks + ' stacks' : '', e.pool ? 'pool ' + e.pool : '', e.potency && e.kind !== 'poison' ? (e.potency / 1000) + ' raw per tick' : '', e.pulses ? e.pulses + ' pulses' : '', e.bp ? pct(e.bp) : '', e.charges != null ? e.charges + ' charges' : '', e.type ? e.type : ''].filter(Boolean).join(' · ');
       const coh = e.cohorts && e.cohorts.length > 1 ? 'Stacks by expiry: ' + e.cohorts.map(c => `${c.stacks} until t=${c.expiresAt / 1000}`).join(', ') : '';
@@ -448,6 +458,216 @@
     if (kind === 'resource') return { title: RES_INFO[key] || human(key), lines: [`${actor.resources[key] || 0} of ${P.resources.cap}. A lab resource gained and spent by specific abilities; overflow above the cap is lost.`] };
     return null;
   }
+  /* ================= PLAYER-FACING LAYER (Build 39 refinement, D-069…D-074) =================
+     Three layers (permanent philosophy, D-071): WHAT does it do (concise hold tooltip: brief / effectBrief), WHAT is
+     happening now (inspection: inspectLines from the engine's read-only projection), HOW exactly does it work (Help +
+     the detailed reference describeAction / effectText). One data-driven source for both views; numbers come from the
+     action definitions, the profile and effects.defaults — never from a second table. */
+  // Combat Cycle (D-073): exactly 100 simulated time units = the time an unmodified Speed 100 combatant needs to fill its
+  // gauge from zero. Presentation only: no engine time changes.
+  const CYCLE_UNITS = 100;
+  function cyc(u) {
+    const n = u / CYCLE_UNITS;
+    if (n === 0.5) return 'half a cycle';
+    if (n === 0.25) return 'a quarter of a cycle';
+    return `${fmtNum(+n.toFixed(3))} cycle${n === 1 ? '' : 's'}`;
+  }
+  const everyTick = P => P.statuses.tick_interval === CYCLE_UNITS ? 'every cycle' : `every ${cyc(P.statuses.tick_interval)}`;
+  const PCT = bp => fmtNum(bp / 100) + '%', PM = pm => fmtNum(pm / 10) + '%'; // concise style: "60%"
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const TYPE = t => cap(String(t || 'physical'));
+  // provisional potency classification of periodic effects (D-072): PRESENTATION bands on the AUTHORED base coefficient
+  // (per mille of the scaling stat), not on current Attack, buffs, RNG or accumulated totals. NOT balance; P0 values are
+  // unchanged. Metric per kind: Burn per tick, Poison per stack per tick, Shock per tick (pulses × pulse), Bleed initial
+  // wound pool, Regeneration per tick. cuts = lower bounds of Medium / High / Extreme.
+  const POTENCY_BANDS = {
+    burn: { metric: 'per tick', cuts: [150, 350, 600] },
+    poison: { metric: 'per stack per tick', cuts: [60, 150, 250] },
+    shock: { metric: 'per tick (pulses × pulse)', cuts: [150, 350, 600] },
+    bleed: { metric: 'initial wound pool', cuts: [200, 500, 900] },
+    regen: { metric: 'per tick', cuts: [150, 350, 600] },
+  };
+  const TIERS = ['Low', 'Medium', 'High', 'Extreme'];
+  function potencyTier(kind, P, o) {
+    const B = POTENCY_BANDS[kind]; if (!B) return null; o = o || {};
+    const ST = P.statuses, base = o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : ST[kind].coef_pm;
+    if (base == null) return null; // dynamic or unknown potency: no invented tier
+    const v = kind === 'shock' ? base * (o.pulses || ST.shock.pulses) : base;
+    return { tier: TIERS[B.cuts.filter(c => v >= c).length], value: v, metric: B.metric };
+  }
+  // what a named effect does, in one sentence (footer of the concise tooltip; also the start of a status chip window)
+  function effectBrief(kind, P, o) {
+    o = o || {}; const D = defaultsOf(P), bp = o.bp != null ? o.bp : D.bp(kind), CT = P.controls, PR = P.protection, ST = P.statuses, ev = everyTick(P);
+    const B = {
+      burn: `Deals Fire damage ${ev}. A stronger Burn replaces a weaker one; converted Burn damage adds to it.`,
+      poison: `Deals Toxic damage ${ev}. Additional stacks increase its damage (up to ${ST.poison.max_stacks}).`,
+      bleed: `Deals its whole wound as Physical damage ${ev}, then the wound halves until it closes.`,
+      shock: `Deals ${ST.shock.pulses} separate Electric pulses ${ev}.`,
+      regen: `Heals ${ev}, even at full HP.`,
+      strength: `+${PCT(bp)} Attack.`, fortification: `+${PCT(bp)} Defense.`, precision: `+${PCT(bp)} hit chance.`, focus: `+${PCT(bp)} critical-hit chance.`,
+      evasion: `+${PCT(bp)} chance to avoid direct hits.`, guard: `Takes ${PCT(bp)} less direct damage (not damage over time).`,
+      haste: `Its turn gauge fills ${PCT(bp)} faster.`, chill: `Its turn gauge fills ${PCT(Math.abs(bp))} slower; progress already made is kept.`,
+      reflect: `Returns ${PCT(bp)} of the direct damage it takes to the attacker.`, resist: `Takes ${PCT(bp)} less damage of that type.`,
+      vulnerability: `Takes ${PCT(bp)} more damage from every source.`, exposure: `Damage over time applied to it is ${PCT(bp)} stronger.`,
+      decay: `Healing it receives is reduced to ${PCT(bp)}.`, corrosion: `Its Shield is used up ${fmtNum(bp / 10000)}× as fast.`,
+      empowerment: `Its next landed hit deals an extra ${PM(bp)} of Attack.`, predictive: 'Its next paid reaction costs 1 less Chain Capacity.',
+      gauge_lock: 'Its turn gauge cannot be delayed.', interception: 'The protector takes the next direct hit aimed at it.',
+      barrier: 'Each charge blocks one whole direct hit.', hunt: 'A mark: some abilities and passives react to marked targets.',
+      target: 'A mark: some abilities and passives react to marked targets.', stun: 'Skips its next normal turn.',
+      freeze: 'Its turn gauge stops, keeping its progress, then resumes.', silence: 'Can only use Basic attack.',
+      taunt: 'Its single-target attacks must target the taunter.',
+    }[kind];
+    return B ? `${human(kind)}: ${B}` : `${human(kind)}: see the full reference.`;
+  }
+  // concise status application phrase (verb-less object: "Medium Burn for 3 cycles")
+  function statusPhrase(o, P, self) {
+    const D = defaultsOf(P), CT = P.controls, PR = P.protection, k = o.kind, dur = o.duration != null ? o.duration : D.duration(k), t = potencyTier(k, P, o);
+    const it = self ? 'itself' : 'the target';
+    if (k === 'stun') return self ? 'stuns itself' : 'stuns the target (it skips its next normal turn)';
+    if (k === 'bleed') return `inflicts a ${t ? t.tier + ' ' : ''}Bleed on ${it}`;
+    if (k === 'taunt') { const n = o.charges || CT.taunt_charges; return `taunts the target: its next ${n === 1 ? 'single-target attack' : n + ' single-target attacks'} within ${cyc(dur)} must target the user`; }
+    if (k === 'barrier') { const n = o.charges || 1; return n === 1 ? `lets ${it} block the next direct hit within ${cyc(dur)}` : `gives ${it} ${n} Barrier charges for ${cyc(dur)}`; }
+    if (k === 'interception') return `protects the target: the user takes the next direct hit on it within ${cyc(dur)}`;
+    if (k === 'empowerment') return `empowers ${self ? 'its' : "the target's"} next landed hit within ${cyc(dur)} (+${PM(o.bp != null ? o.bp : D.bp(k))} of Attack${o.type ? ' as ' + TYPE(o.type) : ''})`;
+    if (k === 'predictive') return `makes ${self ? 'its' : "the target's"} next paid reaction within ${cyc(dur)} cost 1 less Chain Capacity`;
+    const stacks = o.stacks > 1 ? ` (${o.stacks} stacks)` : '';
+    const good = !KINDS_HARM[k];
+    return `${good ? (self ? 'grants itself' : 'grants the target') : (self ? 'applies to itself' : 'applies')} ${t ? t.tier + ' ' : ''}${human(k)}${stacks} for ${cyc(dur)}`;
+  }
+  const KINDS_HARM = { burn: 1, poison: 1, bleed: 1, shock: 1, vulnerability: 1, exposure: 1, chill: 1, decay: 1, corrosion: 1, hunt: 1, target: 1, stun: 1, freeze: 1, silence: 1, taunt: 1 };
+  const TIMES = n => n === 2 ? 'twice' : n === 3 ? 'three times' : n + ' times';
+  const TCAT = { enemy: 'Single enemy', enemy_all: 'All enemies', self: 'Self', ally: 'Single ally', team: 'Single ally or self', none: 'No target' };
+  const WHO = (to, d) => ({ target: d.target === 'self' ? 'itself' : 'the target', self: 'itself', all_enemies: 'every enemy', all_allies: 'every teammate', lowest_enemy: 'the weakest enemy', other_enemy: 'another enemy', attacker: 'the attacker', victim: 'the victim' }[to || 'target'] || (to || 'the target'));
+  const POSS = (to, d) => { const w = WHO(to, d); return w === 'itself' ? 'its own' : w + "'s"; };
+  // ONE op → one concise sentence; unknown ops are flagged (unknownOps) and described truthfully, never omitted
+  function opBrief(o, P, d, flags) {
+    const mag = o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : null, self = (o.to || 'target') === 'self' || (d.target === 'self' && (o.to || 'target') === 'target');
+    switch (o.op) {
+      case 'attack': {
+        const hs = o.hits.map(h => ({ pm: h.coef_pm != null ? h.coef_pm : h.basic ? P.basic_attack.coef_pm : P.magnitudes_pm[h.magnitude], type: h.basic ? P.basic_attack.damage_type : h.type, pen: h.pen_bp || 0, stat: h.stat === 'defense' ? 'Defense' : 'Attack' }));
+        const aoe = d.target === 'enemy_all', who = aoe ? 'every enemy' : 'the target', same = hs.every(h => h.pm === hs[0].pm && h.type === hs[0].type && h.pen === hs[0].pen && h.stat === hs[0].stat);
+        const pen = h => h.pen ? `, ignoring ${PCT(h.pen)} of ${aoe ? 'their' : "the target's"} Defense` : '';
+        let s = hs.length === 1 ? `Deals ${PM(hs[0].pm)} of ${hs[0].stat} as ${TYPE(hs[0].type)} damage${aoe ? ' to every enemy' : ''}${pen(hs[0])}.`
+          : same ? `Strikes ${who} ${TIMES(hs.length)}, dealing ${PM(hs[0].pm)} of ${hs[0].stat} as ${TYPE(hs[0].type)} damage with each hit${pen(hs[0])}.`
+          : `Strikes ${who} ${TIMES(hs.length)}: ${hs.map((h, i) => `hit ${i + 1} deals ${PM(h.pm)} of ${h.stat} as ${TYPE(h.type)} damage${pen(h)}`).join('; ')}.`;
+        const on = (o.on_hit || []).map(x => opBrief(Object.assign({ to: 'target' }, x), P, Object.assign({}, d, { target: 'enemy' }), flags).replace(/\.$/, '')).map(x => x.charAt(0).toLowerCase() + x.slice(1));
+        if (on.length) s += hs.length === 1 && !aoe ? ` If it lands, it ${on.join(' and ')}.` : ` Each landed hit ${on.join(' and ')}.`;
+        if (d.basic) s += ` Grants +${P.energy.basic_attack_gain} Energy.`;
+        return s;
+      }
+      case 'status': return cap(statusPhrase(o, P, self)) + '.';
+      case 'barrier': return cap(statusPhrase(Object.assign({ kind: 'barrier', duration: P.protection.barrier_duration }, o), P, self)) + '.';
+      case 'heal': return o.field ? `Heals ${WHO(o.to, d)} by an amount taken from the triggering event.` : `Heals ${WHO(o.to, d)} for ${PM(mag)} of Attack.`;
+      case 'heal_missing': return `Heals ${WHO(o.to, d)} for ${PCT(o.bp)} of ${self ? 'its' : 'their'} missing HP.`;
+      case 'shield': return `Gives ${WHO(o.to, d)} a Shield of ${PM(mag)} of Attack for ${cyc(P.protection.shield_lifetime)}.`;
+      case 'damage': return o.field ? `Deals damage taken from the triggering event to ${WHO(o.to, d)}.` : `Deals ${PM(mag)} of Attack as ${TYPE(o.type)} damage to ${WHO(o.to, d)}.`;
+      case 'recoil': return `The user takes ${PM(mag)} of Attack as ${TYPE(o.type)} recoil damage.`;
+      case 'call_basic': return 'Another teammate immediately makes a Basic attack on the same target.';
+      case 'detonate': return `Consumes ${POSS(o.to, d)} ${human(o.kind)} and deals ${PCT(o.bp || 10000)} of its remaining base damage at once.`;
+      case 'convert': return `Consumes ${POSS(o.to, d)} ${human(o.kind)}, converting ${PCT(o.ratio_bp || P.statuses.convert_ratio_bp)} of its remaining base damage into ${human(o.into)} over ${cyc(P.statuses.convert_ticks * P.statuses.tick_interval)}. Adds to any existing ${human(o.into)}.`;
+      case 'copy': { const n = o.count || P.statuses.spread_targets; return `Copies ${POSS(o.from || 'target', d)} ${human(o.kind)} to up to ${n} other ${n === 1 ? 'enemy' : 'enemies'} at ${PCT(o.potency_bp || 10000)} potency, with its remaining duration.`; }
+      case 'transfer': return `Moves ${POSS(o.from || 'self', d)} ${human(o.kind)} to ${WHO(o.to || 'target', d)} at ${PCT(o.ratio_bp || P.statuses.transfer_ratio_bp)} potency and remaining duration.`;
+      case 'extend': { const u = o.units || P.statuses.extend_duration;
+        return o.kind === 'poison' ? `Extends every Poison stack on ${WHO(o.to, d)} by ${cyc(u)}.` : `Extends ${POSS(o.to, d)} ${human(o.kind)} by ${cyc(u)}; converted ${human(o.kind)} repeats its last scheduled tick.`; }
+      case 'cleanse': return `Removes ${POSS(o.to, d)} ${o.n > 1 ? o.n + ' oldest harmful effects' : 'oldest harmful effect'} (marks stay).`;
+      case 'dispel': return `Removes ${POSS(o.to, d)} ${o.n > 1 ? o.n + ' oldest beneficial effects' : 'oldest beneficial effect'}.`;
+      case 'resource': return self ? `Gains ${o.gain} ${human(o.name)}.` : `Gives ${WHO(o.to, d)} ${o.gain} ${human(o.name)}.`;
+      case 'spend': return `Spends up to ${o.up_to == null ? P.resources.default_spend : o.up_to} ${human(o.name)}.`;
+      case 'energy': return self ? `Gains ${o.gain} Energy.` : `Gives ${WHO(o.to, d)} ${o.gain} Energy.`;
+      case 'energy_transfer': return `Gives up to ${o.n} of its Energy to ${WHO(o.to, d)}.`;
+      case 'gauge': return o.delta > 0 ? `Advances ${POSS(o.to, d)} turn gauge by ${o.delta}%.` : `Delays ${POSS(o.to, d)} turn gauge by ${-o.delta}%.`;
+      case 'extra_turn': return `Grants ${WHO(o.to, d)} an extra Main Action.`;
+      default: if (flags) flags.push(o.op); return `Also performs “${o.op}” (no short description yet — see the full reference).`;
+    }
+  }
+  // named effects an action applies or manipulates (footers, once each)
+  function namedKinds(ops) {
+    const out = [];
+    const add = k => { if (k && !out.includes(k)) out.push(k); };
+    for (const o of ops) { if (o.op === 'status') add(o.kind); if (o.op === 'barrier') add('barrier'); if (o.op === 'convert') add(o.into); if (['detonate', 'copy', 'transfer', 'extend'].includes(o.op)) add(o.kind); if (o.on_hit) for (const k of namedKinds(o.on_hit)) add(k); }
+    return out;
+  }
+  // concise player-facing action description: { title, header, cost, text, footers, unknownOps }
+  function brief(id, prof) {
+    const d = actionDef(id); if (!d) return null;
+    const P = P_(prof), ops = d.hits ? [{ op: 'attack', hits: d.hits }] : d.ops, flags = [], cost = P.costs[d.cost];
+    const text = ops.length ? ops.map(o => opBrief(o, P, d, flags)).join(' ') : 'No combat effect (test fixture: it only spends the action).';
+    return { title: actionName(id), header: `${d.slot === 'quick' ? 'Quick Action' : 'Main Action'} · ${TCAT[d.target] || d.target}`, cost: cost ? `${cost} Energy` : 'Free',
+      text, footers: namedKinds(ops).map(k => effectBrief(k, P)), unknownOps: flags };
+  }
+  // live chip window: what it does + how long it still lasts, in cycles (exact numbers: inspection)
+  function effectLive(e, now) {
+    const left = u => cyc(Math.max(0, u) / 1000);
+    if (e.kind === 'stun') return 'Until its next normal turn is skipped.';
+    if (e.kind === 'bleed') return `Wound ${e.pool}: until it closes.`;
+    const ends = e.expiresAt == null ? 'until used up' : `ends in ${left(e.expiresAt - now)}`;
+    if (e.packets && e.packets.length) return `${e.packets.length} tick${e.packets.length === 1 ? '' : 's'} left · ${ends}.`;
+    if (e.stacks) return `${e.stacks} stack${e.stacks === 1 ? '' : 's'} · ${ends}.`;
+    if (e.charges != null) return `${e.charges} charge${e.charges === 1 ? '' : 's'} · ${ends}.`;
+    return cap(ends) + '.';
+  }
+  // exact inspection lines from battle.inspect() entries (no draws): base packets per owner, ticks, cohorts, pools, ranges
+  function inspectLines(x, P, now, name) {
+    const r = P.variance.damage_bp, rh = P.variance.heal_bp, raw = m => fmtNum(m / 1000), heal = x.kind === 'regen', vr = heal ? rh : r;
+    const rng = m => vr ? `${raw(m * (10000 - vr) / 10000)}–${raw(m * (10000 + vr) / 10000)}` : raw(m);
+    const sum = v => [].concat(v).reduce((a, b) => a + b, 0), nm = id => (name ? name(id) : id);
+    const out = [];
+    if (x.ticks) {
+      if (!x.ticks.length) return ['No ticks left.'];
+      const nx = x.ticks[0];
+      out.push(`Remaining BASE ${heal ? 'healing' : 'damage'}: ${raw(x.budget || x.ticks.reduce((a, t) => a + sum(t.raw), 0))} raw over ${x.ticks.length} tick${x.ticks.length === 1 ? '' : 's'} (next in ${cyc((nx.at - now) / 1000)}, ends in ${cyc((x.ticks[x.ticks.length - 1].at - now) / 1000)}).`);
+      out.push('Ticks: ' + x.ticks.map(t => raw(sum(t.raw)) + (t.parts.length > 1 ? ' (' + t.parts.map(g => nm(g.owner) + ' ' + raw(sum(g.raw))).join(' + ') + ')' : '')).join(', ') + ' raw.');
+      out.push(`Next tick, per owner packet${x.kind === 'shock' ? ' and pulse' : ''}: ` + nx.parts.map(g => `${nm(g.owner)} ${x.kind === 'shock' ? g.raw.map(p => rng(p)).join(' / ') : rng(g.raw)} raw`).join('; ') + ` (rolled ×${fmtNum((10000 - vr) / 100)}–${fmtNum((10000 + vr) / 100)}%, before ${heal ? 'healing modifiers' : 'Defense, resistances, Vulnerability and Shield'}).`);
+      if (x.ordinary && x.finite) out.push(`Ordinary ${raw(x.ordinary.potency)} raw per tick (${nm(x.ordinary.owner)}, ${x.ordinary.ticks} ticks) + ${raw(x.finite)} raw of converted / carried damage.`);
+      if (x.byOwner && x.byOwner.length > 1) out.push('Base credit by owner: ' + x.byOwner.map(g => `${nm(g.owner)} ${raw(g.raw)}`).join(', ') + ' raw.');
+    } else if (x.kind === 'poison') {
+      out.push(`${x.stacks} stack${x.stacks === 1 ? '' : 's'}; remaining BASE damage ${raw(x.budget)} raw (next tick in ${cyc((x.nextTickAt - now) / 1000)}).`);
+      for (const c of x.cohorts) out.push(`${c.stacks} stack${c.stacks === 1 ? '' : 's'}${c.carried ? ' (carried)' : ''}: ${c.ticks} tick${c.ticks === 1 ? '' : 's'} left, ends in ${cyc((c.expiresAt - now) / 1000)}.`);
+      out.push('Per tick, one packet per owner: ' + x.byOwner.map(g => `${nm(g.owner)} ${g.stacks} stack${g.stacks === 1 ? '' : 's'} = ${raw(g.perTick)} raw → ${rng(g.perTick)}`).join('; ') + ' (before mitigation).');
+    } else if (x.kind === 'bleed') {
+      const seq = []; let p = x.pool; while (p > 0 && seq.length < 8) { seq.push(p); p = Math.floor(p / 2); }
+      out.push(`Wound pool ${x.pool} (${x.shares.map(s => nm(s.owner) + ' ' + s.units).join(', ')}); remaining BASE damage ${raw(x.budget)} raw as ${seq.join(', ')}${p > 0 ? ', …' : ''} (each packet per owner rolls ×${fmtNum((10000 - vr) / 100)}–${fmtNum((10000 + vr) / 100)}%, before mitigation).`);
+    } else {
+      out.push(x.expiresAt == null ? 'Until used up.' : `Ends in ${cyc((x.expiresAt - now) / 1000)} (t=${fmtNum(x.expiresAt / 1000)}).`);
+      if (x.charges != null) out.push(`${x.charges} charge${x.charges === 1 ? '' : 's'}.`);
+    }
+    return out;
+  }
+  // Combat Help / technical reference (D-071): organized, searchable sections; numbers from the profile
+  function help(prof) {
+    const P = P_(prof), ST = P.statuses, r = P.variance.damage_bp, rh = P.variance.heal_bp;
+    const S = [
+      { id: 'cycles', title: 'Combat cycles and turns', lines: [
+        `One Combat Cycle = ${CYCLE_UNITS} units of simulated combat time: the time an unmodified Speed 100 combatant needs to fill its turn gauge from zero. Speed 50 needs two cycles, Speed 200 half a cycle.`,
+        'A cycle is not a round and not a number of turns: faster and slower combatants act at different rates, and Haste, Chill, Freeze or gauge shifts change turn timing. It is not real seconds either.',
+        `Periodic effects tick ${everyTick(P)} counted from when they were applied, so different effects can tick at different moments within a cycle. A status lasting "3 cycles" gets 3 ticks when freshly applied; it ends right after its last tick.`,
+        'The turn strip above the actions shows the forecast if nothing changes; faint marks (C1, C2 …) separate global cycles at multiples of 100 units. A turn exactly on a boundary closes that cycle (t=100 is still cycle 1); a range like C4–5 means a cycle passed without a turn in the strip.',
+        `Time in the Technical View and the log is shown in exact units (t=…).`] },
+      { id: 'actions', title: 'Actions, slots and targeting', lines: [
+        'A normal turn: exactly one Main Action and at most one Quick Action, in either order, then End turn. Extra actions granted inside a chain are Main Actions only.',
+        'Tap a monster to select it as the target (cyan). Abilities that can use it light up yellow. Tap one to prepare it (green, "Tap again to use"), tap it again to use it. Area and no-target abilities need no selection but still two taps. Self abilities need the acting monster itself to be selected.',
+        'Double-tap a monster to inspect it. Hold any ability, effect or stat to read what it does; releasing never uses anything.',
+        `Energy: starts at ${P.energy.start}, max ${P.energy.max}, +${P.energy.recovery} for everyone every ${cyc(P.time.recovery_interval)}, +${P.energy.basic_attack_gain} after a chosen Basic attack. Cooldowns are counted in cycles of simulated time; the faint bar on an ability shows the part still to recharge.`,
+        'Silence: only Basic attack. Taunt: single-target offensive actions must target the taunter (Quick Actions included).'] },
+      { id: 'damage', title: 'Hits, damage and healing', lines: [
+        `Direct hits roll to hit (base ${PCT(P.hit.accuracy_bp)} accuracy minus the target's evasion, at least ${PCT(P.hit.min_hit_bp)}) and to crit (${PCT(P.hit.crit_chance_bp)} base, ×${fmtNum(P.hit.crit_mult_bp / 10000)} damage).`,
+        `Defense reduces damage: damage × ${P.damage.defense_constant} / (${P.damage.defense_constant} + Defense). Resistances, Vulnerability, Guard and Shield apply afterwards; every positive packet deals at least ${P.damage.min_positive_damage}.`,
+        `Variance: each landed hit on each target, each damage-over-time packet (per owner; each Shock pulse) and each authored heal or Regeneration tick rolls once between ×${fmtNum((10000 - r) / 100)}% and ×${fmtNum((10000 + r) / 100)}% (healing ±${fmtNum(rh / 100)}%). Exact, never rolled: healing a percentage of missing HP, reflection, lifesteal, detonation, conversion and stored budgets.`,
+        'Damage over time ignores accuracy and crits. Several owners in one tick each deal their own packet.'] },
+      { id: 'effects', title: 'Effects: stacking, potency and expiry', lines: [
+        'Burn and Regeneration: the stronger application replaces a weaker one; reapplying never shortens it. Shock: the stronger pulse packet wins. Poison: stacks add up (max ' + ST.poison.max_stacks + '), each stack group keeps its own end. Bleed: a wound pool that halves every tick.',
+        'Potency tiers (Low / Medium / High / Extreme) describe the authored base strength of a periodic effect; they are provisional presentation bands, not balance.',
+        'An effect that can no longer do anything is removed at once; a periodic effect deals its last tick and then disappears.'] },
+      { id: 'manip', title: 'Conversion, copy, transfer, extension, detonation', lines: [
+        `Conversion consumes the source and turns ${PCT(ST.convert_ratio_bp)} of its remaining BASE damage into a new effect over ${cyc(ST.convert_ticks * ST.tick_interval)}; it adds to an existing one. The realised damage can differ (variance).`,
+        `Transfer moves an effect at ${PCT(ST.transfer_ratio_bp)} potency and remaining duration; copy keeps the original. Carried converted damage adds at the recipient.`,
+        'Extension adds time; on converted damage it adds ticks that repeat the last scheduled tick. Detonation releases a share of the remaining base damage at once, exactly.'] },
+      { id: 'chain', title: 'Chain Capacity and reactions', lines: [
+        `Each team has its own reaction budget per root (base ${P.chain.base}, ceiling ${P.chain.ceiling}). Reactions spend it; when it runs out the chain ends. Second Wind can release a reserve once.`] },
+    ];
+    const ref = Object.keys(PVE().actions.REGISTRY).map(id => { const x = describeAction(id, prof); return { id: 'ref:' + id, title: x.title, lines: [x.header, ...x.lines, ...x.restrictions] }; });
+    return { sections: S, reference: ref };
+  }
   const fmt = x => Number.isInteger(x) ? String(x) : x.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
   // conditional modifiers that have no single universal effective value
   function conditional(actor) {
@@ -455,5 +675,5 @@
     return out.length ? 'Conditional: ' + out.join(' ') : 'No conditional defensive modifiers.';
   }
 
-  return { PRESETS, presetById, profile, human, effectInfo, effectText, opText, describeAction, passiveInfo, tip, conditional, fmt, TIME_NOTE, PASSIVE_INFO, actionName, explain, cdUnits, createSession, takeNew, autoDecision, decide, runAuto, namer, logLine, plan, PACE, chainTracker, exportText, verifyReplay, replaySession, DETERMINISM_CASES, runCase, determinism };
+  return { CYCLE_UNITS, cyc, POTENCY_BANDS, potencyTier, effectBrief, opBrief, brief, effectLive, inspectLines, help, PRESETS, presetById, profile, human, effectInfo, effectText, opText, describeAction, passiveInfo, tip, conditional, fmt, TIME_NOTE, PASSIVE_INFO, actionName, explain, cdUnits, createSession, takeNew, autoDecision, decide, runAuto, namer, logLine, plan, PACE, chainTracker, exportText, verifyReplay, replaySession, DETERMINISM_CASES, runCase, determinism };
 });

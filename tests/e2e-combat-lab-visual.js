@@ -81,17 +81,19 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   ok(fi.bars === 4, 'every actor shows an HP bar');
   const cost = await page.evaluate(() => window.CombatLab.debug.costumes());
   ok(Object.values(cost).every(c => c.source === 'snapmon-catalogue' && c.obj), 'costumes come from the catalogue appearance provider');
-  ok(await page.evaluate(() => !!document.getElementById('cbv-style') && !document.getElementById('clabTL') === false), 'battle layout: field + chain + timeline + log');
+  // 2026-12-10 (V11): the in-page "Next turns" timeline is replaced by the pinned turn strip above the actions
+  ok(await page.evaluate(() => { const st = document.getElementById('clabStrip'), main = document.getElementById('clabMain'); return !!document.getElementById('cbv-style') && !!st && !main.contains(st) && !document.getElementById('clabTL') && !!document.getElementById('clabChain') && !!document.getElementById('clabLog'); }), 'battle layout: field + chain + log in the scrolling area; the turn order is a pinned strip outside it (no duplicate timeline)');
   await shot(page, 'battle-basics-412');
 
   /* ===== 2. a manual turn by tap on the battlefield, draft animations, bounded pool ===== */
+  // 2026-12-10 (V03–V05): target first on the battlefield, then tap the ability twice (replaces action → target → Confirm)
   await page.tap('#clab .clab-act[data-k="basic"]');
-  const hl = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-tgt')].map(c => c.dataset.id));
-  ok(hl.length === 2 && hl.every(id => id[0] === 'B'), `choosing Basic attack highlights the legal enemy actors on the field (${hl})`);
+  const hl = await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'basic').targets.map(t => t[0]));
+  ok(hl.length === 2 && hl.every(id => id[0] === 'B') && /Select a target first/.test((await page.evaluate(() => window.CombatLab.debug.state())).hint), `Basic attack needs a selected enemy (${hl}); without one it only says "Select a target first"`);
   await page.tap('#cbvField .cbv-a[data-id="B1"]');
   const seld = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-sel')].map(c => c.dataset.id));
-  ok(seld.length === 1 && seld[0] === 'B1', 'tapping an enemy on the field selects it as the target');
-  await page.tap('#clab [data-c="confirm"]');
+  ok(seld.length === 1 && seld[0] === 'B1' && (await page.evaluate(() => window.CombatLab.debug.states())).basic === 'eligible', 'tapping an enemy on the field selects it as the target (cyan ⌖); Basic attack turns eligible');
+  await page.tap('#clab .clab-act[data-k="basic"]'); await page.tap('#clab .clab-act[data-k="basic"]');
   let maxT = 0, maxA = 0, sawNum = false, shotMid = false;
   for (let i = 0; i < 40; i++) {
     const s = await page.evaluate(() => ({ bv: window.CombatLab.debug.bv(), playing: window.CombatLab.debug.state().playing, num: !!document.querySelector('#cbvFx .cbv-t-num') }));
@@ -120,8 +122,8 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     const full = read.filter(x => x.s.some(v => v[0] >= 700 && v[0] <= 950) && x.s.some(v => v[0] >= 1400 && v[0] <= 1600) && x.s.some(v => v[0] >= 1850));
     return { read: read.length, full: full.length, bad }; };
   { await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
-    await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#cbvField .cbv-a[data-id="B1"]');
-    await page.evaluate(SAMPLE, 3600); await page.tap('#clab [data-c="confirm"]'); // V02: the second hit lands ~0.7 s later
+    await page.tap('#cbvField .cbv-a[data-id="B1"]'); await page.tap('#clab .clab-act[data-k="lab.double"]');
+    await page.evaluate(SAMPLE, 3600); await page.tap('#clab .clab-act[data-k="lab.double"]'); // second tap uses it; V02: the second hit lands ~0.7 s later
     const r = await page.evaluate(() => window.__sample), L1 = life(r.groups);
     ok(L1.full >= 2 && !L1.bad.length, `damage numbers: fully visible at ~0.7–0.95 s, mid-fade at ~1.5 s, removed by ~2 s (${L1.full} sampled through their whole life)` + (L1.bad.length ? ' — ' + L1.bad.slice(0, 3).join('; ') : ''));
     const nb = r.groups.filter(x => x.actor === 'B1' && ['dmg', 'crit', 'miss'].includes(x.cue));
@@ -168,7 +170,7 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   const doubleRun = async () => {
     await page.evaluate(() => window.CombatLab.debug.start('basics', 7)); await waitIdle(page);
     await page.evaluate(WATCH);
-    await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#cbvField .cbv-a[data-id="B1"]'); await page.tap('#clab [data-c="confirm"]');
+    await page.tap('#cbvField .cbv-a[data-id="B1"]'); await page.tap('#clab .clab-act[data-k="lab.double"]'); await page.tap('#clab .clab-act[data-k="lab.double"]');
     await waitIdle(page); await page.waitForTimeout(200);
     const hp = await page.evaluate(() => window.__hp);
     const dmg = await page.evaluate(() => window.CombatLab.debug.logTail(40).filter(l => /Dummy Brute·B1 takes/.test(l.text)).map(l => +/takes (\d+)/.exec(l.text)[1]));
@@ -280,14 +282,20 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     for (const p of ['boss', 'swarm']) {
       await page.evaluate(p => window.CombatLab.debug.start(p, 2), p); await waitIdle(page);
       const lay = await page.evaluate(() => { const root = document.getElementById('clab'), f = document.getElementById('cbvField').getBoundingClientRect(), dock = document.getElementById('clabDock').getBoundingClientRect();
-        const over = [...root.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !el.closest('.clab-tl') && !el.closest('#cbvFx'); }).map(el => el.className).slice(0, 5);
+        const over = [...root.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !el.closest('.clab-tl') && !el.closest('#cbvFx') && !el.closest('.clab-strip'); }) /* the strip scrolls horizontally (like .clab-tl); it is checked below */.map(el => el.className).slice(0, 5);
         const cards = [...document.querySelectorAll('#cbvField .cbv-a')].map(c => c.getBoundingClientRect()), inside = cards.every(r => r.left >= f.left - 1 && r.right <= f.right + 1);
-        return { over, inside, n: cards.length, fieldH: f.height, dockTop: dock.top, h: innerHeight, sw: document.documentElement.scrollWidth, w: innerWidth }; });
+        const sr = document.getElementById('clabStrip').getBoundingClientRect(), main = document.getElementById('clabMain');
+        main.scrollTop = 10000; const sr2 = document.getElementById('clabStrip').getBoundingClientRect(); main.scrollTop = 0;
+        const chips = document.querySelectorAll('#clabStrip .clab-sc').length, cyc = document.querySelectorAll('#clabStrip .clab-cyc').length, now = document.querySelectorAll('#clabStrip .clab-sc.cbl-now').length;
+        return { over, inside, n: cards.length, fieldH: f.height, dockTop: dock.top, h: innerHeight, sw: document.documentElement.scrollWidth, w: innerWidth,
+          strip: { l: sr.left, r: sr.right, b: sr.bottom, h: sr.height, moved: Math.abs(sr2.top - sr.top), chips, cyc, now } }; });
       ok(lay.over.length === 0 && lay.sw <= lay.w && lay.inside, `${vp.width}px ${p}: no horizontal overflow; all ${lay.n} actors inside the field` + (lay.over.length ? ' — ' + lay.over.join(', ') : ''));
+      ok(lay.strip.l >= -1 && lay.strip.r <= lay.w + 1 && lay.strip.h <= 44 && lay.strip.b <= lay.dockTop + 1 && lay.strip.moved < 1 && lay.strip.chips >= 5 && lay.strip.cyc >= 1 && lay.strip.now === 1,
+        `${vp.width}px ${p}: the turn strip (${lay.strip.chips} turns, ${lay.strip.cyc} cycle marks, current actor marked) fits the width, is ${Math.round(lay.strip.h)} px tall, sits right above the actions and stays put while the battle area scrolls`);
       ok(lay.fieldH > 150 && lay.fieldH < lay.h * 0.8 && lay.dockTop < lay.h, `${vp.width}px ${p}: field ${Math.round(lay.fieldH)} px leaves the action dock on screen`);
       await shot(page, `battle-${p}-${vp.width}`);
       if (p === 'swarm' && !reduce) { // a 15-target sweep: bounded feedback; every live number stays inside the field near its target
-        await page.tap('#clab .clab-act[data-k="lab.sweep"]').catch(() => {}); await page.tap('#clab [data-c="confirm"]').catch(() => {});
+        await page.tap('#clab .clab-act[data-k="lab.sweep"]').catch(() => {}); await page.tap('#clab .clab-act[data-k="lab.sweep"]').catch(() => {}); // group action: no selection, two taps
         let maxT = 0, outside = 0, far = 0, shotDone = false; const hitB = new Set();
         for (let i = 0; i < 25; i++) {
           const s = await page.evaluate(() => { const f = document.getElementById('cbvField').getBoundingClientRect(), fb = window.CombatLab.debug.bvFeedback();

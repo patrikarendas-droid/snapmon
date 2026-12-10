@@ -1379,3 +1379,181 @@ Owner wants Striker's Double and similar sequential multi-hit abilities to show 
 
 Add a configurable provisional 700 ms impact interval at 1×, scaled by playback speed and existing accelerated/compressed chain rules. Do not add a full ordinary event beat for every subevent; aim for coherent attacks. Preserve V01: each transient semantic cue has independent real-time 1 s hold / 1 s fade (not scaled by playback), with subtle stacking, no premature removal due to subsequent hits, and existing bounded overflow/cleanup policy. Skip resolves current presentation immediately to the correct decision boundary, clearing timers/effects, not automatically ending the player's turn. Back, restart, hidden page, reduced motion and view switching retain safeguards. Implement primarily in Battle View, retain Technical View as precise diagnostic presentation; both identical engine results. Record any timing trade-offs.
 ```
+
+## 2026-12-10 — Build 39 combat UI, tooltip and combat-cycle refinement (owner-approved)
+
+Source: `sources/Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt` (verbatim). The owner reports on-phone damage popups now feel good; no Build 39
+determinism result was supplied. This is NOT an approval of Build 39 or of the 4E-1 / 4E-1V milestone. **Approval
+status:** everything below is the owner's approved scope (V03–V11, Combat Cycles, the principles, the confirmations);
+the items marked "implementation choice" are mine and open for review.
+
+### D-068 · D-065 and D-066 confirmed; missing-HP healing is exact (D-064 adjustment) [engine 0.12.0]
+
+- **Confirmed (owner, 2026-12-10):** D-065 (one packet per contributing owner per tick, Shock per owner per pulse, own
+  roll / rounding / reactions, one root and shared budgets; rounding differences accepted) and D-066 (carried finite
+  converted packets keep adding under the copy / transfer scaling and duration; ordinary strongest-wins unchanged). No
+  rework.
+- **Rule change:** healing a percentage of MISSING HP (`heal_missing`) is exact: no variance roll and no draw; the
+  existing missing-HP formula, healing modifiers (e.g. Decay), the HP cap, rounding and events are unchanged ("exact" means
+  no variance, not a guaranteed final HP: modifiers still apply). Authored direct heals and Regeneration keep ±15 %;
+  coefficient (Attack-scaled) recoil rolls; amounts derived from resolved damage stay exact.
+- **Effect on results:** no current fixture action uses `heal_missing`; with the old version string the 14 recorded
+  battles still give `b9a1ce6e4b5b9247`. The new expected digest `f6be4af36bc18d08` differs only because the engine version
+  (0.12.0-4E1) is part of every fingerprint. Older replays are refused with an explanation.
+- **Final-tick order (re-confirmed, unchanged):** the damage / heal resolves, the exhausted status disappears, then queued
+  reactions run; reactions qualifying by the damage event still do, current-status checks see the effect gone.
+- **Spec:** §4.2 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+7. BUILD 39 DECISION CONFIRMATIONS AND ONLY MECHANICAL CORRECTION
+Owner explicitly approves D-065 (one packet per contributing owner per tick, Shock per owner per pulse, own roll/rounding/reactions, one causal root and shared budgets; accepts rounding differences) and D-066 (carried finite converted packets retain additive nature under applicable copy/transfer scaling and duration; ordinary strongest-wins unchanged). Record dated approval; do not reimplement or rework these rules. D-064 variance remains approved with one adjustment: healing specified as a percentage of missing HP must be EXACT with respect to variance, using the existing missing-HP formula and normal healing modifiers, caps, rounding and event semantics; do not roll variance or consume a variance draw for heal_missing. Preserve other direct authored heals/Regen ±15%; coefficient/Attack-scaled recoil rolls; recoil or other amounts derived from already-resolved damage remain exact with no second roll. No new recoil ability or mechanic needed. Update exact descriptions and tests accordingly, with precise distinction between no variance and guaranteed final HP (modifiers still apply). Confirm final-tick order: damage/heal happens, exhausted status disappears, queued reactions process; event-based damage reactions eligible, current-status checks see expired state. Maintain all D-060–064 and D-067 behavior. Engine/profile/replay compatibility/version handling must follow existing policy for actual mechanic change; explain any digest or outcome differences and why, no forced old digest. Do not claim UI-only changes changed simulation. Existing hand-computed 0-variance baselines and all tests must remain meaningful.
+```
+
+```text
+Owner's final confirmation, 10 December 2026 (verbatim):
+“Absolutely agree with all, the subtle cycle boundary is a stellar idea too. Remaining decision recommendations approved.”
+```
+
+### D-069 · V03–V05: target first, prepare, execute (both views) [Build 39 UI]
+
+- **Rule (implementation):** a short tap on a living monster selects it at once (UI-only `pick`, also during playback);
+  a second tap on the SAME monster within 300 ms (provisional) opens its inspection; taps never execute. Ability buttons
+  have four states from the engine's legal options and exact target vectors: neutral (no compatible selection; tap → "Select
+  a target first"), eligible (yellow), prepared (green, "Tap again to use", pulsing glow + moving shimmer, static under
+  reduced motion) and unavailable (subdued, reason on tap) plus a mismatch hint for an incompatible selection. Self actions
+  need the acting monster itself; all-enemy / no-target actions are eligible without a selection and use the engine's exact
+  vector. A preparation is bound to the decision identity (events seen, actor, slot, used slots), action and exact vector;
+  another monster, another ability, Back, End Turn, AI move, auto-play, a view switch or a new decision cancels it; the
+  same monster keeps it. The second tap revalidates against the current options, submits once through the existing path;
+  no queueing during playback. Hold-to-read works in every state and never prepares, cancels or executes. Selection is
+  kept across turns and view switches and cleared only when the displayed playback shows the defeat (or on restart /
+  exit). Keyboard: I on a focused monster inspects. Engine unchanged.
+- **Implementation choices:** 300 ms double-tap window; a mismatch tap explains instead of re-selecting; an unsupported
+  future target mode is shown as unavailable with that reason (never guessed).
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+3. V03–V05 — TARGET FIRST, PREPARE, EXECUTE
+A. Targeting. A short single tap on any living combatant (enemy, ally, or acting monster) selects it immediately, even during enemy/AI turns, reaction playback or animation. Selection is a UI-only actor ID independent of action preparation, not a pending engine decision. A second short tap on the SAME monster in quick succession (provisional ~300 ms, tune if needed) opens its inspection panel; the first tap must not wait for a double-tap timer. Double tap must never execute an action. Defeated monsters may be inspected but cannot be selected as legal living targets. Preserve selection across actions and turns while alive; clear on observed defeat, restart/new battle/exit and other invalidation. Do not clear early because the engine has already simulated future events: use the displayed playback state. Changing view must not alter combat or lose valid selection unnecessarily. Use clearly distinct selected-target and current-actor indicators (suggest cyan crosshair/outline and existing gold acting highlight); both may coexist on the same actor. Preserve visibility of status overlays and readability. Provide a keyboard/accessibility-equivalent inspection interaction without adding a redundant target-choice menu. Keep the existing hold-to-read on nested status/resource chips, and ensure it never counts as a tap or double tap; cancel gesture history on scroll/drag, pointercancel, navigation, background and incompatible interactions. Avoid native double-tap zoom and ghost clicks while preserving normal scrolling/accessibility.
+
+B. All Main/Quick ability buttons show four clear states (use existing dark palette, readable labels and non-color cues):
+- Neutral: no selected compatible target, otherwise potentially legal. Short tap on a targeted action with no selection produces a small nonblocking “Select a target first” message. Incompatible target: no yellow highlight; short tap explains mismatch succinctly if useful. Never auto-select another monster.
+- Eligible: yellowish highlight when the action is legal with the current selected target, including energy, cooldown, slot, Taunt, Silence and other actual engine restrictions.
+- Prepared: first short tap on an eligible ability turns only it greenish and shows “Tap again to use”. Subtle animated charging appearance: soft pulsing border/glow, restrained moving shimmer or gently pulsing energy line; no layout shift, flashing, countdown, forced waiting or automatic cast. Use cheap transform/opacity CSS where possible, reduced-motion static equivalent. Second short tap on the SAME still-valid prepared action with its bound target executes once through the existing submit path.
+- Unavailable: visually subdued for cooldown, insufficient Energy, Silence, used slot etc.; show concise reason on short tap, no state changes or execution. Long press must still work. Do not rely solely on color; aria state and readable text/indicators.
+
+C. Target modes (owner explicitly rejected auto-self): single enemy requires selected legal enemy; single ally requires selected legal ally (not self if excluded); teammate-or-self uses selected eligible member; SELF actions REQUIRE deliberate selection of the acting monster itself even if only one valid target. Spark, Sharpen etc. must not silently target self while an enemy is selected. All-enemy/all-ally and genuinely targetless actions are automatic group/none exceptions: eligible without selection, independent of selected actor, use exact engine-provided legal target vector, no arbitrary single-target substitution. They still require the same two short taps. Inspect real registry target modes/req.options; do not invent engine targeting rules. Future target modes unsupported by this UI must be surfaced, not silently guessed.
+
+D. Preparation is bound to the current decision identity, actor, action, slot, and exact target vector/selected target. Selecting a different monster cancels it, even for group actions; selecting the same monster does not retarget a prepared action. Preparing another legal ability replaces previous preparation. Long press of any ability in any state shows tooltip without preparing, cancelling or submitting. Back cancels preparation before leaving battle (existing sheet-first priority); no separate Confirm/Cancel or Target A/Target B buttons; do not add another confirmation step. Clear prepared state on submit, End Turn, AI move/auto, invalidation, new decision/turn, view/lifecycle transitions as needed. Retain selected living monster independently. Revalidate exact current legal action/target vector immediately before submit, including state changes from Quick/Main, Taunt, defeat, Energy and cooldown. No queueing during playback; duplicate/rapid taps cannot submit twice or leak into next actor's turn. Engine alone authorizes action. Selection/inspection allowed while playing but inspection must use only displayed state, not future precomputed HP/status/forecast. If precise dynamic detail cannot be obtained at a mid-playback position, clearly indicate it is not yet available or use a consistent last-resolved displayed snapshot; do not reveal future state. Maintain mandatory End Turn, optional Quick, both action orders, extra-turn exceptions, AI, Skip, Back, auto, speed, V01 and V02. Apply common gesture/target/prepare logic to both views (Technical View can retain its richer diagnostic display). No engine change for this UI.
+```
+
+### D-070 · V08: exact inspection from a read-only projection of the displayed position [Build 39 UI]
+
+- **Rule (implementation):** a new read-only `battle.inspect()` (`effects.inspect`) projects every live effect: upcoming
+  BASE packets per tick with their owners (Shock per pulse), next tick, ordinary and finite parts, Poison cohorts and
+  per-owner packets, Bleed pool and shares, exact remaining base budget — no events, no state change, no draws (not part of
+  fingerprints). The lab stores one projection per playback segment, so inspection uses HP / Shield / Energy as displayed
+  and effect details from the last completed step (marked "playback in progress"); later results are never revealed.
+  Ranges are exact rolled RAW ranges before mitigation; the HP actually lost is in the log. Timestamps stay in the
+  Technical / detail text.
+- **Source:** section 4 of the brief (quoted under D-071).
+
+### D-071 · V06, V07, V09: concise player-facing tooltips, Combat Help and the three-layer philosophy [Build 39 UI]
+
+- **Rule (implementation):** the hold tooltip is concise and data-driven (`model.brief` / `effectBrief` from the action
+  definitions, profile and effect defaults): title (existing synthetic name), "Main / Quick Action · target category",
+  Energy cost, a short specific description (types, percentages of Attack / Defense, hit counts, penetration, on-hit
+  conditions, stacks, potency tier, durations in cycles, conversion ratio and additivity, copy / transfer ratios, extension
+  rule, recoil, missing-HP share) and one footer per named effect; no cooldown, generic hit / crit / Defense / variance /
+  restriction boilerplate or time units. Unknown ops are flagged in development and described truthfully. The detailed
+  reference (`describeAction`, `tip('actionFull' / 'effectFull')`) is kept unchanged for inspection and Help. Combat Help
+  (menu, searchable sections + detailed per-action reference) explains the clock, slots, targeting, accuracy / crit /
+  Defense / variance, stacking / expiry, conversion / copy / transfer / extension, Chain Capacity and Energy.
+- **Permanent philosophy (owner-approved):** WHAT does it do (tooltip) · WHAT is happening now (inspection) · HOW
+  exactly does it work (Help / technical reference).
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+4. V06–V09 — CONCISE TOOLTIP, EXACT INSPECTION, HELP
+A. Standard ability hold tooltip is now player-facing: title, Main/Quick Action and intuitive target category (Single enemy, Self, All enemies, etc.), Energy cost, short natural action-specific description, followed by short explanations of any named effects applied/manipulated. Keep actual synthetic names/IDs as-is for now; display the existing name/title, do not rename registry definitions or strip information destructively. A shorter presentation label is acceptable only if it preserves existing name and the detailed reference remains intact. No repeated generic hit/crit/Defense/variance/Taunt/Silence/time-unit boilerplate, raw calculation dump, or cooldown mention in the concise tooltip for now. Show special ability-specific damage types, percentages, attack vs Defense scaling, number of hits, meaningful conditional requirements, resource changes, protection/penetration, effect stacks, potency tiers, and duration using cycles (section 5). Make clear whether effects apply once or on each landed hit; preserve chances and conditional clauses where ability-specific. No invented outcomes or false certainty. Normal damage coefficient describes base damage; general ±15% variance, mitigation, criticals and accuracy explained in Help, precise ranges in inspection/detailed reference. Creative natural wording is welcome if exact meaning survives. Illustrations, not new ability definitions:
+
+Double
+Main Action · Single enemy
+2 Energy
+Strikes the target twice, dealing 60% of Attack as Physical damage with each hit.
+
+Hypothetical Poison version (not an instruction to add Poison to Double): “Strikes the target twice, dealing 60% of Attack as Physical damage with each hit. Applies 4 stacks of medium-potency Poison for 4 cycles.” Footer: “Poison: Deals Toxic damage every cycle. Additional stacks increase its damage.”
+
+Heavy: “Delivers a crushing blow dealing 200% of Attack as Physical damage, ignoring 20% of the target's Defense.”
+Transmute: “Consumes the target's Poison, converting 60% of its remaining base damage into Burn over 3 cycles. Adds to any existing Burn.” Include Burn explanation. All numbers/target modes/durations derive from actual definitions/profile; examples are not overrides. Include transfer/copy ratios, extension amount/last-tick rule, meaningful cleanse counts, gauge shifts, self recoil, missing-HP percentage, etc. when applicable. Keep multiple effects explained without repeating identical footers.
+
+B. Implement concise text as a shared data-driven layer on the existing explanation system (src/combat-lab/model.js etc.). Preserve detailed current explanations and correct inaccuracies if found against approved rules; do not silently change mechanics to match text. Keep long-press gesture anchoring, placement/quadrant/safe inset, immediate release hide and suppressed click across neutral/eligible/prepared/unavailable states. Test scroll/drag/cancel and compact mobile sizes; tooltip must not trigger execution or obscure controls permanently. Provide concise status descriptions as appropriate; precise details remain accessible. Cover all current synthetic action op forms and design reusable building blocks for future registry. Unknown ops should be flagged in development and have a truthful readable fallback, not claim completeness or silently omit effects. No hand-coded separate copies for each ability or for each view.
+
+C. Potency classifications Low / Medium / High / Extreme for damage-over-time effects (and periodic healing where meaningful). Classify authored/base coefficient, not current Attack/Defense/stat buffs, RNG or accumulated total; Poison per stack, Burn per tick, Shock account for pulse count per tick, Bleed initial wound pool. Use per-kind configurable provisional bands in a presentation/config layer or dedicated profile fields if appropriate; do NOT rebalance actual P0 values. Thresholds not approved as final balance; explicitly report exact provisional thresholds, classification metric, current fixture assignments and rationale. Handle mixed/derived conversions, unknown dynamic potency or nonstandard effects truthfully rather than inventing a fixed tier; conversion text states its exact ratio and source dependence. Store the method for future balancing. Keep exact numbers available in inspection/help. If a duration or potency tier is essential to a decision, it must be conveyed concisely.
+
+D. Double-tap inspection: preserve existing full stats, effective stats, abilities/passives, effects, resources and shields. Improve active effects with actual exact base remaining budget, ticks remaining, next tick and expiry, per-owner/pulse breakdown when relevant, Poison stack cohorts independently, Bleed current pool and remaining base decay budget, Burn/Shock finite plus ordinary components, Regen remaining healing, exact rolled raw range per eligible packet and clear distinction between base raw and actual mitigated HP outcomes. Do not suggest base budget is guaranteed damage. Include detailed action descriptions, exact cooldowns/durations, scaling and variance; derive from engine view/read-only projection (no RNG consumption, no new state mutation), do not extrapolate incorrectly from a single potency when contributions differ. Keep compact overview with accessible detail rather than overwhelming the panel. Inspect both enemy and ally; exact internal timestamps can remain in Technical/debug details. Verify no future-state leakage during playback, especially multi-hit HP updates and final-tick expiry. If mid-playback snapshots are insufficient, document limitations and use the safest consistent visible detail.
+
+E. Accessible Combat Help / Technical reference from in-lab menu (no need to implement a global game help system). Preserve and expose all detailed D-058/D-064 descriptions and mechanics: accuracy/crit/Defense/variance, action slots, targeting restrictions, cooldown and cycle clock, effect stacking/expiry, conversion/copy/transfer/extension, Chain Capacity and relevant resource mechanics. Searchable or organized sections and detailed per-action reference as feasible, keep native Back/Close behavior. Avoid repeating these generic rules inside every concise tooltip. Document this as the permanent three-layer philosophy: what does it do (tooltip), what is happening now (inspection), how exactly does it work (Help/technical reference).
+```
+
+### D-072 · Provisional potency tiers for periodic effects (presentation only) [Build 39 UI — implementation choice for review]
+
+- **Rule (implementation):** Low / Medium / High / Extreme from the AUTHORED base coefficient (per mille of the scaling
+  stat), never from current Attack, buffs, RNG or totals; NOT balance, P0 unchanged. Metric and lower bounds of Medium /
+  High / Extreme: Burn per tick 150 / 350 / 600; Poison per stack per tick 60 / 150 / 250; Shock per tick (pulses × pulse)
+  150 / 350 / 600; Bleed initial wound pool 200 / 500 / 900; Regeneration per tick 150 / 350 / 600. Current fixtures:
+  Burn 250, Poison 100, Shock 3 × 80 = 240, Bleed 350, Regen 250 — all Medium (bands centred so each P0 default is
+  Medium). Conversions and copies state their exact ratio instead of a tier; effects without an authored coefficient get no
+  tier. Bands live in `src/combat-lab/model.js` (`POTENCY_BANDS`) for later balancing.
+- **Source:** section 4 C of the brief (quoted under D-071).
+
+### D-073 · Combat Cycles: the player-facing time language [Build 39 UI]
+
+- **Rule:** one Combat Cycle = exactly 100 simulated time units (the time an unmodified Speed 100 combatant needs to fill
+  its gauge); presentation only (no scheduler, gauge, tick or expiry change). Concise text uses "for 1 cycle", "every cycle
+  for 3 cycles", "half a cycle", "1.5 cycles"; live windows show remaining cycles / ticks; the Technical View, log and
+  detailed reference keep exact units and timestamps. Stun, Bleed, charges and consumables keep their own end conditions.
+  **Implementation choice:** in the turn strip a turn exactly on a 100-unit boundary closes that cycle (t=100 is cycle 1,
+  t=150 and 200 cycle 2), so a Speed 100 combatant acts once per cycle, at its end.
+- **Spec:** §8 — marked v1.1 amendment (with D-075).
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+5. APPROVED PLAYER-FACING TIME LANGUAGE — COMBAT CYCLES
+One Combat Cycle = exactly 100 existing simulated time units; same time an unmodified Speed 100 actor needs to fill its gauge from zero. Speed 50 takes two cycles, Speed 200 half a cycle. Not a round, not a fixed number of turns, not real seconds; faster/slower combatants act at different rates, and control/gauge effects can change turn timing. This is a presentation conversion only: do not change scheduler, gauge, recovery cadence, expiry, ticks, reaction ordering or time arithmetic. One normal periodic tick currently every 100 units; describe as “every cycle” when actual cadence is one cycle, otherwise accurately describe the actual interval. Distinguish elapsed combat cycles and periodic ticks; don't imply all effects tick at global cycle boundaries (individual effect cadence can be offset). Explain the clock once in Help. For timed effects use “for 1 cycle”, “for 2 cycles”, “every cycle for 3 cycles”, etc., preserving fractional durations accurately and naturally (e.g. half a cycle for 50, 1.5 cycles for 150). No player-facing t=400 or “100 time units” in concise descriptions. For live inspection show actual remaining cycles and ticks, not simply original authored duration; Technical View and diagnostics retain exact units and timestamps. Periodic status application duration is nominal for a fresh normal application; functional expiry after last tick, existing cadence, independent cohorts and extensions can change actual remaining time. Distinguish this when needed. Stun lasts until next normal turn is skipped; Bleed until pool depleted; charge effects specify count and time limit, e.g. “Blocks the next direct hit within 2 cycles” when one charge; conditional/consumable/permanent/instant effects described according to actual end condition, not forced into cycles. Use actual definitions/profile, no new duration or balance changes. Use same conversion for cooldown explanation in detailed reference, status tooltips and turn display where appropriate.
+```
+
+### D-074 · V10–V11: cooldown bar and pinned turn strip with cycle boundaries [Build 39 UI]
+
+- **Rule (implementation):** an ability on cooldown shows a faint bottom bar = remaining / original cooldown, from
+  `cooldownUntil` and the DISPLAYED simulation time (never wall-clock), shown even with another restriction. The Battle
+  View's instructional turn banner is replaced by a compact strip pinned between the scrolling area and the actions: the
+  current actor first (gold), then the existing conditional forecast (no new mechanic, no RNG), ally / enemy borders, sprite
+  icons, same-moment groups bracketed (tie priority in the title), ↻ for a repeated actor, faint cycle marks C1, C2 … and
+  "C3–6" when cycles pass without a turn. The Technical View keeps its exact timeline and turn bar.
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+6. V10–V11 — COOLDOWN BAR AND PINNED TURN ORDER
+A. Faint progress indicator on ability button when active cooldown (e.g. subtle bottom bar shrinking as remaining cooldown decreases). Calculate from actual cooldownUntil, current displayed simulation time, original cooldown length; clamp safely, no wall-clock countdown or animation-based time. Where the exact initial cooldown is not present, derive from the authoritative ability/profile or record accurate read-only presentation info without changing engine rules. Distinguish cooldown from used slot/energy/target invalidity; show even if another restriction applies when useful. Remains inspectable by hold; concise ability tooltip omits cooldown for now, detailed info and Help keep duration. When reaches ready, normal eligibility re-evaluates. No rest-time cooldown advance.
+
+B. Remove the redundant instructional turn banner (“Striker's turn — choose the Main Action …”) in the Battle View. Replace its position directly above action controls with compact horizontal always-visible turn order strip, using existing conditional ten-turn forecast, not a new mechanic. Current actor clearly marked, upcoming order readable, distinguish ally/enemy, simultaneous timestamp tie grouping and repeated actors preserved. Owner approves subtle combat-cycle boundaries in this strip: compute from shared clock (global boundaries at multiples of 100 units, including exact boundary timestamps consistently); group/mark future positions without implying all actors get one turn or all effects tick there. If cycles pass without a turn, convey skipped cycles compactly if needed. Use miniature existing sprite icons if straightforward, otherwise concise labels; no final artwork required. Horizontally scrollable if needed, not so tall that it consumes battlefield space. Pin above controls during scrolling, player decisions, enemy/AI turns, reactions and playback; make it independent of the scrolling action area. Retain current actor name, Energy, Main/Quick sections, extra-action indicator and End Turn availability. Playback speed/Skip controls stay available as before. Technical View should retain exact existing forecast/time diagnostics, no duplicate unnecessarily; reuse existing forecast component or presentation model. Never show future simulated events before displayed playback position; forecast conditional, updates when displayed state changes, no RNG mutation. Handle boss/swarm and small viewport/insets. No change to underlying ordering, tie logic or time mechanics.
+```
+
+### D-075 · Permanent player-experience principles for tactical combat UI [living design]
+
+- **Principles (owner-approved):** direct battlefield interaction; deliberate two-tap execution; concise descriptions with
+  progressive disclosure; precise, inspectable numerical information; comprehensive accessible combat Help; meaningful
+  visual state feedback; accessible touch interactions; data-driven shared architecture for future abilities. UI and
+  animation never change simulation time, RNG or legal decisions. Final visuals, enemies, PvE structure and balancing
+  remain future work.
+- **Spec:** §8 — marked v1.1 amendment.
+- **Owner decision (verbatim, Owner_Build39_Combat_UI_and_Cycle_Refinement_2026-12-10.txt):**
+
+```text
+2. GOAL AND PERMANENT PLAYER EXPERIENCE PRINCIPLES
+Make the lab's Battle View a foundation for eventual player-facing tactical combat, not final art or a finished campaign. Keep Technical View useful for precise debugging; both views share the same battle, rules, action decisions and event history. Retain all lab diagnostics, presets and replay tools. The owner explicitly approves V03–V11 below and the Combat Cycle terminology and subtle cycle boundaries. Preserve the existing synthetic ability names/IDs and actual mechanics except the narrowly specified missing-HP healing correction in section 7. Do not start the actual 86-ability registry.
+
+Record these permanent principles in the living subsystem design (marked amendment plus dated decision entries): direct battlefield interaction, deliberate two-tap execution, concise descriptions with progressive disclosure, precise inspectable numerical information, comprehensive accessible combat Help, meaningful visual state feedback, accessible touch interactions, and data-driven shared architecture for future abilities. UI and animations never change simulation time, RNG or legal decisions. Final visuals, enemies, PvE structure and balancing remain future work.
+```

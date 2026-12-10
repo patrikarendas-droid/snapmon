@@ -423,21 +423,25 @@ const READ_RICH = `want => { ${PAGE_CANON}
     const toA1 = async () => { for (let i = 0; i < 30; i++) { const x = await settle(); if (x.status !== 'decision' || fresh(x)) return x;
       await page.evaluate(() => { const D = window.CombatLab.debug, r = D.state().request, v = D.view(); D.decide(r.used.main ? { end: true } : { action: 'basic', targets: [v.actors.find(a => a.side === 'B' && a.alive).id] }); }); } };
     const dock = () => page.evaluate(() => { const e = document.querySelector('#clab [data-c="endTurn"]'); return { qs: (document.querySelector('#clabSlot-quick') || {}).textContent, ms: (document.querySelector('#clabSlot-main') || {}).textContent, end: !!e, endOn: !!e && !e.disabled, bar: (document.querySelector('#clabTurnbar') || {}).textContent || '', skip: !!document.querySelector('[data-c="skipBonus"]') }; });
-    // D-046 + D-050 by REAL taps: Quick first (spark) → Main (basic on a tapped target) → turn complete, waits → End turn
+    // Build 39 (V03–V05): target first, then the ability twice (prepare, use) — every step a REAL adb tap
+    const states = () => page.evaluate(() => window.CombatLab.debug.states());
+    // D-046 + D-050 by REAL taps: Quick first (spark on Striker itself) → Main (basic on a tapped enemy) → turn complete, waits → End turn
     let x = await toA1(); const tq = x.request.t; let dk = await dock();
     ok(x.request.slot === 'turn' && dk.qs === 'Available' && dk.ms === 'Available' && dk.end && !dk.endOn && !dk.skip, 'unified dock in the real WebView: Main and Quick Actions Available; End turn visible but disabled before the Main Action');
-    await realTap('#clab .clab-act[data-k="lab.spark"]'); await realTap('#clab [data-c="confirm"]'); x = await settle(); dk = await dock();
-    ok(x.request.actor === 'A1' && x.request.t === tq && x.request.used.quick && !x.request.used.main && dk.qs === 'Used this turn' && !dk.endOn, 'REAL taps: Quick Action first (spark) → shown as "Used this turn"; End turn still disabled (Main required)');
+    await realTap('#clab-A1'); const sp1 = (await states())['lab.spark'];
+    await realTap('#clab .clab-act[data-k="lab.spark"]'); const sp2 = (await states())['lab.spark'];
+    await realTap('#clab .clab-act[data-k="lab.spark"]'); x = await settle(); dk = await dock();
+    ok(sp1 === 'eligible' && sp2 === 'prep' && x.request.actor === 'A1' && x.request.t === tq && x.request.used.quick && !x.request.used.main && dk.qs === 'Used this turn' && !dk.endOn, 'REAL taps: select Striker itself → Spark eligible → prepared → used (Quick first, "Used this turn"); End turn still disabled (Main required)');
     shot('emulator-combat-lab-quick-first');
-    await realTap('#clab .clab-act[data-k="basic"]');
-    const tg = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id));
-    if (tg.length) await realTap('#clab-' + tg[tg.length - 1]);
-    const sel = await page.evaluate(() => window.CombatLab.debug.state().sel);
-    ok(tg.length >= 1 && sel && sel.action === 'basic' && sel.targets && sel.targets[0] === tg[tg.length - 1], `a REAL tap chooses Basic attack and a REAL tap on a highlighted combatant card selects the target (${tg})`);
+    const tg = await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'basic').targets.map(t => t[0]));
+    await realTap('#clab-' + tg[tg.length - 1]);
+    const pk = await page.evaluate(() => window.CombatLab.debug.state()), bs = (await states()).basic;
+    await realTap('#clab .clab-act[data-k="basic"]'); const prp = await page.evaluate(() => window.CombatLab.debug.state());
+    ok(tg.length >= 1 && pk.pick === tg[tg.length - 1] && bs === 'eligible' && prp.prep && prp.prep.action === 'basic' && prp.prep.targets[0] === tg[tg.length - 1] && !prp.playing, `a REAL tap selects the enemy (${pk.pick}); Basic attack turns eligible; a REAL tap prepares it (nothing executed yet)`);
     shot('emulator-combat-lab-target');
-    await realTap('#clab [data-c="confirm"]');
+    await realTap('#clab .clab-act[data-k="basic"]');
     const played = await page.evaluate(() => window.CombatLab.debug.state());
-    ok(played.log > 2 || played.playing, 'a REAL tap on Confirm resolves the Main Action and plays it back');
+    ok((played.log > 2 || played.playing) && played.request.used.main !== false, 'the second REAL tap on the prepared ability uses it (Main Action resolves and plays back)');
     x = await settle(); await sleep(2000); const x2 = await page.evaluate(() => window.CombatLab.debug.state()); dk = await dock();
     ok(x.request.actor === 'A1' && x.request.t === tq && x.request.complete && x2.request.t === tq && dk.endOn && /turn complete/.test(dk.bar), 'Quick → Main: both slots used → the turn WAITS (2 s later still the same turn); "turn complete", End turn enabled (D-050)');
     shot('emulator-combat-lab-turn-complete');
@@ -453,9 +457,9 @@ const READ_RICH = `want => { ${PAGE_CANON}
     await new Promise(r => hold.on('close', r)); await sleep(400);
     const afterLp = await page.evaluate(() => ({ tip: window.CombatLab.debug.tip(), st: window.CombatLab.debug.state() }));
     ok(during.visible && during.last && /lab\.strike/.test(during.last.key), 'a REAL long press on an action shows its information window while the finger is down');
-    ok(!afterLp.tip.visible && !afterLp.st.sel && !afterLp.st.playing && !afterLp.st.request.used.main, 'releasing hides it immediately; nothing was selected or executed');
-    await realTap('#clab .clab-act[data-k="basic"]'); { const t2 = await page.evaluate(() => [...document.querySelectorAll('#clab .clab-c.cbl-tgt')].map(c => c.dataset.id)); if (t2.length) await realTap('#clab-' + t2[0]); }
-    await realTap('#clab [data-c="confirm"]'); x = await settle(); const tm = x.request && x.request.t; dk = await dock();
+    ok(!afterLp.tip.visible && !afterLp.st.prep && !afterLp.st.playing && !afterLp.st.request.used.main, 'releasing hides it immediately; nothing was prepared or executed');
+    { const t2 = await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'basic').targets.map(t => t[0])); if ((await page.evaluate(() => window.CombatLab.debug.state().pick)) !== t2[0]) await realTap('#clab-' + t2[0]); }
+    await realTap('#clab .clab-act[data-k="basic"]'); await realTap('#clab .clab-act[data-k="basic"]'); x = await settle(); const tm = x.request && x.request.t; dk = await dock();
     ok(x.request && x.request.actor === 'A1' && x.request.used.main && dk.endOn && dk.ms === 'Used this turn', 'REAL taps: Main Action first → End turn enabled, Main shown as used');
     await realTap('#clab [data-c="endTurn"]'); x = await settle();
     ok(!(x.request && x.request.actor === 'A1' && x.request.t === tm), 'a REAL tap on End turn ends the turn with the Quick Action unused');
@@ -475,10 +479,13 @@ const READ_RICH = `want => { ${PAGE_CANON}
     const bvF = await page.evaluate(() => { const f = document.getElementById('cbvField'); return f ? { n: f.querySelectorAll('.cbv-a').length, imgs: [...f.querySelectorAll('.cbv-img')].filter(i => i.complete && i.naturalWidth > 0).length } : null; });
     ok(bvF && bvF.n === 4 && bvF.imgs === 4, `Battle View in the real WebView: 4 actors with rendered catalogue sprites (${bvF && bvF.imgs})`);
     x = await toA1();
+    // pinned turn strip (V11) in the real WebView: current actor marked, cycle marks, right above the actions
+    const strip = await page.evaluate(() => { const s = document.getElementById('clabStrip'), r = s.getBoundingClientRect(), d = document.getElementById('clabDock').getBoundingClientRect(); return { chips: s.querySelectorAll('.clab-sc').length, now: s.querySelectorAll('.clab-sc.cbl-now').length, cyc: s.querySelectorAll('.clab-cyc').length, above: r.bottom <= d.top + 1, h: r.height }; });
+    ok(strip.chips >= 5 && strip.now === 1 && strip.cyc >= 1 && strip.above && strip.h <= 44, `Battle View: the pinned turn strip shows ${strip.chips} turns, the current actor and ${strip.cyc} cycle mark(s) right above the actions (${Math.round(strip.h)} px)`);
+    { const t3 = await page.evaluate(() => window.CombatLab.debug.options().find(o => o.action === 'basic').targets.map(t => t[0])); await realTap(`#cbvField .cbv-a[data-id="${t3[0]}"]`); }
     await realTap('#clab .clab-act[data-k="basic"]');
-    { const t3 = await page.evaluate(() => [...document.querySelectorAll('#cbvField .cbv-a.cbv-tgt')].map(c => c.dataset.id)); if (t3.length) await realTap(`#cbvField .cbv-a[data-id="${t3[0]}"]`); }
-    const selB = await page.evaluate(() => window.CombatLab.debug.state().sel);
-    ok(selB && selB.action === 'basic' && selB.targets && selB.targets[0][0] === 'B', 'Battle View: a REAL tap on a highlighted enemy on the battlefield selects it as the target');
+    const selB = await page.evaluate(() => window.CombatLab.debug.state());
+    ok(selB.pick && selB.pick[0] === 'B' && selB.prep && selB.prep.action === 'basic' && selB.prep.targets[0] === selB.pick, 'Battle View: a REAL tap on an enemy on the battlefield selects it; a REAL tap prepares Basic attack on it');
     // V01 evidence in the real WebView: an in-page sampler (started before the tap, so adb latency cannot miss the cues)
     await page.evaluate(() => { window.__emu = { n: new Set(), hold: [], mid: [], over: 0, maxT: 0 }; const t0 = performance.now();
       const iv = setInterval(() => { const D = window.CombatLab.debug, fb = D.bvFeedback(), w = window.__emu; w.maxT = Math.max(w.maxT, D.bv().transient);
@@ -487,7 +494,7 @@ const READ_RICH = `want => { ${PAGE_CANON}
         for (const f of fb) { w.n.add(f.cue + f.actor + f.text + Math.round((performance.now() - f.age) / 50)); const rd = READ.includes(f.cue);
           if (rd && f.age >= 700 && f.age <= 950) w.hold.push(f.opacity); if (rd && f.age >= 1400 && f.age <= 1600) w.mid.push(f.opacity); if (f.age > 2150 && f.opacity > 0.02) w.over++; }
         if (performance.now() - t0 > 3200) clearInterval(iv); }, 50); });
-    await realTap('#clab [data-c="confirm"]'); await sleep(350); shot('emulator-combat-lab-battle-view');
+    await realTap('#clab .clab-act[data-k="basic"]'); await sleep(350); shot('emulator-combat-lab-battle-view');
     await sleep(3000); const emu = await page.evaluate(() => ({ n: window.__emu.n.size, hold: window.__emu.hold, mid: window.__emu.mid, over: window.__emu.over, maxT: window.__emu.maxT }));
     const bvMax = emu.maxT;
     ok(emu.n > 0 && emu.hold.length && emu.hold.every(o => o >= 0.95) && emu.mid.length && emu.mid.every(o => o > 0.2 && o < 0.8) && emu.over === 0,
@@ -505,6 +512,17 @@ const READ_RICH = `want => { ${PAGE_CANON}
     const ch = v02.seen.slice(1), gapV = ch.length === 2 ? Math.round(ch[1].t - ch[0].t) : null;
     ok(ch.length === 2 && gapV >= 500 && gapV <= 1200, `V02 in the Android WebView: Double updates B1's HP in two impacts ${gapV == null ? '(' + ch.length + ' changes)' : gapV + ' ms apart'} (target 700 ms at ${v02.speed}×; emulator, NOT a phone)`);
     x = await settle();
+    // double tap → inspection (V03). adb `input tap` takes ~0.5 s per tap, so an OS-level double tap cannot be scripted
+    // within 300 ms; the two taps are sent as touch events through the WebView's DevTools input (still the real WebView)
+    { let dbl = null; try { const cdp = await page.context().newCDPSession(page);
+        const r = await page.evaluate(() => { const e = document.querySelector('#cbvField .cbv-a[data-id="B2"]'); e.scrollIntoView({ block: 'center' }); return e.getBoundingClientRect().toJSON(); });
+        const pt = [{ x: r.x + r.width / 2, y: r.y + r.height / 3, id: 1 }], one = async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+        const d0 = await page.evaluate(() => window.CombatLab.debug.record().decisions.length);
+        await one(); await sleep(90); await one(); await sleep(300);
+        dbl = await page.evaluate(d0 => ({ sheet: window.CombatLab.debug.state().sheet, pick: window.CombatLab.debug.state().pick, same: window.CombatLab.debug.record().decisions.length === d0 }), d0);
+        await page.evaluate(() => window.SnapmonNav.back());
+      } catch (e) { dbl = { error: String(e.message || e) }; }
+      ok(dbl && dbl.sheet && dbl.pick === 'B2' && dbl.same, `double tap on a monster in the Android WebView opens its inspection without executing anything (${JSON.stringify(dbl)}; DevTools touch input, not adb)`); }
     await page.evaluate(() => { document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });
     for (let i = 0; i < 60; i++) { const y = await page.evaluate(() => { window.CombatLab.debug.skip(); return window.CombatLab.debug.state(); }); if (y.status === 'ended' && !y.playing) break; await sleep(250); }
     const fpB = await page.evaluate(() => window.CombatLab.debug.fingerprint()), recB = await page.evaluate(() => window.CombatLab.debug.record());

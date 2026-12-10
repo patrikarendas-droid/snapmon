@@ -23,7 +23,10 @@
   .cbv-a.cbv-act{background:rgba(255,207,90,.12);box-shadow:0 0 0 2px #ffcf5a}
   .cbv-a.cbv-playing{background:rgba(255,207,90,.16);box-shadow:0 0 0 2px #ffcf5a}
   .cbv-a.cbv-tgt{background:rgba(124,245,211,.14);box-shadow:0 0 0 2px #7cf5d3}
-  .cbv-a.cbv-sel{background:rgba(124,245,211,.26);box-shadow:0 0 0 3px #7cf5d3}
+  /* V03: the selected target = cyan outline + crosshair (outline, so it can coexist with the gold acting box-shadow) */
+  .cbv-a{touch-action:manipulation}
+  .cbv-a.cbv-sel{outline:2px solid #4fe3ff;outline-offset:1px;background:rgba(79,227,255,.12)}
+  .cbv-a.cbv-sel .cbv-spr::after{content:'⌖';position:absolute;right:-6px;top:-8px;font-size:20px;line-height:1;color:#4fe3ff;text-shadow:0 0 3px #000,0 0 2px #000;pointer-events:none}
   .cbv-spr{position:relative;display:flex;align-items:flex-end;justify-content:center}
   .cbv-img{display:block;width:100%;height:100%;object-fit:contain;transform-origin:50% 95%}
   .cbv-px{image-rendering:pixelated;image-rendering:crisp-edges}
@@ -147,7 +150,7 @@
         n.num.textContent = `${d.hp}/${a.maxHp}${d.shield ? ' 🛡' + d.shield : ''} ⚡${d.energy}`;
         const cls = { 'cbv-dead': !d.alive, 'cbv-act': s.pending === a.id, 'cbv-playing': s.cur === a.id, 'cbv-tgt': !!(s.targets && s.targets.has(a.id)), 'cbv-sel': !!(s.selected && s.selected.includes(a.id)) };
         for (const k in cls) n.el.classList.toggle(k, cls[k]);
-        n.el.setAttribute('aria-label', `${a.name} (team ${a.side}) HP ${d.hp} of ${a.maxHp}${d.alive ? '' : ', defeated'}`);
+        n.el.setAttribute('aria-label', `${a.name} (team ${a.side}) HP ${d.hp} of ${a.maxHp}${d.alive ? '' : ', defeated'}${cls['cbv-sel'] ? ', selected target' : ''}. Tap to target, double-tap or press I to inspect.`); n.el.setAttribute('aria-pressed', String(!!cls['cbv-sel']));
         // persistent overlays: from the overlay state (playback position), one per kind, bounded
         const entries = d.alive ? (s.fx[a.id] || {}) : {}, want = VM().overlaysOf(entries);
         for (const k of Object.keys(n.ov)) if (!want.includes(k)) { n.ov[k].remove(); delete n.ov[k]; }
