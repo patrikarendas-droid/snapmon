@@ -61,6 +61,13 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); }
   await page.tap(card('A2'));
   ok(!(await st(page)).sheet && (await st(page)).pick === 'A2', 'a cancelled pointer / drag between two taps resets the gesture: the next tap only selects');
+  // added 2026-12-10 after CI run 40: a scroll NOT made by the finger (re-render, anchoring, programmatic) between the
+  // two taps must not swallow the double tap
+  await page.waitForTimeout(400); await page.tap(card('B2'));
+  await D(page, () => { const m = document.querySelector('#clabMain'); m.scrollTop += 3; m.dispatchEvent(new Event('scroll')); });
+  await page.tap(card('B2'));
+  ok((await st(page)).sheet && (await st(page)).pick === 'B2', 'a layout / programmatic scroll between two quick taps keeps the double tap (inspection opens)');
+  await D(page, () => window.SnapmonNav.back());
   ok(await rng(page) === rng0, 'selection and inspection drew no RNG');
 
   /* ===== 2. four ability states, two-tap execution, self and group modes ===== */

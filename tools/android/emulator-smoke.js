@@ -517,10 +517,11 @@ const READ_RICH = `want => { ${PAGE_CANON}
     { let dbl = null; try { const cdp = await page.context().newCDPSession(page);
         const r = await page.evaluate(() => { const e = document.querySelector('#cbvField .cbv-a[data-id="B2"]'); e.scrollIntoView({ block: 'center' }); return e.getBoundingClientRect().toJSON(); });
         const pt = [{ x: r.x + r.width / 2, y: r.y + r.height / 3, id: 1 }], one = async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-        const d0 = await page.evaluate(() => window.CombatLab.debug.record().decisions.length);
+        await sleep(400); // let the programmatic scroll finish first (a person does not tap mid-scroll)
+        const d0 = await page.evaluate(() => { window.__clabClicks = []; document.addEventListener('click', () => window.__clabClicks.push(Math.round(performance.now())), true); return window.CombatLab.debug.record().decisions.length; });
         await one(); await sleep(90); await one(); await sleep(300);
-        dbl = await page.evaluate(d0 => ({ sheet: window.CombatLab.debug.state().sheet, pick: window.CombatLab.debug.state().pick, same: window.CombatLab.debug.record().decisions.length === d0 }), d0);
-        await page.evaluate(() => window.SnapmonNav.back());
+        dbl = await page.evaluate(d0 => ({ sheet: window.CombatLab.debug.state().sheet, pick: window.CombatLab.debug.state().pick, same: window.CombatLab.debug.record().decisions.length === d0, clicksMsApart: window.__clabClicks.slice(1).map((t, i) => t - window.__clabClicks[i]) }), d0);
+        await page.evaluate(() => { if (window.CombatLab.debug.state().sheet) window.SnapmonNav.back(); }); // only close what opened
       } catch (e) { dbl = { error: String(e.message || e) }; }
       ok(dbl && dbl.sheet && dbl.pick === 'B2' && dbl.same, `double tap on a monster in the Android WebView opens its inspection without executing anything (${JSON.stringify(dbl)}; DevTools touch input, not adb)`); }
     await page.evaluate(() => { document.querySelector('#clab [data-c="menu"]').click(); document.querySelector('#clab [data-c="autoA"]').click(); });

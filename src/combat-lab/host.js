@@ -168,7 +168,11 @@
     on(root, 'click', onClick);
     on(document, 'visibilitychange', () => { if (document.hidden && L) { L.tap = null; if (L.bv) L.bv.cancel(); } }); // transient visuals only; state is re-rendered
     // gesture history (double tap) never survives scrolling, a cancelled pointer or backgrounding (V03)
-    on(root, 'scroll', () => { if (L) L.tap = null; }, true); on(window, 'pointercancel', () => { if (L) L.tap = null; }, true);
+    // Only a scroll made while a finger is down (a drag) cancels it: layout / programmatic scrolls between two taps (a
+    // re-render after the first tap, scroll anchoring) must not swallow a real double tap (CI run 40, Android WebView).
+    let fingers = 0;
+    on(root, 'pointerdown', () => { fingers++; }, true); on(window, 'pointerup', () => { fingers = Math.max(0, fingers - 1); }, true);
+    on(root, 'scroll', () => { if (L && fingers > 0) L.tap = null; }, true); on(window, 'pointercancel', () => { fingers = Math.max(0, fingers - 1); if (L) L.tap = null; }, true);
     on(root, 'keydown', e => { const c = e.target.closest && e.target.closest('[data-c="card"]'); if (c && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); inspectSheet(c.getAttribute('data-id')); } }); // keyboard inspection
     on(root, 'input', e => { if (e.target && e.target.id === 'clabHelpQ') filterHelp(e.target.value); });
     Tip.bind(root);
