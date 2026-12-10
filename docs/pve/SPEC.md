@@ -273,6 +273,10 @@ With cap 32 and minimum cost 1, total additional paid activations across both si
 > **[v1.1 · D-068]** Build 39 (2026-12-10): the owner confirmed D-065 and D-066. Healing a percentage of missing HP is exact — no variance roll, no draw; healing modifiers, the cap and rounding apply as before (D-068).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-079 · D-080]** Option C cadence (2026-12-10, provisional P0 experiment): periodic effects activate every 50 units (half a Combat Cycle) with doubled tick counts, so ordinary durations (3 / 4 cycles) and authored potency per tick / pulse are unchanged; conversion spreads over 6 ticks; +1 cycle of extension adds 2 ticks. Bleed deals its whole pool every activation and halves after every second one (phase state; phase-aware remaining budget) (D-079, D-080).
+<!-- v1.1 amendment end -->
+
 Where a family package intentionally leaves a choice (such as selected status or resource), manual lab exposes it; AI uses a reproducible policy. These defaults are chosen for the first prototype, not implicit changes to hunting or permanent monster progression.
 
 ## 5. Reconciled event contracts and remaining interpretation decisions
@@ -511,6 +515,19 @@ Product direction recorded with D-059 is NOT a decision: most future PvE opponen
 | D-073 | Combat Cycles: one cycle = 100 simulated time units (player-facing time language) |
 | D-074 | V10–V11: cooldown bar and pinned turn strip with cycle boundaries |
 | D-075 | Permanent player-experience principles for tactical combat UI |
+
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-10: Build 42 follow-up, owner-approved)
+
+| ID | Decision |
+| --- | --- |
+| D-076 | Build 42 phone test passed (owner-reported); Build 39 UI refinement accepted |
+| D-077 | Enemy AI architecture and tactical difficulty — future pillar (approved direction, not implemented) |
+| D-078 | Locked-In intentions — one revealed, committed enemy plan (approved concept, design later) |
+| D-079 | Option C periodic-effect cadence: activations every half-cycle (provisional P0 experiment) |
+| D-080 | Bleed: full pool every half-cycle, halving after every second activation (phase carry for review) |
 
 <!-- v1.1 amendment end -->
 
@@ -1397,6 +1414,10 @@ Developer-only isolated environment, same modular PvE engine eventually used in 
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-073 · D-075]** Player-facing combat (2026-12-10): time is told in Combat Cycles (one cycle = 100 simulated units, the time an unmodified Speed 100 combatant needs to fill its gauge; presentation only). Permanent principles: direct battlefield interaction, deliberate two-tap execution, concise descriptions with progressive disclosure, precise inspectable numbers, comprehensive accessible Help, meaningful visual state feedback, accessible touch, data-driven shared architecture; UI never changes simulation time, RNG or legal decisions (D-073, D-075).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-077 · D-078]** Future enemy AI (2026-12-10, approved product direction, not implemented): enemies separate identity, combat build, AI personality and AI intelligence / difficulty; difficulty comes mainly from better legal decisions without cheating, on device and deterministic; one enemy's committed intention (the first enemy in the forecast) is shown and honoured unless it becomes illegal or its target dies. Placed after 4C / 4D, before campaign creation, subject to owner approval; living note `docs/pve/FUTURE_AI_AND_INTENTIONS.md` (D-077, D-078).
 <!-- v1.1 amendment end -->
 
 Stage gates: tests, explicit report and Git rollback checkpoint; owner approval before scope expansion. Current repo status and safe branch/checkpoints must be verified by Claude in planning. Preserve the existing developer catalogue website, village/hunt behavior and Android update workflow. No code change, commit, branch creation or deployment during the first planning-only review; no changes to signing, app identifiers, release artifacts, permissions, Firebase, save schema or production metadata. The current CLAUDE.md requires Android debug APK builds from development work, not a merge into Pages; no forced push, history rewrite, moved tags or release/milestone publication without explicit approval. Keep package ID `io.github.patrikarendas.snapmon.dev`, stable dev signing and increasing versionCode; never disclose signing secrets, reset, clear or uninstall on the owner’s phone. Rollback uses an older code revision built as a new update with higher versionCode after backup, not uninstalling. Existing tests (including save compatibility, rules trace, Android packaging and emulator checks) remain protected; CI-green does not imply phone-verified. Confirm exact current branch, checkpoint, test scripts and recovery procedures before implementation. Do not merge the laboratory into the public Pages branch to produce an APK. If tests run on the lab branch later, keep clear isolation and regression tests; preserve recovery instructions and document actual changes in DEVELOPMENT_JOURNAL.md. Do not assume prior Build 22/26 or branch head is current without verifying.

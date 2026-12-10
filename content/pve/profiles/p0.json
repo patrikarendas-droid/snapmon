@@ -1,7 +1,7 @@
 {
   "id": "p0",
-  "version": "0.3.0",
-  "status": "PROVISIONAL P0 test assumptions (spec v1.1 section 4; D-001, D-002, D-005, D-010, D-018, D-034). Not balance. Integer units only: per-mille (pm) of the scaling stat for coefficients, basis points (bp) for percentages and multipliers, time units for durations. The \"lab\" block holds fixture-only numbers for synthetic test passives (not the registry).",
+  "version": "0.4.0",
+  "status": "PROVISIONAL P0 test assumptions (spec v1.1 section 4; D-001, D-002, D-005, D-010, D-018, D-034). Not balance. Integer units only: per-mille (pm) of the scaling stat for coefficients, basis points (bp) for percentages and multipliers, time units for durations. The \"lab\" block holds fixture-only numbers for synthetic test passives (not the registry). Option C cadence (owner, 2026-12-10; provisional P0 experiment): periodic effects activate every 50 units (half a Combat Cycle) with doubled tick counts, so ordinary durations stay 3 / 4 cycles; Bleed halves after every second activation (halve_every).",
   "stats": {
     "hp": 600,
     "attack": 100,
@@ -70,42 +70,43 @@
     ]
   },
   "statuses": {
-    "tick_interval": 100,
+    "tick_interval": 50,
     "default_duration": 200,
     "short_duration": 100,
     "extend_duration": 100,
     "mark_duration": 300,
     "burn": {
       "coef_pm": 250,
-      "ticks": 3,
+      "ticks": 6,
       "type": "fire"
     },
     "poison": {
       "coef_pm": 100,
-      "ticks": 4,
+      "ticks": 8,
       "type": "toxic",
       "max_stacks": 20
     },
     "bleed": {
       "coef_pm": 350,
+      "halve_every": 2,
       "max_pool_hp_bp": 30000,
       "type": "physical"
     },
     "shock": {
       "coef_pm": 80,
       "pulses": 3,
-      "ticks": 3,
+      "ticks": 6,
       "max_pulses": 12,
       "type": "electric"
     },
     "regen": {
       "coef_pm": 250,
-      "ticks": 3
+      "ticks": 6
     },
     "transfer_ratio_bp": 7500,
     "spread_targets": 2,
     "convert_ratio_bp": 6000,
-    "convert_ticks": 3
+    "convert_ticks": 6
   },
   "buffs": {
     "strength_bp": 2500,

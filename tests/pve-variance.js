@@ -7,6 +7,11 @@
 const fs = require('fs'), path = require('path');
 const E = require('../src/pve/index.js');
 const P0 = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/pve/profiles/p0.json'), 'utf8'));
+// Option C (owner, 2026-12-10): P0 now ticks every 50 units with doubled tick counts and Bleed halving after every 2nd
+// activation. The hand-computed variance numbers in THIS suite were derived at the Build 42 cadence, so it pins that
+// cadence explicitly as an arithmetic fixture; the variance rules themselves do not depend on it. The P0 half-cycle
+// cadence (incl. its rolls and draws) has its own hand-computed suite, tests/pve-cadence.js.
+Object.assign(P0.statuses, { tick_interval: 100, convert_ticks: 3 }); P0.statuses.burn.ticks = 3; P0.statuses.poison.ticks = 4; P0.statuses.shock.ticks = 3; P0.statuses.regen.ticks = 3; P0.statuses.bleed.halve_every = 1;
 const errors = [];
 const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + (JSON.stringify(a) === JSON.stringify(b) ? '' : ` — got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`));
@@ -150,7 +155,7 @@ const varDraws = b => b._ctx.rng.state().counters.variance || 0;
   global.window = global.window || {}; global.window.PVE = E; const M = require('../src/combat-lab/model.js');
   for (const p of presets) for (let seed = 1; seed <= 6; seed++) { const s = M.createSession({ preset: p, seed, autoA: true, aiA: seed % 2 ? 'random' : 'damage-first', aiB: 'random' }); M.runAuto(s); n++;
     if (s.st.status === 'ended') ended++; const o = s.battle.summary().outcome; outcomes[o.type + (o.winner || '')] = (outcomes[o.type + (o.winner || '')] || 0) + 1;
-    if (E.sim.replay(s.battle.record(), P).ok) replays++; }
+    if (E.sim.replay(s.battle.record(), M.profile()).ok) replays++; } // the sessions run the REAL P0 (Option C cadence); replay them with it (this suite's P0 is pinned, 2026-12-10)
   ok(ended === n && replays === n, `termination + replay with ±15 %: ${n} battles over 7 presets end and replay exactly (${JSON.stringify(outcomes)})`); }
 
 console.log(errors.length ? `\n${errors.length} PvE variance check(s) FAILED` : '\nall PvE variance checks passed');

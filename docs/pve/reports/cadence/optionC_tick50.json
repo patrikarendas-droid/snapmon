@@ -1,0 +1,912 @@
+{
+  "engine": "0.13.0-4E1",
+  "profile": "p0@0.4.0",
+  "tick_interval": 50,
+  "seeds": [
+    1,
+    100
+  ],
+  "corpus": [
+    {
+      "preset": "basics",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 671,
+      "turns": 22.5,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2020,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 68953.3,
+      "ms": 6.8
+    },
+    {
+      "preset": "basics",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 66,
+      "B": 34,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 760,
+      "turns": 26,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2215.3,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 79599.4,
+      "ms": 6.6
+    },
+    {
+      "preset": "basics",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 81,
+      "B": 19,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 862,
+      "turns": 27.1,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2199.3,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 73824.7,
+      "ms": 5.1
+    },
+    {
+      "preset": "speed",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 629.9,
+      "turns": 26.3,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 1938,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 71803.7,
+      "ms": 4
+    },
+    {
+      "preset": "speed",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1012.3,
+      "turns": 46.6,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2296.4,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 163236.3,
+      "ms": 9.7
+    },
+    {
+      "preset": "speed",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1405.9,
+      "turns": 60.6,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2396.7,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 221979.7,
+      "ms": 11.3
+    },
+    {
+      "preset": "dot",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 0,
+      "B": 100,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 753,
+      "turns": 29.8,
+      "ticks": 17.7,
+      "statusPackets": 17.7,
+      "statusDmg": 288.5,
+      "regenHeal": 0,
+      "directDmg": 1910,
+      "reactions": 7.5,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 116873.1,
+      "ms": 8.4
+    },
+    {
+      "preset": "dot",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 0,
+      "B": 100,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 695,
+      "turns": 31.4,
+      "ticks": 27.6,
+      "statusPackets": 36.3,
+      "statusDmg": 422.2,
+      "regenHeal": 0,
+      "directDmg": 1449.3,
+      "reactions": 4.4,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 140780.6,
+      "ms": 7.6
+    },
+    {
+      "preset": "dot",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 0,
+      "B": 100,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 705,
+      "turns": 32.3,
+      "ticks": 15.6,
+      "statusPackets": 15.7,
+      "statusDmg": 320.5,
+      "regenHeal": 0,
+      "directDmg": 1270.3,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 112740.2,
+      "ms": 5.7
+    },
+    {
+      "preset": "defense",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 592,
+      "turns": 25,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 1717.4,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 72877,
+      "ms": 4.4
+    },
+    {
+      "preset": "defense",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 99,
+      "B": 1,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 883,
+      "turns": 39.8,
+      "ticks": 9.1,
+      "statusPackets": 6.5,
+      "statusDmg": 0,
+      "regenHeal": 151.1,
+      "directDmg": 1880.6,
+      "reactions": 0.4,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 153524.8,
+      "ms": 9.6
+    },
+    {
+      "preset": "defense",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 921,
+      "turns": 40.8,
+      "ticks": 26.6,
+      "statusPackets": 18.5,
+      "statusDmg": 0,
+      "regenHeal": 418.1,
+      "directDmg": 1886.5,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 188510.4,
+      "ms": 10.2
+    },
+    {
+      "preset": "prism",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1042,
+      "turns": 45.3,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 2688.8,
+      "reactions": 55.8,
+      "maxReactionsPerRoot": 5,
+      "ceilings": 0,
+      "playbackMs": 267877.6,
+      "ms": 9.7
+    },
+    {
+      "preset": "prism",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1228.5,
+      "turns": 57.1,
+      "ticks": 31.5,
+      "statusPackets": 10,
+      "statusDmg": 0,
+      "regenHeal": 198,
+      "directDmg": 2038.6,
+      "reactions": 159.2,
+      "maxReactionsPerRoot": 22,
+      "ceilings": 434,
+      "playbackMs": 516667.6,
+      "ms": 16.6
+    },
+    {
+      "preset": "prism",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1376,
+      "turns": 60.6,
+      "ticks": 55.9,
+      "statusPackets": 3.8,
+      "statusDmg": 0,
+      "regenHeal": 37,
+      "directDmg": 1611.4,
+      "reactions": 182,
+      "maxReactionsPerRoot": 4,
+      "ceilings": 0,
+      "playbackMs": 763934.2,
+      "ms": 24.7
+    },
+    {
+      "preset": "boss",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 996.5,
+      "turns": 37.9,
+      "ticks": 17.7,
+      "statusPackets": 17.7,
+      "statusDmg": 293.9,
+      "regenHeal": 0,
+      "directDmg": 2780,
+      "reactions": 25.9,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 177305.4,
+      "ms": 8.1
+    },
+    {
+      "preset": "boss",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1743.5,
+      "turns": 66.9,
+      "ticks": 57,
+      "statusPackets": 48.9,
+      "statusDmg": 788.8,
+      "regenHeal": 325.9,
+      "directDmg": 2566.7,
+      "reactions": 21.2,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 345292.5,
+      "ms": 15.7
+    },
+    {
+      "preset": "boss",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 1587,
+      "turns": 60.8,
+      "ticks": 57.9,
+      "statusPackets": 43.9,
+      "statusDmg": 1860.8,
+      "regenHeal": 409.2,
+      "directDmg": 1388.7,
+      "reactions": 9.3,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 321333,
+      "ms": 13.4
+    },
+    {
+      "preset": "swarm",
+      "policies": "damage-first vs random",
+      "n": 100,
+      "A": 100,
+      "B": 0,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 694,
+      "turns": 72.8,
+      "ticks": 0,
+      "statusPackets": 0,
+      "statusDmg": 0,
+      "regenHeal": 0,
+      "directDmg": 3582.8,
+      "reactions": 0,
+      "maxReactionsPerRoot": 0,
+      "ceilings": 0,
+      "playbackMs": 210776.8,
+      "ms": 18.2
+    },
+    {
+      "preset": "swarm",
+      "policies": "random vs random",
+      "n": 100,
+      "A": 0,
+      "B": 100,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 615,
+      "turns": 92.5,
+      "ticks": 3.9,
+      "statusPackets": 3.9,
+      "statusDmg": 57.5,
+      "regenHeal": 0,
+      "directDmg": 2786.5,
+      "reactions": 3.6,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 295919.5,
+      "ms": 23.4
+    },
+    {
+      "preset": "swarm",
+      "policies": "status-first vs random",
+      "n": 100,
+      "A": 0,
+      "B": 100,
+      "draw": 0,
+      "other": 0,
+      "errors": 0,
+      "units": 687,
+      "turns": 104.8,
+      "ticks": 0.9,
+      "statusPackets": 0.9,
+      "statusDmg": 9.2,
+      "regenHeal": 0,
+      "directDmg": 2360.6,
+      "reactions": 0.8,
+      "maxReactionsPerRoot": 1,
+      "ceilings": 0,
+      "playbackMs": 328625.4,
+      "ms": 23.5
+    }
+  ],
+  "exercises": [
+    {
+      "name": "Burn (ordinary)",
+      "zero": {
+        "ticks": 6,
+        "raw": 150,
+        "hp": 102,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 150
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 6,
+        "raw": 150,
+        "hp": 104,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 150
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Poison ×2 (ordinary)",
+      "zero": {
+        "ticks": 8,
+        "raw": 160,
+        "hp": 104,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 160
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 8,
+        "raw": 160,
+        "hp": 111,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 160
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Shock (ordinary)",
+      "zero": {
+        "ticks": 6,
+        "raw": 144,
+        "hp": 90,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 144
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 6,
+        "raw": 144,
+        "hp": 98,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 144
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Bleed (pool 35)",
+      "zero": {
+        "ticks": 12,
+        "raw": 134,
+        "hp": 88,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 700,
+        "rawByTarget": {
+          "B1": 134
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 12,
+        "raw": 134,
+        "hp": 93,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 700,
+        "rawByTarget": {
+          "B1": 134
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Regeneration on a wounded target",
+      "zero": {
+        "ticks": 6,
+        "raw": 150,
+        "hp": 0,
+        "heal": 150,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {},
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 6,
+        "raw": 150,
+        "hp": 0,
+        "heal": 154,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {},
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Poison ×2 → Burn after 1 turn (60 %)",
+      "zero": {
+        "ticks": 8,
+        "raw": 112,
+        "hp": 74,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 112
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 8,
+        "raw": 112,
+        "hp": 77,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 112
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Poison ×2 → Shock after 1 turn (60 %)",
+      "zero": {
+        "ticks": 8,
+        "raw": 112,
+        "hp": 80,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 112
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 8,
+        "raw": 112,
+        "hp": 76,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 112
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Bleed → Burn after 1 turn (60 %)",
+      "zero": {
+        "ticks": 8,
+        "raw": 108.4,
+        "hp": 70,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 108.4
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 8,
+        "raw": 108.4,
+        "hp": 73,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 108.4
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Burn, +1 cycle extension after 1 turn",
+      "zero": {
+        "ticks": 8,
+        "raw": 200,
+        "hp": 136,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 200
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 8,
+        "raw": 200,
+        "hp": 138,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 500,
+        "rawByTarget": {
+          "B1": 200
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Burn → converted Burn, then +1 cycle",
+      "zero": {
+        "ticks": 10,
+        "raw": 136,
+        "hp": 90,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 600,
+        "rawByTarget": {
+          "B1": 136
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 10,
+        "raw": 136,
+        "hp": 94,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 600,
+        "rawByTarget": {
+          "B1": 136
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Burn, copy (100 %) to B2 after 1 turn",
+      "zero": {
+        "ticks": 10,
+        "raw": 250,
+        "hp": 170,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 150,
+          "B2": 100
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 10,
+        "raw": 250,
+        "hp": 175,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 400,
+        "rawByTarget": {
+          "B1": 150,
+          "B2": 100
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Bleed, copy (100 %) to B2 after 1 turn",
+      "zero": {
+        "ticks": 22,
+        "raw": 198,
+        "hp": 130,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 700,
+        "rawByTarget": {
+          "B1": 134,
+          "B2": 64
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 22,
+        "raw": 198,
+        "hp": 136,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 700,
+        "rawByTarget": {
+          "B1": 134,
+          "B2": 64
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Burn, transfer (75 %) to B2 after 1 turn",
+      "zero": {
+        "ticks": 5,
+        "raw": 106.25,
+        "hp": 73,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 350,
+        "rawByTarget": {
+          "B1": 50,
+          "B2": 56.25
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 5,
+        "raw": 106.25,
+        "hp": 75,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 350,
+        "rawByTarget": {
+          "B1": 50,
+          "B2": 56.25
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Bleed, transfer (75 %) to B2 after 1 turn",
+      "zero": {
+        "ticks": 10,
+        "raw": 114,
+        "hp": 76,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 600,
+        "rawByTarget": {
+          "B1": 70,
+          "B2": 44
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 10,
+        "raw": 114,
+        "hp": 78,
+        "heal": 0,
+        "detonation": 0,
+        "lastTickAt": 600,
+        "rawByTarget": {
+          "B1": 70,
+          "B2": 44
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Burn, detonate (60 %) after 1 turn",
+      "zero": {
+        "ticks": 2,
+        "raw": 50,
+        "hp": 34,
+        "heal": 0,
+        "detonation": 40,
+        "lastTickAt": 200,
+        "rawByTarget": {
+          "B1": 50
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 2,
+        "raw": 50,
+        "hp": 34,
+        "heal": 0,
+        "detonation": 40,
+        "lastTickAt": 200,
+        "rawByTarget": {
+          "B1": 50
+        },
+        "error": "max decisions"
+      }
+    },
+    {
+      "name": "Bleed, detonate (100 %) after 1 turn",
+      "zero": {
+        "ticks": 2,
+        "raw": 70,
+        "hp": 46,
+        "heal": 0,
+        "detonation": 43,
+        "lastTickAt": 200,
+        "rawByTarget": {
+          "B1": 70
+        },
+        "error": "max decisions"
+      },
+      "varied": {
+        "ticks": 2,
+        "raw": 70,
+        "hp": 47,
+        "heal": 0,
+        "detonation": 43,
+        "lastTickAt": 200,
+        "rawByTarget": {
+          "B1": 70
+        },
+        "error": "max decisions"
+      }
+    }
+  ],
+  "wallMs": 26236
+}

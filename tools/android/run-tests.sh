@@ -44,12 +44,13 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/save-compat.js         # today's save in the game code of older verified builds and back (needs git history)
   node tests/village-lab-model.js   # Village Laboratory (dev-only experiment): scene model, resident sim, fixtures, isolation + release guard
   node tests/pve-identity.js        # PvE identity data (4.0b): approved assignments vs manifest, inventory, registry; mutation tests; isolation
-  node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-075 with verbatim owner text
+  node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-080 with verbatim owner text
   node tests/pve-engine.js          # PvE engine (4A foundation + D-035 tie order): time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation
   node tests/pve-effects.js         # PvE engine 4B: statuses, healing, shields/Barrier/Guard/interception/reflection, buffs, controls, resources (hand-computed)
   node tests/pve-chain.js           # PvE engine 4B: Chain Capacity budgets, Second Wind (D-018/D-031), discounts, ceilings, Prism loop, extra turns, replay
   node tests/pve-turns.js           # PvE engine D-046: normal turn = one Main + at most one Quick Action in either order, End Turn, slot state, roots, extra turns, AI, replay
   node tests/pve-variance.js        # PvE D-064 variance (±15 % default; distribution, placement, eligibility, exclusions, no draws at 0 / in views) + D-065 per-owner packets
+  node tests/pve-cadence.js         # PvE Option C cadence (2026-12-10): half-cycle ticks, doubled counts, conversion 6 ticks, extension 2 ticks/cycle, Bleed halving phase + phase-aware budget, copy/transfer/merge, cohorts, variance draws, replays
   node tests/combat-lab.js          # Combat Laboratory 4E-1 (dev-only): presets, AI, playback pacing, chain end reasons, export/replay, determinism vs Node, isolation
   node tests/combat-lab-visual.js   # Combat Laboratory Battle View 4E-1V (dev-only): costumes, descriptor seam, overlays = engine state, bounded pure cues, grouped beats, isolation
 fi

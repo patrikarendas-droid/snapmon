@@ -301,7 +301,7 @@
     switch (kind) {
       case 'burn': return `Burn: ${A(coef('burn'))} fire damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks, potency fixed when applied). ${varies(P, 'damage', coef('burn'), 'Each tick (one packet per owner)')} The stored potency and budget stay fixed. Damage over time ignores accuracy and crits. A stronger Burn replaces a weaker one; reapplying never shortens it. Converted damage is ADDED to a Burn as extra packets (never lost to a stronger Burn). It ends right after its last tick.`;
       case 'poison': return `Poison${o.stacks ? ' ×' + o.stacks : ''}: each stack deals ${A(coef('poison'))} toxic damage ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). ${varies(P, 'damage', coef('poison'), 'Each tick, each owner\'s combined packet (not each stack)')} Stacks add up (max ${ST.poison.max_stacks}); new stacks refresh the shared duration; copied stacks keep their own remaining time. Each stack ends right after its last tick.`;
-      case 'bleed': return `Bleed: adds a wound pool of ${A(coef('bleed'))}; ${per} it deals the whole pool as physical damage, then the pool halves (rounded down) until it reaches 0. Pool cap ${fmtNum(ST.bleed.max_pool_hp_bp / 100)} % of max HP. Each tick's packet per owner rolls ×${pct(10000 - P.variance.damage_bp)}–${pct(10000 + P.variance.damage_bp)}; the pool and its halving are not changed by the roll.`;
+      case 'bleed': return `Bleed: adds a wound pool of ${A(coef('bleed'))}; ${per} it deals the whole pool as physical damage; ${(ST.bleed.halve_every || 1) > 1 ? 'after every ' + ST.bleed.halve_every + ' activations at the same level (every ' + (ST.bleed.halve_every * ST.tick_interval) + ' units)' : 'after each activation'} the pool halves (rounded down) until it reaches 0 (it is removed right after its last positive activation). Pool cap ${fmtNum(ST.bleed.max_pool_hp_bp / 100)} % of max HP. Each tick's packet per owner rolls ×${pct(10000 - P.variance.damage_bp)}–${pct(10000 + P.variance.damage_bp)}; the pool and its halving are not changed by the roll.`;
       case 'shock': return `Shock: ${o.pulses || ST.shock.pulses} separate electric pulses of ${A(coef('shock'))} each ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). Each pulse is its own damage packet (one per owner). ${varies(P, 'damage', coef('shock'), 'Each pulse')} Converted damage is added pulse by pulse. It ends right after its last tick.`;
       case 'regen': return `Regeneration: heals ${A(coef('regen'))} ${per} for ${units(dur)} (${Math.floor(dur / ST.tick_interval)} ticks). ${varies(P, 'heal', coef('regen'), 'Each tick')} The strongest Regeneration applies. It keeps ticking at full HP (the excess is overheal) and ends right after its last tick.`;
       case 'strength': return `Strength: Attack +${pct(bp)} for ${units(dur)} (raises direct damage, damage-over-time potency, healing and shields; the strongest Strength applies).`;
@@ -472,7 +472,10 @@
     if (n === 0.25) return 'a quarter of a cycle';
     return `${fmtNum(+n.toFixed(3))} cycle${n === 1 ? '' : 's'}`;
   }
-  const everyTick = P => P.statuses.tick_interval === CYCLE_UNITS ? 'every cycle' : `every ${cyc(P.statuses.tick_interval)}`;
+  // Option C (2026-12-10): P0 ticks every 50 units = "every half-cycle" (twice per cycle); other intervals stay exact
+  const everyTick = P => { const u = P.statuses.tick_interval; return u === CYCLE_UNITS ? 'every cycle' : u * 2 === CYCLE_UNITS ? 'every half-cycle' : u * 4 === CYCLE_UNITS ? 'every quarter-cycle' : `every ${cyc(u)}`; };
+  // how often a Bleed wound halves, in words (statuses.bleed.halve_every activations per halving)
+  const halveWords = P => { const ST = P.statuses, u = ST.tick_interval * (ST.bleed.halve_every || 1); return u === CYCLE_UNITS ? 'once per cycle' : 'every ' + cyc(u); };
   const PCT = bp => fmtNum(bp / 100) + '%', PM = pm => fmtNum(pm / 10) + '%'; // concise style: "60%"
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const TYPE = t => cap(String(t || 'physical'));
@@ -501,7 +504,7 @@
     const B = {
       burn: `Deals Fire damage ${ev}. A stronger Burn replaces a weaker one; converted Burn damage adds to it.`,
       poison: `Deals Toxic damage ${ev}. Additional stacks increase its damage (up to ${ST.poison.max_stacks}).`,
-      bleed: `Deals its whole wound as Physical damage ${ev}, then the wound halves until it closes.`,
+      bleed: (ST.bleed.halve_every || 1) > 1 ? `Deals its whole wound as Physical damage ${ev}; the wound halves ${halveWords(P)} (after every ${ST.bleed.halve_every === 2 ? 'second' : ST.bleed.halve_every + 'th'} hit) until it closes.` : `Deals its whole wound as Physical damage ${ev}, then the wound halves until it closes.`,
       shock: `Deals ${ST.shock.pulses} separate Electric pulses ${ev}.`,
       regen: `Heals ${ev}, even at full HP.`,
       strength: `+${PCT(bp)} Attack.`, fortification: `+${PCT(bp)} Defense.`, precision: `+${PCT(bp)} hit chance.`, focus: `+${PCT(bp)} critical-hit chance.`,
@@ -625,8 +628,10 @@
       for (const c of x.cohorts) out.push(`${c.stacks} stack${c.stacks === 1 ? '' : 's'}${c.carried ? ' (carried)' : ''}: ${c.ticks} tick${c.ticks === 1 ? '' : 's'} left, ends in ${cyc((c.expiresAt - now) / 1000)}.`);
       out.push('Per tick, one packet per owner: ' + x.byOwner.map(g => `${nm(g.owner)} ${g.stacks} stack${g.stacks === 1 ? '' : 's'} = ${raw(g.perTick)} raw → ${rng(g.perTick)}`).join('; ') + ' (before mitigation).');
     } else if (x.kind === 'bleed') {
-      const seq = []; let p = x.pool; while (p > 0 && seq.length < 8) { seq.push(p); p = Math.floor(p / 2); }
-      out.push(`Wound pool ${x.pool} (${x.shares.map(s => nm(s.owner) + ' ' + s.units).join(', ')}); remaining BASE damage ${raw(x.budget)} raw as ${seq.join(', ')}${p > 0 ? ', …' : ''} (each packet per owner rolls ×${fmtNum((10000 - vr) / 100)}–${fmtNum((10000 + vr) / 100)}%, before mitigation).`);
+      // the engine's phase-aware sequence (Option C: H activations per pool level); older projections had none
+      const full = x.sequence || (() => { const q = []; let p = x.pool; while (p > 0) { q.push(p); p = Math.floor(p / 2); } return q; })(), seq = full.slice(0, 12);
+      out.push(`Wound pool ${x.pool} (${x.shares.map(s => nm(s.owner) + ' ' + s.units).join(', ')}); remaining BASE damage ${raw(x.budget)} raw as ${seq.join(', ')}${full.length > seq.length ? ', …' : ''} (each packet per owner rolls ×${fmtNum((10000 - vr) / 100)}–${fmtNum((10000 + vr) / 100)}%, before mitigation).`);
+      if (x.halveEvery > 1) out.push(x.atPool === 1 ? `Next activation (in ${cyc((x.nextTickAt - now) / 1000)}): ${x.pool}, then the wound halves.` : `Next activation (in ${cyc((x.nextTickAt - now) / 1000)}): ${x.pool}; it deals ${x.pool} ${x.atPool === 2 ? 'twice' : x.atPool + ' times'} before the wound halves.`);
     } else {
       out.push(x.expiresAt == null ? 'Until used up.' : `Ends in ${cyc((x.expiresAt - now) / 1000)} (t=${fmtNum(x.expiresAt / 1000)}).`);
       if (x.charges != null) out.push(`${x.charges} charge${x.charges === 1 ? '' : 's'}.`);
@@ -640,7 +645,7 @@
       { id: 'cycles', title: 'Combat cycles and turns', lines: [
         `One Combat Cycle = ${CYCLE_UNITS} units of simulated combat time: the time an unmodified Speed 100 combatant needs to fill its turn gauge from zero. Speed 50 needs two cycles, Speed 200 half a cycle.`,
         'A cycle is not a round and not a number of turns: faster and slower combatants act at different rates, and Haste, Chill, Freeze or gauge shifts change turn timing. It is not real seconds either.',
-        `Periodic effects tick ${everyTick(P)} counted from when they were applied, so different effects can tick at different moments within a cycle. A status lasting "3 cycles" gets 3 ticks when freshly applied; it ends right after its last tick.`,
+        `Periodic effects tick ${everyTick(P)} counted from when they were applied, so different effects can tick at different moments within a cycle. A status lasting "3 cycles" gets ${Math.round(3 * CYCLE_UNITS / P.statuses.tick_interval)} ticks when freshly applied (${P.statuses.tick_interval * 2 === CYCLE_UNITS ? 'one every half-cycle, i.e. twice per cycle' : 'one ' + everyTick(P)}); it ends right after its last tick.`,
         'The turn strip above the actions shows the forecast if nothing changes; faint marks (C1, C2 …) separate global cycles at multiples of 100 units. A turn exactly on a boundary closes that cycle (t=100 is still cycle 1); a range like C4–5 means a cycle passed without a turn in the strip.',
         `Time in the Technical View and the log is shown in exact units (t=…).`] },
       { id: 'actions', title: 'Actions, slots and targeting', lines: [
@@ -655,13 +660,13 @@
         `Variance: each landed hit on each target, each damage-over-time packet (per owner; each Shock pulse) and each authored heal or Regeneration tick rolls once between ×${fmtNum((10000 - r) / 100)}% and ×${fmtNum((10000 + r) / 100)}% (healing ±${fmtNum(rh / 100)}%). Exact, never rolled: healing a percentage of missing HP, reflection, lifesteal, detonation, conversion and stored budgets.`,
         'Damage over time ignores accuracy and crits. Several owners in one tick each deal their own packet.'] },
       { id: 'effects', title: 'Effects: stacking, potency and expiry', lines: [
-        'Burn and Regeneration: the stronger application replaces a weaker one; reapplying never shortens it. Shock: the stronger pulse packet wins. Poison: stacks add up (max ' + ST.poison.max_stacks + '), each stack group keeps its own end. Bleed: a wound pool that halves every tick.',
+        'Burn and Regeneration: the stronger application replaces a weaker one; reapplying never shortens it. Shock: the stronger pulse packet wins. Poison: stacks add up (max ' + ST.poison.max_stacks + '), each stack group keeps its own end. ' + ((ST.bleed.halve_every || 1) > 1 ? `Bleed: a wound pool dealt in full ${everyTick(P)} that halves ${halveWords(P)} (after every ${ST.bleed.halve_every} hits at the same size); adding to a Bleed never restarts that rhythm.` : 'Bleed: a wound pool that halves every tick.'),
         'Potency tiers (Low / Medium / High / Extreme) describe the authored base strength of a periodic effect; they are provisional presentation bands, not balance.',
         'An effect that can no longer do anything is removed at once; a periodic effect deals its last tick and then disappears.'] },
       { id: 'manip', title: 'Conversion, copy, transfer, extension, detonation', lines: [
-        `Conversion consumes the source and turns ${PCT(ST.convert_ratio_bp)} of its remaining BASE damage into a new effect over ${cyc(ST.convert_ticks * ST.tick_interval)}; it adds to an existing one. The realised damage can differ (variance).`,
+        `Conversion consumes the source and turns ${PCT(ST.convert_ratio_bp)} of its remaining BASE damage into a new effect over ${cyc(ST.convert_ticks * ST.tick_interval)} (${ST.convert_ticks} ticks); it adds to an existing one. The realised damage can differ (variance).`,
         `Transfer moves an effect at ${PCT(ST.transfer_ratio_bp)} potency and remaining duration; copy keeps the original. Carried converted damage adds at the recipient.`,
-        'Extension adds time; on converted damage it adds ticks that repeat the last scheduled tick. Detonation releases a share of the remaining base damage at once, exactly.'] },
+        `Extension adds time: +1 cycle adds ${Math.floor(CYCLE_UNITS / ST.tick_interval)} tick${Math.floor(CYCLE_UNITS / ST.tick_interval) === 1 ? '' : 's'} (half a cycle adds ${Math.floor(CYCLE_UNITS / 2 / ST.tick_interval)}); on converted damage the added ticks repeat the last scheduled tick. Bleed has no duration and cannot be extended. Detonation releases a share of the remaining base damage at once, exactly (for Bleed: every pending activation at every wound size).`] },
       { id: 'chain', title: 'Chain Capacity and reactions', lines: [
         `Each team has its own reaction budget per root (base ${P.chain.base}, ceiling ${P.chain.ceiling}). Reactions spend it; when it runs out the chain ends. Second Wind can release a reserve once.`] },
     ];

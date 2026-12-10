@@ -7,6 +7,11 @@ const fs = require('fs'), path = require('path');
 const E = require('../src/pve/index.js');
 const P0 = JSON.parse(fs.readFileSync(path.join(__dirname, '../content/pve/profiles/p0.json'), 'utf8'));
 P0.variance = { damage_bp: 0, heal_bp: 0 }; // D-064: these are hand-computed ARITHMETIC fixtures — explicit zero variance (no draws); the default ±15 % has its own tests (tests/pve-variance.js)
+// Option C (owner, 2026-12-10): P0 now ticks every 50 units with doubled tick counts and Bleed halving after every 2nd
+// activation. The hand-computed numbers in THIS suite were derived at the Build 42 cadence, so it pins that cadence
+// explicitly as an arithmetic fixture (the engine reads all of it from the profile); the P0 half-cycle cadence has its
+// own hand-computed suite, tests/pve-cadence.js.
+Object.assign(P0.statuses, { tick_interval: 100, convert_ticks: 3 }); P0.statuses.burn.ticks = 3; P0.statuses.poison.ticks = 4; P0.statuses.shock.ticks = 3; P0.statuses.regen.ticks = 3; P0.statuses.bleed.halve_every = 1;
 const errors = [];
 const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + (JSON.stringify(a) === JSON.stringify(b) ? '' : ` — got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`));

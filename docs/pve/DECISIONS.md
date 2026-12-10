@@ -1557,3 +1557,156 @@ Make the lab's Battle View a foundation for eventual player-facing tactical comb
 
 Record these permanent principles in the living subsystem design (marked amendment plus dated decision entries): direct battlefield interaction, deliberate two-tap execution, concise descriptions with progressive disclosure, precise inspectable numerical information, comprehensive accessible combat Help, meaningful visual state feedback, accessible touch interactions, and data-driven shared architecture for future abilities. UI and animations never change simulation time, RNG or legal decisions. Final visuals, enemies, PvE structure and balancing remain future work.
 ```
+
+## 2026-12-10 — Build 42 follow-up: periodic-effect rhythm (Option C) + future enemy AI / intentions (owner-approved)
+
+Source: `sources/Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt` (verbatim). **Approval status:** D-076 records owner evidence; D-077 and D-078 are
+owner-approved PRODUCT DIRECTION and requirements for future design (not algorithms, schema or implemented features);
+D-079 and the Bleed rhythm of D-080 are the owner-approved provisional P0 experiment implemented now; the Bleed phase
+carry rules in D-080 are engineering interpretations for review. Living note: `docs/pve/FUTURE_AI_AND_INTENTIONS.md`.
+This is NOT authorization to start 4C or to promote a recovery point (Build 22 stays the primary recovery point).
+
+### D-076 · Build 42 phone test passed (owner-reported); the Build 39 UI refinement is accepted [evidence]
+
+- **Owner evidence (2026-12-10):** the full Build 42 checklist (determinism, targeting / inspection, ability charging,
+  tooltips, cooldown, turn order, Help, reaction chains, hunting / progress) is recorded as **owner-reported passed**.
+  No phone digest, device timing or measurement was transcribed; the expected digest for Build 42 was
+  `f6be4af36bc18d08` (engine 0.12.0-4E1, CI run 48540603820). The UI interaction refinement D-069–D-075 is accepted.
+- **Not:** a recovery-point promotion, a milestone approval or a start of 4C.
+- **Owner decision (verbatim, Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt):**
+
+```text
+OWNER EVIDENCE: On 10 December the owner reported verbatim: "Yes latest implementation is an absolute success, phone test passes with all itmes checked!" This follows the full Build 42 checklist including determinism, targeting/inspection, ability charging, tooltips, cooldown, turn order, Help, reaction chains and hunting/progress. Record the checklist as owner-reported passed. Do not invent a separately transcribed phone digest, device timings or measurements; the expected digest is the one above. Build 42's UI interaction refinement is accepted. The owner now wants one final periodic-effect experiment before continuing. This is not authorization to start 4C or to promote a recovery point.
+```
+
+### D-077 · Enemy AI architecture and tactical difficulty — a future pillar [approved product direction; not implemented]
+
+- **Approved direction (summary; the verbatim text below governs):** enemies are authored from separable layers —
+  identity / art / name / lore / animation; combat build (stats, loadout, passives, unique mechanics); AI personality
+  (what it values); AI intelligence / difficulty (how well it pursues that). Encounters combine them freely (e.g. two
+  Assassins at Easy and Medium plus a Hard Bulwark); bosses may add bespoke behaviour on top. Example profiles
+  (Berserker, Assassin, Bulwark, Healer, Controller, Opportunist, Strategist, Wild) and Easy / Medium / Hard tiers are
+  illustrative. Difficulty should come mainly from better decisions, not stat inflation (independent encounter stats
+  stay allowed). No cheating: no future-RNG knowledge, illegal targeting, hidden Energy or reading uncommitted player
+  input. Lightweight on-device deterministic tactical scoring / search; no LLM or network.
+- **Sequencing:** dedicated AI design and testing after the real ability registry and inheritance (4C / 4D), around the
+  advanced lab and balance work, before campaign creation; exact milestones need owner approval. Not built now.
+- **Engineering notes (today, for later design):** the current `damage-first` and `random` policies — and the harness's
+  `status-first` policy in `tools/pve/cadence-compare.js` — are TEST policies, not production AI. The engine already
+  separates the side's AI RNG stream (`ai:<side>`) from combat streams and offers a read-only forecast
+  (`battle.timeline`) and views, which a future AI must use without advancing combat streams.
+- **Owner decision (verbatim, Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt):**
+
+```text
+2. DURABLE FUTURE DESIGN REQUIREMENTS — DOCUMENT NOW, DO NOT IMPLEMENT NOW
+
+The owner explicitly approved all of the following discussion on 10 December: "Point 1 and 2 absolutely agreed with every single word. Nothing to add, sounds awesome." Record these as approved product direction and requirements for future design, not as finalized algorithms, schema or implemented features. Create a clearly linked living future-AI/intentions design note in docs/pve/ if appropriate; update SPEC.md with marked amendments, DECISIONS.md, README roadmap and LAB.md as relevant, and the authority's project reference/current state as needed. Preserve the owner brief verbatim in docs/pve/sources/ with the established manifest procedure. Use next available decision IDs after D-075; distinguish owner approvals from engineering interpretations. Do not modify previous decisions retroactively.
+
+A. Enemy AI architecture and tactical difficulty (future pillar)
+- Reusable enemy design should separate identity/art/name/lore/animation; combat build (stats, loadout, passives, unique mechanics); AI personality (what it values); and AI intelligence/difficulty (how intelligently it pursues that goal). Encounter authoring should permit combinations such as two Assassins with Easy and Medium intelligence and one Hard Bulwark in level 13, with independent looks/stats/unique abilities. Bosses may add bespoke behavior atop shared profiles. Example only, not a level or content assignment.
+- Proposed profile examples: Berserker (damage/pressure), Assassin (finish weak/vulnerable or strategically important targets), Bulwark (protect), Healer (heal/cleanse), Controller (disruption/timeline), Opportunist (weakness/status openings), Strategist (coordination/synergies), Wild (unpredictable legal choices). Exact roster and implementation remain to be designed.
+- Easy/Medium/Hard are illustrative intelligence tiers: e.g. Easy Assassin lowest HP% and imperfect choices, Medium considers mitigation/shields/kill opportunity, Hard considers threat/healers, forecast, Energy management and combos. Difficulty should meaningfully derive from better decision making rather than just HP/Attack inflation; independent encounter stats still allowed. No cheating, future RNG knowledge, illegal targeting, hidden Energy or reading uncommitted player inputs. Lightweight on-device deterministic tactical scoring/search, no LLM/network required. Current damage-first policy remains a test policy, not production AI.
+- Place dedicated AI design and testing after actual ability registry/inheritance (4C/4D), around advanced lab and balance before campaign creation; exact milestone sequencing subject to owner approval. Do not build these now. Existing future enemy art/structure remains undecided (mostly non-SnapMon opponents contemplated).
+```
+
+### D-078 · Locked-In intentions — one revealed, committed enemy plan [approved concept; exact design later]
+
+- **Approved concept:** only ONE enemy intention is shown — that of the first enemy in the current conditional turn
+  forecast (even when allied turns come first); simple categories (attack, harmful effect, protection, healing, buff,
+  control) and intended targets, no exact damage or ability names; combined actions may show several icons, an AoE a
+  group marker. The displayed plan is a real commitment: executed against its committed targets when still legal;
+  healing / shielding the target, Strength or changed threat do not justify replanning. Replan on the target's death, a
+  changed first upcoming enemy (lock moves), the locked enemy's death, or illegality (Silence, Energy loss, Taunt …)
+  within legal choices; a skipped (stunned) turn is not an attack. No hidden oracle; isolated AI RNG or deterministic
+  evaluation; no RNG change from rendering / inspection; lock changes follow the displayed playback position.
+- **Open design questions (deferred to a dedicated review):** exact rules for Freeze, ties, forecast uncertainty, extra
+  turns, reactions and gauge manipulation; invalid vs merely less desirable plans; complete turn plans (Main + Quick in
+  either order) and their revalidation; future affordability, cooldown recovery, status expiry; timing of lock transfer;
+  same-enemy repeat turns; impossible plans; UI marker vs arrows (styling provisional). Nothing implemented; current AI
+  unchanged.
+- **Owner decision (verbatim, Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt):**
+
+```text
+B. Locked-In intentions (future approved concept, exact design later)
+- Reveal the intention of only ONE upcoming enemy: the first enemy in the current conditional turn forecast, even when allied turns precede it, so the player can respond. No visible intentions for other enemies. Show simple categories (attack, harmful effect, protection, healing, buff, control) and intended target(s), not exact damage or ability names; combined actions can show multiple icons, AoE group indicator. UI styling/target marker versus arrows remains provisional.
+- A displayed plan is a real commitment, not an arbitrary prediction. If still legal when its turn arrives, execute the committed action(s) against the committed target(s). Healing or shielding the target, adding Strength, changing threat/advantage etc. do not themselves justify replanning. This gives players meaningful counterplay.
+- If a target dies, replan and show updated intention and target at the displayed event. If another enemy overtakes the locked one, release the old lock and lock/replan for the new first upcoming enemy. If the locked enemy dies, move lock. If Silence, Energy loss, Taunt or another constraint makes the plan illegal, revalidate/replan within legal choices. Stun/skip must be reflected; a skipped turn is not an attack. Freeze, ties, forecast uncertainty, extra turns, reactions and dynamic gauge manipulation need exact rules. Distinguish invalidity from merely reduced desirability.
+- Consider a committed complete turn plan including Main and Quick in either order; indicate both categories where appropriate, validate remaining actions as earlier actions/reactions resolve. Detailed planning of future affordability, cooldown recovery, status expiry, targets, timing of lock transfer, same-enemy repeat turns, extra actions and impossible plans is deferred to dedicated design review. No hidden oracle of future combat RNG; planning should use public state/conditional forecast, with isolated AI RNG or deterministic evaluation, not advance combat streams. No RNG changes from rendering/inspection. Actual lock changes follow the displayed playback position without future-state leakage. Do not implement plans or alter current AI in this refinement.
+```
+
+### D-079 · Option C periodic-effect cadence: activations every half-cycle [owner-approved provisional P0 experiment; engine 0.13.0, profile p0@0.4.0]
+
+- **Rule (implemented):** `statuses.tick_interval` 100 → 50 units with doubled tick counts — Burn 6, Poison 8, Shock 6,
+  Regeneration 6 — so ordinary durations stay 3 / 4 cycles (300 / 400 units) and authored potency per tick / pulse is
+  unchanged (Burn 25, Poison 10 per stack, Shock 3 × 8, Regeneration 25 raw at Attack 100): ordinary totals double
+  (Burn 75 → 150, Poison 40 → 80 per stack, Shock 72 → 144, Regeneration 75 → 150). Conversion keeps the exact rate ×
+  remaining BASE budget and spreads over `convert_ticks` 3 → 6 (still 3 cycles; Shock 18 pulse packets by largest
+  remainder); it still adds to an existing destination (D-060 / D-066). Extension by +1 cycle now adds 2 ticks (half a
+  cycle 1, a part of an interval none) repeating the final scheduled tick with its owner / pulse components (D-062) —
+  intentionally more added damage. Copy / transfer / detonation use the actual remaining budgets, durations and
+  packets (no double roll, no free instant tick, no exhausted tail). One Combat Cycle stays 100 units; Energy recovery,
+  the turn gauge, speed and ties, cooldowns, non-periodic durations, action coefficients, costs, ±15 % variance,
+  per-owner packets, one root per activation, Chain Capacity, functional expiry and all UI rules are unchanged. No
+  automatic balance compensation; the provisional potency tiers (D-072) stay per tick / per stack.
+- **Everything is profile data:** the engine reads interval, counts, `convert_ticks` and the new
+  `statuses.bleed.halve_every` (validated ≥ 1) from the profile; no hard-coded 50 / 100 conversion. Authored overrides:
+  the lab registry has no explicit periodic duration or tick-count override (audited); explicit time durations would
+  stay actual time. Conversion INTO Poison / Bleed stays deferred (unchanged refusal).
+- **Fingerprints:** every recorded battle changes (engine 0.13.0-4E1, profile p0@0.4.0); new expected digest
+  `ef748e8067aab467`; 0.12.0 replays are refused with an explanation. The hand-computed arithmetic suites
+  (`tests/pve-effects.js`, `tests/pve-chain.js`, `tests/pve-variance.js`) pin the Build 42 cadence explicitly as
+  fixtures (as they pin zero variance); the new `tests/pve-cadence.js` hand-computes the P0 cadence.
+- **Evidence:** `docs/pve/reports/CADENCE_OPTION_C_2026-12-10.md` (2,100 battles per engine + 16 scripted exercises).
+- **Owner decision (verbatim, Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt):**
+
+```text
+3. NOW: OPTION C PERIODIC-EFFECT EXPERIMENT
+
+Owner rejected shortening duration: "Id say B or C, forget A. If dots run out too fast thats a nono. B and C kinda sounds thr same in terms of futhre tinkering. I mean that if we see that something is too op or too weak we would increase or decrease dmg pool either way. So we could even implement C now, because anyway dots now feel too weak to be honest, although i know this is just primitieve simulation". Subsequent owner: "Alright record the future stuff, lets do what we have to now if we need to do a last tweak and then carry on".
+
+Goal: make periodic damage/healing feel more active and impactful while preserving manipulation/synergy windows. Provisional P0 experiment, not final balance. Implement Option C: tick interval 100 -> 50 simulated time units; unchanged duration of ordinary effects and unchanged authored potency per tick/pulse. Do not merely change tick_interval while leaving tick counts unchanged (that would implement rejected A). One Combat Cycle remains 100 units; periodic activation every half-cycle. Keep Energy recovery, turn gauge/speed/tie rules, all cooldowns, control/buff/mark/shield durations, action coefficients, costs and statuses not intended to change as before. Preserve ±15% variance, per-owner packet attribution, per-tick root/Chain Capacity, functional expiration and all UI/playback interaction rules. No automatic balance compensation.
+
+For ordinary full unmodified applications at Attack 100, raw BASE before variance/mitigation:
+- Burn: 3 -> 6 ticks, 25/tick, 3 cycles, 75 -> 150 total.
+- Poison: 4 -> 8 ticks, 10/stack/tick, 4 cycles, 40 -> 80 per stack. Existing stack cap, normal shared refresh, independent carried cohorts, newest-first selection and ownership rules unchanged.
+- Shock: 3 -> 6 ticks, 3 pulses of 8/tick, 3 cycles, 72 -> 144. Do not double pulses or change pulse cap.
+- Regeneration: 3 -> 6 ticks, 25/tick, 3 cycles, 75 -> 150. Preserve ordinary strongest and existing finite/ownership behavior; do not implement deferred Regenerative specialization exceptions.
+- Adjust P0 tick counts and derived defaultDuration, inspect all explicit authored duration overrides and lab/test fixtures (explicit time durations stay actual time, explicit counts retain meaning unless a specified duration must be preserved). Audit scheduler/expiry, generated profile JS, descriptions and profile validation. Update profile version and engine version as warranted; fresh replays/digests, old incompatible records reject clearly. Do not mutate historical reference fixtures simply to hide regressions. Use profile-derived constants, not unrelated hardcoded 50/100 conversions.
+
+Conversion: preserve EXACT approved rate × remaining BASE source budget. Increase default converted schedule count from 3 to 6 so its nominal 3-cycle duration remains. Example 200 remaining ×60%=120, distribute across 6 x 20 Burn ticks (or exact milli allocation and Shock per-pulse split). If existing destination damage exists, add contributions (D-060/D-066), never double already converted budget or revert to max merge. Preserve explicit authored rates/tick-count exceptions (report any conflict). Detonation/copy/transfer use actual remaining budgets/durations/packets, no double rolling, no free instant tick, no exhausted tails. Explicit +1-cycle extension now adds two half-cycle ticks at the correct ordinary/final scheduled potency, including owner/pulse components (D-062), not one. This intentionally increases added damage. A half-cycle extension adds one tick; partial interval follows existing rules. Audit actual phase alignment and existing copy/transfer scaling/cadence behavior, not just ordinary application. Future conversion INTO Poison/Bleed remains deferred; don't implement.
+```
+
+```text
+4. PLAYER EXPERIENCE / INSPECTION
+
+Preserve Build 42 UI and D-075 philosophy. Concise tooltips and status explanations describe "every half-cycle" or "twice per cycle" as natural wording. Existing durations remain 3/4 cycles as appropriate. For Bleed explain weakening once per cycle of the effect, with damage every half-cycle. Exact inspection shows actual remaining ticks/pulses, next activation, remaining BASE damage/healing budget, Bleed pool and phase, ownership/cohorts and realistic ranges without future leakage. Keep full technical Help up to date (conversion six ticks, extension counts, cadence, variance, phase). Provisional potency tiers remain per tick/per stack as before, not recalibrated based on doubled total. Ensure no stale text that equates tick with full cycle. Preserve exact simulation units in Technical View/reference, cycles in player-facing text. Preserve 2-second popup lifecycle, 700ms multi-hit pacing, speed controls, compression and cleanup, target first/two-tap/self-selection, long press, cooldown bars, pinned forecast, End Turn, and no UI effect on combat RNG/time. No new UI redesign.
+```
+
+### D-080 · Bleed keeps its decay timescale: full pool every half-cycle, halving after every SECOND activation [owner-approved rhythm; phase carry = engineering interpretation for review]
+
+- **Rule (owner-approved, as discussed):** Bleed deals its whole current pool (one packet per owner share) at every
+  half-cycle activation and halves (floor; shares re-split by largest remainder) after every second activation, not
+  every activation: pool 40 → 40 40 20 20 10 10 5 5 2 2 1 1 = 156 over 6 cycles (was 78). After its last positive
+  activation it is removed at once in that root, before current-state reactions (D-061); two activations at pool 1 are
+  valid; no zero-pool status. Cap, additive pool, attribution and per-owner rolls unchanged.
+- **Phase state and budget (implemented):** each Bleed stores `phase` = activations already dealt at the current pool
+  (0 … `halve_every` − 1). The remaining budget is phase-aware — fresh 40 → 156, after the first 40 → 116, after the
+  second → 76 — and is what detonation, conversion and inspection use (Bleed → Burn after the first 40: 60 % of 116 =
+  69.6 raw, not 93.6).
+- **Engineering interpretations (provisional, for owner review — not separately owner-approved):**
+  1. A reapplication adds to the existing pool WITHOUT restarting its phase; a fresh Bleed starts its pair (phase 0).
+     Consequence: units added between the two halves are dealt once at full size before the halving.
+  2. Copy / transfer onto an EMPTY recipient carries the source's phase (an already dealt first half is not regained),
+     with the existing potency / owner scaling and the recipient's own cadence (first activation one interval later).
+  3. Onto an EXISTING Bleed the destination keeps its own phase and clock and adds the scaled units (the ordinary
+     additive pool rule) — without claiming exact budget conservation under a merge.
+  4. Bleed has no ordinary expiry, so generic duration extension does not apply to it (unchanged).
+  Compatibility checked: D-039 (whole-unit floor carry, min 1) and D-049 unchanged; D-061 holds (removal right after the
+  last positive activation); no per-owner phase system, no cap change, no conversion into Bleed.
+- **Owner decision (verbatim, Owner_Build42_Periodic_Effects_and_Future_AI_Direction_2026-12-10.txt):**
+
+```text
+Bleed special case (as discussed with owner): unlike Burn it has a whole-unit wound pool with floor-halving. Preserve its distinctive decay timescale: deal full current pool each half-cycle, halve it after every SECOND activation, not on every half-cycle. Example initial pool 40, no additions/mitigation/variance: [40,40,20,20,10,10,5,5,2,2,1,1], total 156 across 6 cycles versus 78 before. Last positive tick then immediate removal before current-state reactions; no phantom tail. Keep cap, additive pool, attribution and largest-remainder share redistribution on halving. Two activations at pool=1 are valid; no zero-pool status. Store sufficient deterministic phase state to know whether one or two ticks remain at current pool; remaining budget must be phase-aware: fresh pool 40 -> 156, after first tick -> 116, after second -> 76. Budget for detonation/conversion/inspection includes both pending ticks at each level, exactly accounting for already dealt first tick; not blindly 2× old budget after any tick. Example after first 40 from 40, convert60% of 116 = 69.6 raw, not 93.6. Maintain per-owner rolls and integer halving allocation. Regeneration etc. retain existing separate root per activation.
+
+Bleed engineering interpretation to review and disclose (not a separately owner-approved exact carry rule): reapplication adds to existing pool without restarting its half-cycle phase; new fresh effect starts its two-tick pair. Copy/transfer to empty destination should carry source's remaining phase so already delivered first half is not silently regained, while applying existing potency/owner/cadence scaling; destination with existing Bleed retains destination phase/clock and adds scaled wound pool, as ordinary additive pool rule, without claiming exact budget conservation under merge. Existing carry semantics use pool units, not a finite schedule; don't invent a separate per-owner phase system, alter cap or introduce conversion-into-Bleed. Check whether these provisional interpretations are compatible with existing D-039/D-049/D-061 and author intent. If a consequential conflict or new ambiguous behavior arises, surface it for review rather than silently deciding; isolate/report blocker if necessary. Test reapplication between halves, copying/transferring between halves, merging at differing phases, cap, tiny pool, multiple owners, final expiry, consumption and inspection. Explicitly document phase behavior and any changes vs old rules. Bleed has no ordinary fixed expiry; do not force generic duration extension onto it.
+```

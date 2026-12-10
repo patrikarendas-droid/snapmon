@@ -23,7 +23,7 @@
   //                 to one another and to the ordinary component per tick (never strongest-wins, never promoted to the
   //                 ordinary potency). One tick = ONE packet (Shock: one pulse list, summed pulse by pulse), attributed to
   //                 the owner contributing most raw to it. The effect ends after its last functional tick (D-061).
-  //        pool = Bleed (wound pool + owner shares, halves each tick)
+  //        pool = Bleed (wound pool + owner shares, halves after every statuses.bleed.halve_every-th activation)
   //        pulses = Shock (stronger pulse packet wins, duration max)
   //        owner = one instance per owner (and type), strongest live instance applies (named buffs, marks)
   //        single = one instance; reapplication refreshes (Decay, Corrosion, Silence, Freeze, Barrier, …)
@@ -73,9 +73,14 @@
     const gridAt = (e, x) => e.nextTickAt + Math.floor((x - e.nextTickAt) / IV) * IV;
     const effEnd = (e, st) => gridAt(e, effExp(e, st)); // a Poison stack's FUNCTIONAL end: its last eligible tick
     const cohorts = e => { const m = new Map(); for (const st of e.stacks) { const x = effEnd(e, st), c = m.get(x) || { expiresAt: x, stacks: 0, raw: 0, carried: st.exp != null }; c.stacks++; c.raw += st.potency; m.set(x, c); } return [...m.values()].sort((a, b) => a.expiresAt - b.expiresAt); };
-    const snap = e => ({ iid: e.iid, kind: e.kind, owner: e.owner, potency: timed(e) ? (ordTicks(e) ? e.potency : null) : e.potency, stacks: e.stacks ? e.stacks.length : null, cohorts: e.stacks ? cohorts(e) : null,
+    const snap = e => Object.assign({ iid: e.iid, kind: e.kind, owner: e.owner, potency: timed(e) ? (ordTicks(e) ? e.potency : null) : e.potency, stacks: e.stacks ? e.stacks.length : null, cohorts: e.stacks ? cohorts(e) : null,
       schedule: timed(e) && hasFin(e) ? packets(e) : null, packets: timed(e) ? packets(e) : null, ordinary: timed(e) && ordTicks(e) ? { potency: e.potency, pulses: e.pulses, owner: e.ordOwner, ticks: ordTicks(e) } : null,
-      finite: timed(e) && hasFin(e) ? finRaw(e) : null, pool: e.pool == null ? null : e.pool, pulses: e.pulses || null, bp: e.bp || null, type: e.type || null, charges: e.charges == null ? null : e.charges, expiresAt: e.expiresAt });
+      finite: timed(e) && hasFin(e) ? finRaw(e) : null, pool: e.pool == null ? null : e.pool }, e.kind === 'bleed' ? { phase: e.phase } : {}, { pulses: e.pulses || null, bp: e.bp || null, type: e.type || null, charges: e.charges == null ? null : e.charges, expiresAt: e.expiresAt });
+    // Bleed (Option C, 2026-12-10): the pool is dealt at every activation and halves after every H-th one (H =
+    // statuses.bleed.halve_every; P0 2 = once per cycle at half-cycle ticks). `phase` = activations already dealt at the
+    // CURRENT pool level (0 … H−1); it is deterministic state, carried by copy / transfer onto an empty recipient.
+    const H = ST.bleed.halve_every || 1;
+    const bleedLeft = e => H - (e.phase || 0); // activations still to come at the current pool
     const { bp: defaultBp, duration: defaultDuration } = defaults(P); // one source, also read by the lab's explanations
 
     // Poison: one expiry item per distinct cohort expiry (each prunes its stacks; the last removes the effect)
@@ -206,7 +211,10 @@
         let units = opts.units != null ? opts.units : Math.max(1, Math.round((opts.potency != null ? opts.potency : pot()) / 1000)); // opts.units: exact whole units (copy/transfer)
         let cur = find(holder, 'bleed')[0]; const cap = Math.floor(holder.maxHp * ST.bleed.max_pool_hp_bp / 10000);
         const before = cur ? cur.pool : 0; units = Math.max(0, Math.min(units, cap - before));
-        if (!cur) { if (!units) return { applied: false, reason: 'capped' }; cur = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { expiresAt: null, pool: 0, shares: [], type: ST.bleed.type } }); }
+        // a fresh Bleed starts its pair of activations (phase 0) — unless a copy / transfer carries the source's phase onto an
+        // EMPTY recipient (so an already dealt first activation is not regained); an existing pool keeps its own phase and clock
+        const ph = Number.isSafeInteger(opts.phase) && opts.phase >= 0 && opts.phase < H ? opts.phase : 0;
+        if (!cur) { if (!units) return { applied: false, reason: 'capped' }; cur = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { expiresAt: null, pool: 0, shares: [], phase: ph, type: ST.bleed.type } }); }
         if (units > 0) { const sh = cur.shares.find(s => s.owner === opts.owner); if (sh) sh.units += units; else cur.shares.push({ owner: opts.owner, units }); cur.pool += units; }
         ctx.emit(before === 0 ? 'status_apply' : 'status_stack', Object.assign(base, { iid: cur.iid, added: units, pool: cur.pool }));
         return { applied: units > 0, iid: cur.iid, added: units };
@@ -298,7 +306,7 @@
         o.cohorts = cohorts(e).map(c => Object.assign({}, c, { ticks: ticksUntil(e, c.expiresAt) }));
         const by = new Map(); for (const st of e.stacks) { const g = by.get(st.owner) || { owner: st.owner, stacks: 0, perTick: 0, budget: 0 }; g.stacks++; g.perTick += st.potency; g.budget += st.potency * ticksUntil(e, effExp(e, st)); by.set(st.owner, g); }
         o.byOwner = [...by.values()]; o.budget = budget(e); o.stacks = e.stacks.length;
-      } else if (e.kind === 'bleed') { o.pool = e.pool; o.shares = e.shares.map(x => ({ owner: x.owner, units: x.units })); o.budget = budget(e); }
+      } else if (e.kind === 'bleed') { o.pool = e.pool; o.shares = e.shares.map(x => ({ owner: x.owner, units: x.units })); o.budget = budget(e); o.phase = e.phase || 0; o.halveEvery = H; o.atPool = bleedLeft(e); o.sequence = bleedSeq(e); }
       else { o.bp = e.bp == null ? null : e.bp; o.charges = e.charges == null ? null : e.charges; }
       return o;
     }
@@ -317,10 +325,13 @@
     }
     // D-062 supersedes the D-057 refusal: a functional finite/mixed effect CAN be extended (final-tick rule, see extend)
     const extendable = e => !e.removed && e.expiresAt != null && functional(e);
+    // the upcoming Bleed activations in whole units (before rolls / mitigation): the current pool for the activations left
+    // at this level, then H at every halved level, e.g. H 2, pool 40, phase 0 → 40 40 20 20 10 10 5 5 2 2 1 1 (156)
+    function bleedSeq(e) { const out = []; let p = e.pool, n = bleedLeft(e); while (p > 0) { for (let i = 0; i < n; i++) out.push(p); p = Math.floor(p / 2); n = H; } return out; }
     function budget(e) {
       if (e.kind === 'burn' || e.kind === 'shock') return packets(e).reduce((t, x) => t + packetSum(x), 0);
       if (e.kind === 'poison') return e.stacks.reduce((s, x) => s + x.potency * ticksUntil(e, effExp(e, x)), 0); // per cohort
-      if (e.kind === 'bleed') { let p = e.pool, t = 0; while (p > 0) { t += p; p = Math.floor(p / 2); } return t * 1000; }
+      if (e.kind === 'bleed') return bleedSeq(e).reduce((t, x) => t + x, 0) * 1000; // phase-aware: the pending activations at each level
       return 0;
     }
 
@@ -347,8 +358,9 @@
           for (const g of by) if (holder.alive) ctx.ops.statusDamage(g.owner, holder, g.raw, e.type, Object.assign({ vary: true }, info)); // one roll per owner packet, not per stack
         } else if (e.kind === 'bleed') {
           for (const s of e.shares) if (s.units > 0 && holder.alive) ctx.ops.statusDamage(s.owner, holder, s.units * 1000, e.type, Object.assign({ vary: true }, info)); // the roll never touches the pool
-          if (!e.removed) { // halve (floor) and re-split the shares by largest remainder (D-009)
-            const np = Math.floor(e.pool / 2), alloc = dmg.largestRemainder(np, e.shares.map(s => s.units));
+          if (!e.removed) e.phase = (e.phase || 0) + 1;
+          if (!e.removed && e.phase >= H) { // after the H-th activation at this level: halve (floor) and re-split the shares by largest remainder (D-009)
+            e.phase = 0; const np = Math.floor(e.pool / 2), alloc = dmg.largestRemainder(np, e.shares.map(s => s.units));
             e.shares.forEach((s, i) => { s.units = alloc[i]; }); e.shares = e.shares.filter(s => s.units > 0); e.pool = np;
             if (np === 0) remove(e, 'depleted');
           }
@@ -431,7 +443,7 @@
         return list.length ? [{ duration: e.expiresAt == null ? null : left(e.expiresAt), stackList: list }] : [];
       }
       const o = { duration: e.expiresAt == null ? null : left(e.expiresAt) };
-      if (e.kind === 'bleed') return (owner ? [{ owner, units: e.pool }] : e.shares.map(s => ({ owner: s.owner, units: s.units }))).map(x => Object.assign({}, o, { owner: x.owner, units: Math.max(1, Math.floor(x.units * pBp / 10000)) }));
+      if (e.kind === 'bleed') return (owner ? [{ owner, units: e.pool }] : e.shares.map(s => ({ owner: s.owner, units: s.units }))).map(x => Object.assign({}, o, { owner: x.owner, units: Math.max(1, Math.floor(x.units * pBp / 10000)), phase: e.phase || 0 }));
       if (timed(e)) {
         // D-057/D-060: only what is still to come — the ordinary component for its remaining ticks, the finite
         // contributions packet by packet (never a fallback to an ordinary potency); an exhausted effect carries nothing

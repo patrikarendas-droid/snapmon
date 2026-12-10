@@ -1,11 +1,11 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-10: **engine 0.12.0-4E1, profile p0@0.3.0; Build 39 refinement (D-068: D-065 / D-066 confirmed by the owner, missing-HP healing exact; read-only `inspect()` projection for the lab, D-070), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-10: **engine 0.13.0-4E1, profile p0@0.4.0; Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
   §16 lists the questions for the 4B gate.
-- **All numbers** are P0 test assumptions from `content/pve/profiles/p0.json` (`p0@0.3.0`); none is written into the code.
+- **All numbers** are P0 test assumptions from `content/pve/profiles/p0.json` (`p0@0.4.0`); none is written into the code.
 - **Synthetic fixtures:** the `lab.*` actions and `lab.p.*` passives are synthetic test fixtures, not the family/group
   registry (milestone 4C).
 
@@ -183,8 +183,12 @@ HEALING:
 - **Rounding:** half up, once per packet; raw potency is kept in 1/1000 damage units.
 - **Multi-source allocation (D-009):**
   - Poison deals one packet per owner per tick (that owner's stacks summed).
-  - Bleed deals one packet per owner share per tick. After the tick the pool halves (floor), and the shares are
-    re-split by largest remainder (ties: the earlier share first).
+  - Bleed deals one packet per owner share per tick. After every `statuses.bleed.halve_every`-th activation at the
+    same pool (P0 2 since D-080; 1 before) the pool halves (floor), and the shares are re-split by largest remainder
+    (ties: the earlier share first). `phase` (0 … H − 1) counts the activations already dealt at the current pool; the
+    remaining budget is phase-aware (pool 40, H 2: 156 fresh, 116 after one, 76 after two), used by detonation,
+    conversion and inspection. A reapplication keeps the phase; copy / transfer onto an EMPTY recipient carries it; an
+    existing recipient keeps its own (D-080 interpretations, for review).
 - **Worked examples** (all in the tests):
 
   | Case | Result |
@@ -201,7 +205,8 @@ HEALING:
   | Burn tick with Exposure | 20 |
   | Burn tick vs fire resistance | 13 |
   | Poison 2 stacks | 13 |
-  | Bleed 35 raw | 23 → 11 → 5 → 3 → 1 → 1 |
+  | Bleed 35 raw (tick interval 100, halve every tick — the Build 42 cadence pinned in tests/pve-effects.js) | 23 → 11 → 5 → 3 → 1 → 1 |
+  | Bleed 35 raw, P0 Option C (halve every 2nd activation) | 23 23 11 11 5 5 3 3 1 1 1 1 |
   | Shock pulse 8 raw | 5 |
   | reflection of 53 | 9 |
   | detonation 60 % of 50 raw | 20 |
@@ -237,7 +242,7 @@ magnitude, type, charges.
     Fluid Motion rule); one application event; no free tick (it may expire before its first tick) (D-039, D-048);
   - extend (Poison): every cohort moves by the same amount (D-048).
   - detonate: removes it; releases budget × ratio as one non-direct packet of its damage type, by the detonating actor;
-  - convert (Burn / Shock only): total = floor(budget × 60 %), split over 3 ticks (Shock 9 pulse packets) by largest
+  - convert (Burn / Shock only): total = floor(budget × 60 %), split over `convert_ticks` (P0 6 since D-079; Shock 18 pulse packets) by largest
     remainder, residual to the earliest packets, no minimum potency → the raw sum equals the total; `status_convert`
     event; total 0 applies nothing. Final mitigated rounding (min 1 HP per positive packet) is separate.
   - **components and additive finite packets (D-060, supersedes the D-047 strongest-packet merge, engine 0.10.0):** a
@@ -295,6 +300,12 @@ live effect for the lab's inspection sheet: the upcoming BASE raw packet per tic
 pulse), next tick, ordinary / finite parts, Poison cohorts and per-owner packets, Bleed pool and owner shares, and the
 remaining base budget. They emit no events, draw nothing, mutate nothing (no pruning) and are not part of `snap()` or any
 fingerprint; `tests/combat-lab.js` checks hand values and that inspection changes neither the RNG state nor the events.
+
+**Option C cadence (D-079, engine 0.13.0, profile p0@0.4.0):** the interval and every tick count come from the
+profile (`statuses.tick_interval` 50, Burn / Shock / Regeneration 6, Poison 8, `convert_ticks` 6, `bleed.halve_every`
+2); `defaults().duration` = ticks × interval keeps 300 / 400 units. Extension adds floor(units / interval) ticks (+1
+cycle = 2). Non-periodic timings (Energy recovery, gauge, cooldowns, other durations) are unchanged. Comparison:
+`docs/pve/reports/CADENCE_OPTION_C_2026-12-10.md`; tool `tools/pve/cadence-compare.js`.
 
 ## 9. Protection
 

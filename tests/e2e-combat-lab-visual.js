@@ -148,6 +148,24 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
     await page.evaluate(() => window.CombatLab.debug.skip());
     const after = await page.evaluate(() => ({ fb: window.CombatLab.debug.bvFeedback().length, bv: window.CombatLab.debug.bv() }));
     ok(after.fb === 0 && after.bv.transient === 0 && after.bv.timers === 0, 'Skip clears every live feedback element at once (no late callbacks)'); await waitIdle(page); }
+  { // added 2026-12-10 (Option C): half-cycle periodic ticks in the Battle View — a status-only DoT on B1 (Shock from the
+    // Warden or Poison from the Alchemist: no accuracy roll) has 6 / 8 upcoming packets over its 3 / 4 cycles, and the next
+    // playback shows its tick numbers on B1 at separate beats that overlap on screen, each with the unchanged 1 s + 1 s life
+    await page.evaluate(() => window.CombatLab.debug.start('dot', 3)); await waitIdle(page);
+    const who = await page.evaluate(() => window.CombatLab.debug.state().request.actor), act = who === 'A2' ? 'lab.zap' : 'lab.venom', kind = act === 'lab.zap' ? 'shock' : 'poison';
+    await page.evaluate(a => window.CombatLab.debug.decide({ action: a, targets: ['B1'] }), act);
+    await page.waitForFunction(() => { const s = window.CombatLab.debug.state(); return !s.playing && s.request && s.request.used && s.request.used.main; }, null, { timeout: 15000 }); await page.waitForTimeout(2300); // its own playback done, cues gone
+    const eff = await page.evaluate(k => { const v = window.CombatLab.debug.view(), b = v.actors.find(x => x.id === 'B1'), e = b.effects.find(x => x.kind === k); return e && { n: e.kind === 'poison' ? null : e.packets.length, exp: e.expiresAt, t: v.t, cohorts: e.cohorts }; }, kind);
+    ok(eff && (kind === 'shock' ? eff.n === 6 && eff.exp - eff.t === 300000 : eff.cohorts && eff.cohorts[0].expiresAt - eff.t === 400000),
+      `${kind} applied in the WebView engine: ${kind === 'shock' ? '6 half-cycle packets over 3 cycles' : 'ends after 4 cycles (8 half-cycle ticks)'} (${JSON.stringify(eff)})`);
+    // auto-play from here (everyone acts at t=100 before the first tick at 150); a TICK number on B1 is a damage number born
+    // together with the poison / shock burst of that tick (an application burst carries a label and no number)
+    await page.waitForTimeout(2300); await page.evaluate(SAMPLE, 14000); await page.tap('#clab [data-c="menu"]'); await page.tap('#clab [data-c="autoA"]'); await page.tap('#clab [data-c="speed"][data-k="2"]').catch(() => {}); // 2×: the wall-clock life is unchanged
+    const r = await page.evaluate(() => window.__sample), burst = kind === 'shock' ? 'spark' : 'splash', bursts = r.groups.filter(x => x.actor === 'B1' && x.cue === burst);
+    const onB1 = r.groups.filter(x => x.actor === 'B1' && x.cue === 'dmg' && bursts.some(z => Math.abs(z.born - x.born) <= 60)).sort((a, b) => a.born - b.born), L3 = life(onB1);
+    const gaps = onB1.slice(1).map((x, i) => x.born - onB1[i].born), overlapB1 = onB1.some((a, i) => onB1.slice(i + 1).some(b => b.born - a.born >= 300 && a.s[a.s.length - 1][0] >= b.born - a.born));
+    ok(onB1.length >= 2 && gaps.some(g => g >= 300) && overlapB1 && !L3.bad.length, `half-cycle ticks: ${onB1.length} tick numbers on B1 at separate beats (gaps ${gaps.join('/')} ms) overlap on screen and keep their 1 s + 1 s life (2× playback; Chromium, not a phone)` + (L3.bad.length ? ' — ' + L3.bad.slice(0, 2).join('; ') : ''));
+    await skipAll(page).catch(() => {}); }
   for (const sp of ['4', '0.5']) { // wall-clock life, independent of the playback speed
     await page.evaluate(() => window.CombatLab.debug.start('basics', 5)); await waitIdle(page);
     await page.tap('#clab [data-c="auto1"]'); await page.tap(`#clab [data-c="speed"][data-k="${sp}"]`); // speed buttons exist during playback

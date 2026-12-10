@@ -1,6 +1,6 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-10: implemented on `feature/android-combat-lab` (engine `0.12.0-4E1`, profile p0@0.3.0), revised after each of the owner's
+Status 2026-12-10: implemented on `feature/android-combat-lab` (engine `0.13.0-4E1`, profile p0@0.4.0), revised after each of the owner's
 phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
 timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
@@ -10,7 +10,9 @@ D-062 final-tick extension, D-063 feedback life 1 s + 1 s), and after a partial 
 (D-064 damage / healing variance ±15 %, D-065 per-owner tick packets, D-066 carried finite packets add, D-067 multi-hit
 impacts 700 ms apart), and after a partial build-39 playtest the combat UI refinement (D-068 exact missing-HP healing;
 D-069–D-075: target first / prepare / execute, concise tooltips, exact inspection, Combat Help, Combat Cycles, potency
-tiers, cooldown bar, pinned turn strip; see "Build 39 interaction" below). Waiting for the owner gate. **Developer-only,
+tiers, cooldown bar, pinned turn strip; see "Build 39 interaction" below) — accepted after the owner's Build 42 phone
+test (D-076) — and the Option C periodic-effect experiment (D-079 / D-080: ticks every half-cycle, Bleed halving once per
+cycle; see "Option C cadence" below). Waiting for the owner gate. **Developer-only,
 experimental, memory-only.**
 
 ## Entry and isolation
@@ -202,6 +204,18 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
   boundary closes its cycle (t=100 is C1; provisional convention), and cycles without a turn show as a range "C3–6".
   The Technical View keeps its exact timeline and turn bar.
 
+## Option C cadence (D-079, D-080; provisional P0 experiment)
+
+- Periodic effects activate every half-cycle (50 units); ordinary durations stay 3 / 4 cycles, so Burn, Poison, Shock
+  and Regeneration deal twice their former base totals; conversion spreads over 6 ticks; +1 cycle of extension adds 2
+  ticks. Bleed deals its whole wound every half-cycle and halves once per cycle (after every second hit).
+- Player text: concise tooltips say "every half-cycle" and keep "for 3 cycles"; Bleed says it halves once per cycle;
+  Help explains 6 ticks per 3 cycles, conversion over 6 ticks, extension counts and that adding to a Bleed never restarts
+  its rhythm. Potency tiers stay per tick / per stack (not recalibrated). Technical View and log keep exact units.
+- Inspection: remaining ticks / pulses, next activation, remaining base budget; Bleed shows the phase-aware upcoming
+  sequence (e.g. 20, 20, 10, 10, …) and how many times the current pool is still dealt before it halves.
+- Comparison with Build 42 (2,100 battles per engine + 16 scripted exercises): `docs/pve/reports/CADENCE_OPTION_C_2026-12-10.md`.
+
 ## Playback (D-045, D-054; provisional pacing)
 
 - The engine resolves first; playback only reveals. Each resolved decision is one segment with its own engine view and
@@ -234,7 +248,9 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 | 36 (versionCode 1036) | 0.9.0-4E1 | 2026-12-09: partial playtest only — the owner started playing the Battle View ("looks good so far"); damage numbers disappeared too quickly (→ V01, D-063). No Build 36 determinism result yet (CI emulator: `b822008ae4e5b1fa` = Node). | not checked on the phone |
 | 38 (versionCode 1038) | 0.10.0-4E1 | 2026-12-09: partial playtest only — "feels good so far"; Double's hits felt simultaneous (→ V02); variance requested. No Build 38 determinism result (CI emulator: `20b5241acd44e5e6` = Node). | not checked on the phone |
 | 39 (versionCode 1039) | 0.11.0-4E1 | 2026-12-10: partial playtest only — "all works", the damage popups feel good; UI refinements requested (→ V03–V11). No Build 39 determinism result (CI emulator: `b9a1ce6e4b5b9247` = Node). | not checked on the phone |
-| next build (Build 39 refinement) | 0.12.0-4E1 | NOT yet phone-verified. Expected determinism digest `f6be4af36bc18d08` (Node). Only the engine version inside every fingerprint changed (no fixture uses `heal_missing`; with the old version string the digest is still `b9a1ce6e4b5b9247`). | `f6be4af36bc18d08` expected |
+| 42 (versionCode 1042) | 0.12.0-4E1 | 2026-12-10: the owner reports the full checklist passed ("phone test passes with all itmes checked!": determinism, targeting / inspection, charging, tooltips, cooldown, turn order, Help, reaction chains, hunting / progress). No phone digest or timing transcribed (expected `f6be4af36bc18d08`). | owner-reported pass |
+| next build (Option C cadence) | 0.13.0-4E1 | NOT yet phone-verified. Expected determinism digest `ef748e8067aab467` (Node). Every fingerprint changes (cadence, Bleed rhythm, profile 0.4.0, engine version). | `ef748e8067aab467` expected |
+| (superseded expectation) Build 39 refinement | 0.12.0-4E1 | NOT yet phone-verified. Expected determinism digest `f6be4af36bc18d08` (Node). Only the engine version inside every fingerprint changed (no fixture uses `heal_missing`; with the old version string the digest is still `b9a1ce6e4b5b9247`). | `f6be4af36bc18d08` expected |
 | (superseded expectation) Build 38 refinement | 0.11.0-4E1 | NOT yet phone-verified. Expected determinism digest `b9a1ce6e4b5b9247` (Node). All 14 winners unchanged; event counts and lengths change in 8 of 14 battles because damage now varies (±15 %). At variance 0 the new engine reproduces build 38 exactly in all 14 (outcome, end time, per-actor HP and damage dealt). | `b9a1ce6e4b5b9247` expected |
 | (superseded expectation) Build 36 quickfix | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |
 
@@ -269,6 +285,12 @@ still being evaluated by the owner.
 - V02 (Build 38 refinement): `tests/combat-lab-visual.js` checks the impact split (Double = two beats, 700 ms; Sweep on 15 = one
   beat; events unchanged); `tests/e2e-combat-lab-visual.js` measures B1's HP text changes (702 ms at 1×, 352 ms at 2×,
   each impact only its own hit); the emulator step observes the same in the Android WebView.
+- `node tests/pve-cadence.js` — Option C (49 hand-computed checks): profile values and unchanged durations / timings; Burn,
+  Poison, Shock, Regeneration totals; the Bleed rhythm, phase-aware budget, conversion, reapplication / copy / transfer /
+  merge between halves, owners, cap, tiny pool, cleanse, defeat; conversion over 6 ticks (also into Shock and into an
+  existing Burn); extension 2 / 1 / 0 ticks with final-tick components; copy / transfer cadence; independent Poison
+  cohorts; detonation; same-time order; variance draws; termination + replay. `tests/e2e-combat-lab-visual.js` adds a
+  Battle View check: Poison ticks on B1 at separate beats (522 ms apart at 2×) that overlap with their 1 s + 1 s life.
 - `node tests/e2e-combat-lab-ui.js <url> <shots>` — Build 39 interaction (headless Chromium with touch, not a phone; 47
   checks): single tap selects at once (tap round trip ≈ 115 ms), double tap within 300 ms inspects, slow / different /
   dragged taps only select, no RNG from selection, the four states and reasons, prepare / replace / cancel, long press
