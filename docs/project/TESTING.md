@@ -51,3 +51,7 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   potency tiers, hand-valued inspection projection and Help in `tests/combat-lab.js`; new browser suite
   `tests/e2e-combat-lab-ui.js` (select / double-tap inspect / four states / prepare / use / no queueing / displayed-state
   inspection / cooldown bar / strip = forecast / Help / reduced motion); emulator step taps select → prepare → use.
+- **Option C cadence (2026-12-10):** `tests/pve-cadence.js` hand-computes the P0 half-cycle cadence and the Bleed
+  rhythm / phase (fast suite); the older arithmetic suites pin the Build 42 cadence explicitly as fixtures;
+  `tools/pve/cadence-compare.js` runs one corpus against any checkout (baseline = a detached worktree) for before / after
+  comparisons; the Battle View browser test samples half-cycle tick popups.

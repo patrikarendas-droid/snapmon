@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-10 (Build 39 combat UI refinement). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-10 (Build 42 accepted; Option C cadence experiment). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** Android game (owner decision 2026-11-24); the website is the developer catalogue only (browser game
   retired 2026-11-25; live website v0.6.0, production `5d9e1af`).
@@ -17,30 +17,31 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `1ef810f` (from `aaec121`). Normative
-  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-075 (owner
-  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.12.0-4E1**, profile
-  `p0@0.3.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `4a1b514` (from `aaec121`). Normative
+  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-080 (owner
+  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.13.0-4E1**, profile
+  `p0@0.4.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
   fixtures only — no family/group registry yet. Hunting combat unchanged and separate.
 - **Done:** 4.0a/4.0b/4A/4B accepted (2026-12-08). **Phase 4E-1** phone lab (Settings → Developer & testing → Combat
   Laboratory, dev APK only; `docs/pve/LAB.md`) with Technical View and the developer-only **Battle View** (4E-1V,
-  D-059); owner revisions D-046–D-063 (details in DECISIONS.md and the log). Build 38 refinement: **D-064** damage /
-  healing variance ±15 % (approved), **D-067** multi-hit impacts 700 ms apart (approved); **D-065** one packet per owner
-  in a shared tick and **D-066** additive carried finite packets — owner-confirmed 2026-12-10 (D-068). Build 39 UI
-  refinement (owner-approved): D-068 exact missing-HP healing; D-069–D-075 target first / prepare / execute, concise
-  tooltips, exact inspection, Combat Help, Combat Cycles (100 units), provisional potency tiers, cooldown bar, pinned
-  turn strip, permanent UI principles. Product direction, NOT decisions: future PvE opponents mostly non-SnapMon; paper-cutout look considered.
-- **Latest CI/APK:** CI run 42 (`48540603820`, `1ef810f`) green: debug APK build 42 (versionCode 1042); release APK
-  without `src/pve`/`src/combat-lab`; emulator determinism `f6be4af36bc18d08` = Node, select → prepare → use, double tap.
-- **Phone evidence:** builds 34/35 Determinism check MATCH 14/14 = Node (2026-12-09). Builds 36, 38 and 39 partially
-  played ("looks/feels good so far", "all works"), no determinism result. Build 42 (0.12.0-4E1): needs phone check;
-  expected `f6be4af36bc18d08`.
-- **Owner still to test:** build 42 (Build 39 refinement) — determinism, select / double-tap inspect / prepare / use,
-  tooltips, inspection, Help, turn strip, cooldown bar, hunting.
+  D-059); owner revisions D-046–D-067 (details in DECISIONS.md and the log); D-065 / D-066 confirmed (D-068). Build 39 UI
+  refinement D-068–D-075 (target first / two-tap use, concise tooltips, inspection, Help, Combat Cycles, tiers, cooldown
+  bar, turn strip, UI principles) — **accepted** after the owner's Build 42 phone test (D-076). Now: the **Option C**
+  provisional P0 experiment (D-079: periodic effects every half-cycle with doubled tick counts; D-080: Bleed halves once
+  per cycle, phase carry = interpretation for review). Approved future direction, NOT implemented: enemy AI layers and
+  Locked-In intentions (D-077 / D-078, `docs/pve/FUTURE_AI_AND_INTENTIONS.md`). Product direction: future PvE opponents
+  mostly non-SnapMon; paper-cutout look considered.
+- **Latest CI/APK:** CI run 43 (`48574459732`, `4a1b514`) green: debug APK build 43 (versionCode 1043); release APK
+  without `src/pve`/`src/combat-lab`; emulator determinism `ef748e8067aab467` = Node (Option C cadence).
+- **Phone evidence:** builds 34/35 Determinism check MATCH 14/14 = Node (2026-12-09). Build 42 (0.12.0-4E1): full
+  checklist passed, owner-reported 2026-12-10 (no digest transcribed). Builds 36/38/39 partially played. The Option C
+  build (0.13.0-4E1): needs phone check; expected `ef748e8067aab467`.
+- **Owner still to test:** the Option C build — cadence (Poison / Burn / Regeneration, Bleed decay), conversion and
+  extension, readability / pacing, Prism chain, existing controls, hunt / save.
 - **Deferred:** Alchemical conversion (4D), stronger Taunt, Resonant Relic review (4D), legacy object IDs (Phase 6),
   registry items and stress tests (4C–4F), real-device performance, future PvE opponents/art/structure. Full list with
   milestones and prerequisites: `docs/pve/README.md`.
-- **Next:** owner phone test + approval of the revised **4E-1 / 4E-1V** → only then 4C → 4D → 4E-2 →
+- **Next:** owner phone test of the Option C build + approval of **4E-1 / 4E-1V** → only then (explicit authorization) 4C → 4D → 4E-2 →
   4F, each with an owner gate.
 - **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the
   default branch's `CLAUDE.md` and `pages.yml`); any merge, release, tag, deployment.
@@ -244,6 +245,27 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   fast logic suite exit 0; browser e2e-combat-lab (69), e2e-combat-lab-visual (63), e2e-combat-lab-ui (47), e2e-nav (13),
   e2e-devtools (88). CI run 42 (`48540603820`, `1ef810f`) green: debug APK build 42 (versionCode 1042, 72,745,573 bytes, artifact `SnapMon-Dev-APK-0.6.0-build-42`); release config passes `--expect-release` (DEV_TOOLS false); emulator: determinism 14/14 = Node (`f6be4af36bc18d08`, 2581 ms; emulator, not a phone), real adb taps select → prepare → use, long press prepares nothing, pinned strip (13 turns, 4 cycle marks), double tap opens inspection (DevTools touch input), V01, V02 707 ms, update 1042 → 1043 keeps progress. Runs 40 (`d03d0c0`) and 41 (`db8e3f5`) failed only the new emulator double-tap check: a scroll between the taps reset the gesture, and the slow re-render after the first tap delayed the second handler (clicks 529 ms apart); fixed in the host (only finger-driven scrolls reset; taps timed by their pointerup input), each with a new browser check that fails without the fix. Needs phone check. Next: owner phone test and 4E-1 / 4E-1V approval; 4C only after
   approval.
+- **2026-12-10 — Build 42 accepted; Option C periodic-effect cadence (D-079 / D-080); future AI direction (D-077 /
+  D-078)** (`feature/android-combat-lab` `4a1b514`, engine 0.13.0-4E1, profile p0@0.4.0). Owner evidence: Build 42
+  "phone test passes with all itmes checked!" — full checklist recorded as owner-reported passed (D-076; no digest or
+  timings transcribed; expected was `f6be4af36bc18d08`); the Build 39 UI refinement is accepted. Not a recovery point
+  (build 22 stays primary), not 4C. Recorded as approved direction, not implemented: enemy identity / build / personality
+  / intelligence layers and Locked-In intentions (D-077 / D-078; living note `docs/pve/FUTURE_AI_AND_INTENTIONS.md`).
+  Implemented (owner-approved provisional experiment): periodic effects tick every 50 units with doubled counts (Burn /
+  Shock / Regen 6, Poison 8), durations and per-tick potency unchanged, conversion over 6 ticks, +1 cycle extension = 2
+  ticks; Bleed deals its pool every activation and halves after every 2nd (phase state, phase-aware budget: 40 → 156 /
+  116 / 76); phase carry on copy / transfer / merge = engineering interpretation for review. All values from the profile
+  (`statuses.bleed.halve_every` new). Lab text "every half-cycle", Bleed halves once per cycle, inspection shows the
+  phase. Tests: new `tests/pve-cadence.js` (49 hand-computed checks); `pve-effects` / `pve-chain` / `pve-variance` pin the
+  Build 42 cadence as arithmetic fixtures (as they pin zero variance); `combat-lab` expectations recomputed by hand
+  (dated notes); Battle View check of half-cycle tick popups (2×, 522 ms apart, overlapping). Comparison (same harness,
+  seeds 1–100, 7 presets × 3 policy pairs = 2,100 battles per engine + 16 scripted exercises;
+  `docs/pve/reports/CADENCE_OPTION_C_2026-12-10.md`): no-DoT presets identical; no errors / non-termination; outcomes
+  unchanged except defense random 100 → 99 A wins; DoT preset 799 → 753 units, boss status-first 2,386 → 1,587; Prism
+  random reactions 123 → 159, capacity skips 259 → 434 (max chain per root unchanged). Local: fast logic suite exit 0;
+  browser e2e-combat-lab (69), e2e-combat-lab-visual (65), e2e-combat-lab-ui (47), e2e-nav (13), e2e-devtools (88).
+  CI run 43 (`48574459732`, `4a1b514`) green: debug APK build 43 (versionCode 1043, 72,747,249 bytes, artifact `SnapMon-Dev-APK-0.6.0-build-43`); release configuration + unsigned release APK pass `--expect-release` (DEV_TOOLS false); emulator: determinism 14/14 = Node (`ef748e8067aab467`, 3782 ms; emulator, not a phone), real taps select → prepare → use, pinned strip, double tap inspects, V01, V02 706 ms, update 1043 → 1044 keeps progress. Needs phone check. Next: owner phone test of the Option C build and 4E-1 / 4E-1V approval; 4C only after
+  explicit authorization.
 
 ## History volumes
 
