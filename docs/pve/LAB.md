@@ -269,7 +269,7 @@ still being evaluated by the owner.
 - V02 (Build 38 refinement): `tests/combat-lab-visual.js` checks the impact split (Double = two beats, 700 ms; Sweep on 15 = one
   beat; events unchanged); `tests/e2e-combat-lab-visual.js` measures B1's HP text changes (702 ms at 1×, 352 ms at 2×,
   each impact only its own hit); the emulator step observes the same in the Android WebView.
-- `node tests/e2e-combat-lab-ui.js <url> <shots>` — Build 39 interaction (headless Chromium with touch, not a phone; 46
+- `node tests/e2e-combat-lab-ui.js <url> <shots>` — Build 39 interaction (headless Chromium with touch, not a phone; 47
   checks): single tap selects at once (tap round trip ≈ 115 ms), double tap within 300 ms inspects, slow / different /
   dragged taps only select, no RNG from selection, the four states and reasons, prepare / replace / cancel, long press
   without side effects, exactly one execution with the exact vector, no queueing, inspection during playback shows the

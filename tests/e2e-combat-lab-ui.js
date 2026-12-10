@@ -68,6 +68,15 @@ const ok = (c, msg) => { if (!c) { errors.push(msg); console.log('FAIL', msg); }
   await page.tap(card('B2'));
   ok((await st(page)).sheet && (await st(page)).pick === 'B2', 'a layout / programmatic scroll between two quick taps keeps the double tap (inspection opens)');
   await D(page, () => window.SnapmonNav.back());
+  // added 2026-12-10 after CI run 41: a slow device (the first tap's handler + re-render blocks ~450 ms) must not turn a
+  // real double tap into two single taps — taps are timed by their input, not by when the handler runs
+  await page.waitForTimeout(400);
+  { const r = await D(page, () => document.querySelector('#clab [data-c="card"][data-id="B1"]').getBoundingClientRect().toJSON()), pt = [{ x: r.x + r.width / 2, y: r.y + r.height / 3, id: 3 }];
+    await D(page, () => { const busy = () => { window.removeEventListener('click', busy); const t = performance.now(); while (performance.now() - t < 450); }; window.addEventListener('click', busy); /* runs AFTER the lab's own handler, like a slow re-render */ });
+    await Promise.all([0, 1].flatMap(() => [cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }), cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })]));
+    await page.waitForTimeout(800); }
+  ok((await st(page)).sheet && (await st(page)).pick === 'B1' && await decisions(page) === 0, 'a slow first-tap render (450 ms busy) still lets a quick double tap open the inspection (timed by input)');
+  await D(page, () => window.SnapmonNav.back());
   ok(await rng(page) === rng0, 'selection and inspection drew no RNG');
 
   /* ===== 2. four ability states, two-tap execution, self and group modes ===== */

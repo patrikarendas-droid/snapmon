@@ -171,7 +171,7 @@
     // Only a scroll made while a finger is down (a drag) cancels it: layout / programmatic scrolls between two taps (a
     // re-render after the first tap, scroll anchoring) must not swallow a real double tap (CI run 40, Android WebView).
     let fingers = 0;
-    on(root, 'pointerdown', () => { fingers++; }, true); on(window, 'pointerup', () => { fingers = Math.max(0, fingers - 1); }, true);
+    on(root, 'pointerdown', () => { fingers++; }, true); on(window, 'pointerup', e => { fingers = Math.max(0, fingers - 1); if (L) L.upAt = e.timeStamp; }, true);
     on(root, 'scroll', () => { if (L && fingers > 0) L.tap = null; }, true); on(window, 'pointercancel', () => { fingers = Math.max(0, fingers - 1); if (L) L.tap = null; }, true);
     on(root, 'keydown', e => { const c = e.target.closest && e.target.closest('[data-c="card"]'); if (c && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); inspectSheet(c.getAttribute('data-id')); } }); // keyboard inspection
     on(root, 'input', e => { if (e.target && e.target.id === 'clabHelpQ') filterHelp(e.target.value); });
@@ -503,8 +503,10 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
   // V03: a short tap selects a living monster at once (also during playback); a second tap on the SAME monster within
   // DOUBLE_MS opens its inspection. Taps never execute anything. Selection is UI-only (not an engine decision).
   const DOUBLE_MS = 300;
-  function tapActor(id) {
-    const now = performance.now(), prev = L.tap;
+  // A tap is timed by its INPUT (the finger's pointerup timestamp), not by when its click handler runs: on a slow device
+  // the re-render after the first tap can delay the second handler past the window (CI run 41, emulator: 529 ms).
+  function tapActor(id, at) {
+    const now = typeof at === 'number' ? at : performance.now(), prev = L.tap;
     if (prev && prev.id === id && now - prev.t < DOUBLE_MS) { L.tap = null; return inspectSheet(id); }
     L.tap = { id, t: now };
     const d = L.disp && L.disp[id];
@@ -533,6 +535,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (!r.ok) { L.hint = r.error; renderDock(); return; }
     L.prep = null; L.hint = ''; advanceLoop();
   }
+  function tapTime(ev) { const up = L.upAt; return up != null && ev.timeStamp >= up && ev.timeStamp - up < 1000 ? up : ev.timeStamp; }
   function onClick(ev) {
     const t = ev.target.closest('[data-c]'); if (!t || !L) return;
     const c = t.getAttribute('data-c'), k = t.getAttribute('data-k');
@@ -558,7 +561,7 @@ ${section('main', 'Main Actions')}${req.extra ? '' : section('quick', 'Quick Act
     if (c === 'verify') return verifySheet();
     if (c === 'export') return exportSheet();
     if (c === 'autoA') { L.s.auto.A = !L.s.auto.A; L.prep = null; closeSheet(); if (!L.playing) advanceLoop(); return; }
-    if (c === 'card') return tapActor(t.getAttribute('data-id'));
+    if (c === 'card') return tapActor(t.getAttribute('data-id'), tapTime(ev));
     if (L.playing || L.s.st.status !== 'decision') return; // no queueing during playback
     if (c === 'act') return tapAction(k);
     if (c === 'endTurn') { L.prep = null; return submit({ end: true }); }
