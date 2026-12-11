@@ -97,7 +97,7 @@ for (const p of M.PRESETS) {
 /* ---------- export, replay ---------- */
 { const s = M.createSession({ preset: 'dot', seed: 21, autoA: true }); M.runAuto(s);
   const x = JSON.parse(M.exportText(s));
-  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-3', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
+  ok(x.diagnostics.synthetic === true && x.diagnostics.fingerprint === s.battle.fingerprint() && x.diagnostics.seed === 21 && x.replay.format === 'snapmon-pve-replay-4', 'export = compact diagnostics (synthetic, seed, fingerprint, chain stats) + the replay record');
   ok(M.verifyReplay(x.replay).ok, 'the exported replay reproduces in the existing engine replay (sim.replay)');
   const r = M.replaySession(x.replay); M.runAuto(r);
   ok(r.st.status === 'ended' && r.battle.fingerprint() === x.replay.fingerprint, '“Watch replay” re-runs the recorded decisions to the same fingerprint');

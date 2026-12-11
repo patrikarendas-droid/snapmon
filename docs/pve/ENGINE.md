@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-11: **engine 0.13.0-4E1, profile p0@0.4.0 — the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081).** Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.14.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.4.0.** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -483,3 +483,31 @@ and the earlier suites; the 14-case lab digest is kept byte-identical unless a s
   approved identity data by the test / tool; the engine never reads identity data, D-026), verbatim text / seed /
   weakness / amendment checks against SPEC §6 (all 40 P0 rows rebuilt exactly from the fragments), validator mutation
   tests, generated copies, descriptions, explicit-coefficient damage (93 = 1.4 × 100 × 200 / 300, half up) and AI choice.
+
+### 17.2 A2 — staged choice schema, replay-4 (engine 0.14.0-4C; digest `cc20cdf913db37dc`, legacy projection = `ef748e8067aab467`)
+
+- **Schema** (`actions.normalizeChoice`, `target: 'choice'`): `modes` (exactly one), `roles` (`side` enemy / ally / team /
+  self / any; `min` / `max`; `distinct`; `offensive` + max 1 = the role Taunt constrains, D-051; `same_side`; `not_same`;
+  gated by `mode` / `effect`), `status` (effect instances on the monsters of a role, `per` each / any, harmful / timed /
+  kinds filters), `resource` (authored resource and quantity only, R10), `effects` (pick n distinct), `primary`.
+- **Constructive, not enumerated:** the request option carries the spec INSTANCE (eligibility per role, instances per
+  holder, available resources) and `targets: []`; `legal` = a valid choice exists (`constructChoice` with the default
+  chooser as witness). `checkChoice(spec, choice)` is the single atomic validity rule (engine, policies, lab); a
+  rejected decision changes nothing. `decide` keeps a private copy of the choice.
+- **Execution:** ops may name `role:<id>`, run only in their `mode` / chosen `effect`, use chosen instances
+  (`chosen: '<req>'` on copy / transfer) and the chosen resource (`spend: { chosen }`, `energy: { from_spent }`); an
+  attack op may name its role with `to`. Taunt is consumed when the offensive role chose the taunter.
+- **Replay:** format `snapmon-pve-replay-4` (decisions may carry `choice`; a choice decision has `targets: null`).
+  A replay-3 record is rejected with an explanation; `sim.convertReplay` turns its decisions into replay-4 decisions
+  (unchanged) and `sim.rerun` re-executes them, labelled "a new result, not a reproduction" unless engine and profile
+  match. Format compatibility ≠ historical reproduction.
+- **Policies:** `damage-first` scores a choice option by its hits and builds the default choice (lowest HP % first, as
+  many as allowed — Rally Cry's AI default up to 2, Q14; newest instances; first available resource at the largest
+  amount); `random` draws one option, then a random valid choice, from its own `ai:<side>` stream. Ordinary options keep
+  their exact draw sequence.
+- **Fixtures:** `actions.CHOICE_FIXTURES` (`fx.mode`, `fx.pair`, `fx.wild`, `fx.rally`, `fx.undertow`, `fx.overgrow`,
+  `fx.repurpose`) — synthetic shapes of 4C abilities, not in the lab registry or presets.
+- **Fingerprints:** the version string in `battle_start` changes every fingerprint (new digest `cc20cdf913db37dc`).
+  `tests/pve-baseline.js` proves no fixture behaviour changed: mapping `battle_start` identity to 0.13.0-4E1 / p0@0.4.0
+  and stripping `action_used.choice` (absent in the presets) reproduces all 14 frozen baseline fingerprints and
+  `ef748e8067aab467`. Every later post-baseline field is listed there and here.

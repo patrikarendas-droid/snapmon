@@ -22,10 +22,114 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.13.0-4E1';
-  const REPLAY_FORMAT = 'snapmon-pve-replay-3'; // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority)
+  const ENGINE_VERSION = '0.14.0-4C';
+  // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority); -3 = 0.8.0 … 0.13.0
+  // (decisions { action, targets }); -4 = 0.14.0 (4C-A2: a decision may carry a staged choice { action, choice })
+  const REPLAY_FORMAT = 'snapmon-pve-replay-4';
   const PHASE = { TIMER: 0, EXPIRY: 1, TURN: 2 };
   class GuardStop extends Error { constructor(reason) { super(reason); this.reason = reason; } }
+
+  /* ---------- staged choices (4C-A2, R1): pure checks on a choice SPEC INSTANCE (eligibility computed at request time) ----------
+     spec = { modes, roles: [{ …role, eligible: [ids] }], status: [{ …req, candidates: { holder: [iid] } }], resource: { …, available },
+              effects, primary, sides: { id: side } }. checkChoice is the ONE validity rule (engine, policies, lab); it is
+     atomic: any violation → an error message and nothing is applied. */
+  const CHOICE_KEYS = ['mode', 'roles', 'status', 'resource', 'effects'];
+  const activeRole = (r, c) => (!r.mode || r.mode === c.mode) && (!r.effect || (c.effects || []).includes(r.effect));
+  function checkChoice(spec, c) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return 'choice must be an object { mode?, roles?, status?, resource?, effects? }';
+    for (const k of Object.keys(c)) if (!CHOICE_KEYS.includes(k)) return `unknown choice key ${k}`;
+    if (spec.modes) { if (!spec.modes.some(m => m.id === c.mode)) return `choose a mode: ${spec.modes.map(m => m.id).join(' / ')}`; }
+    else if (c.mode != null) return 'this action has no modes';
+    if (spec.effects) {
+      const e = c.effects;
+      if (!Array.isArray(e) || e.length !== spec.effects.pick || new Set(e).size !== e.length || e.some(x => !spec.effects.options.includes(x))) return `choose exactly ${spec.effects.pick} distinct effects of ${spec.effects.options.join(' / ')}`;
+    } else if (c.effects != null) return 'this action has no effect choice';
+    const roles = c.roles || {};
+    if (typeof roles !== 'object' || Array.isArray(roles)) return 'roles must be an object { roleId: [ids] }';
+    const act = spec.roles.filter(r => activeRole(r, c));
+    for (const k of Object.keys(roles)) if (!act.some(r => r.id === k)) return `role ${k} is not part of this choice`;
+    for (const r of act) {
+      const v = roles[r.id] == null ? [] : roles[r.id];
+      if (!Array.isArray(v)) return `role ${r.id} must be a list of combatant ids`;
+      if (v.length < r.min || v.length > r.max) return `role ${r.label}: choose ${r.min === r.max ? r.min : r.min + '–' + r.max}`;
+      if (v.some(x => !r.eligible.includes(x))) return `role ${r.label}: ${v.find(x => !r.eligible.includes(x))} is not eligible`;
+      if (r.distinct && new Set(v).size !== v.length) return `role ${r.label}: the same monster twice`;
+      if (r.same_side && new Set(v.map(x => spec.sides[x])).size > 1) return `role ${r.label}: all on one side`;
+      for (const o of r.not_same) if ((roles[o] || []).some(x => v.includes(x))) return `roles ${r.id} and ${o} cannot share a monster`;
+    }
+    const st = c.status == null ? [] : c.status;
+    if (!Array.isArray(st)) return 'status must be a list of { req, holder, iid }';
+    const reqs = spec.status.filter(q => !q.mode || q.mode === c.mode), seen = new Set();
+    for (const x of st) {
+      const q = reqs.find(y => y.id === (x && x.req));
+      if (!q) return `unknown status choice ${x && x.req}`;
+      if (!(roles[q.from] || []).includes(x.holder)) return `status ${q.id}: ${x.holder} is not chosen for ${q.from}`;
+      if (!(q.candidates[x.holder] || []).includes(x.iid)) return `status ${q.id}: ${x.iid} is not an eligible effect on ${x.holder}`;
+      if (seen.has(x.iid)) return `status: ${x.iid} chosen twice`; seen.add(x.iid);
+    }
+    for (const q of reqs) {
+      const mine = st.filter(x => x.req === q.id);
+      if (q.per === 'each') { for (const h of roles[q.from] || []) { const n = mine.filter(x => x.holder === h).length; if (n < q.min || n > q.max) return `status ${q.id}: choose ${q.min === q.max ? q.min : q.min + '–' + q.max} on ${h}`; } }
+      else if (mine.length < q.min || mine.length > q.max) return `status ${q.id}: choose ${q.min === q.max ? q.min : q.min + '–' + q.max}`;
+    }
+    if (spec.resource) {
+      const R = spec.resource, x = c.resource;
+      if (x == null) { if (R.min > 0) return `choose a resource amount (${R.min}–${R.max})`; }
+      else {
+        if (!R.names.includes(x.name) || (!R.choose_name && x.name !== R.names[0])) return `resource must be ${R.choose_name ? 'one of ' + R.names.join(' / ') : R.names[0]}`;
+        if (!Number.isSafeInteger(x.n) || x.n < R.min || x.n > Math.min(R.max, R.available[x.name] || 0)) return `resource ${x.name}: amount ${R.min}–${Math.min(R.max, R.available[x.name] || 0)}`;
+      }
+    } else if (c.resource != null) return 'this action has no resource choice';
+    return null;
+  }
+  /* constructChoice(spec, chooser) → a valid choice or null. The chooser orders / picks: { modes(list), effects(list, pick),
+     pick(list, k, role), count(min, max, available, what), iids(list) }. With DEFAULT_CHOOSER it is the engine's legality
+     witness (an option is legal iff a valid choice exists; greedy over modes / effect subsets, roles in spec order). */
+  const DEFAULT_CHOOSER = { modes: l => l, effects: (l, k) => l.slice(0, k), pick: (l, k) => l.slice(0, k), count: (lo, hi, n) => Math.min(hi, n), iids: l => l };
+  function constructChoice(spec, ch) {
+    const modes = spec.modes ? ch.modes(spec.modes.map(m => m.id)) : [null];
+    for (const mode of modes) {
+      const c = mode ? { mode } : {};
+      if (spec.effects) {
+        const okEff = spec.effects.options.filter(e => spec.roles.filter(r => r.effect === e && (!r.mode || r.mode === mode)).every(r => r.eligible.length >= r.min));
+        if (okEff.length < spec.effects.pick) continue;
+        c.effects = ch.effects(okEff, spec.effects.pick);
+      }
+      const roles = {}; let fail = false;
+      for (const r of spec.roles.filter(x => activeRole(x, c))) {
+        const blocked = new Set(); for (const o of spec.roles) if (r.not_same.includes(o.id) || o.not_same.includes(r.id)) for (const x of roles[o.id] || []) blocked.add(x);
+        let avail = r.eligible.filter(x => !blocked.has(x));
+        for (const q of spec.status) if (q.from === r.id && q.per === 'each' && q.min > 0 && (!q.mode || q.mode === mode)) avail = avail.filter(x => (q.candidates[x] || []).length >= q.min);
+        if (r.same_side) { const by = {}; for (const x of avail) (by[spec.sides[x]] = by[spec.sides[x]] || []).push(x); const groups = Object.keys(by).sort().map(k => by[k]).filter(g => g.length >= r.min); avail = groups.length ? ch.pick(groups, 1, r)[0] : []; }
+        const k = ch.count(r.min, r.max, avail.length, r.id);
+        if (k < r.min) { fail = true; break; }
+        // a status requirement 'any' with min > 0 needs at least one chosen holder with an eligible effect: the first pick
+        // comes from those holders (the rest from everyone left)
+        const needAny = spec.status.some(q => q.from === r.id && q.per === 'any' && q.min > 0 && (!q.mode || q.mode === mode));
+        if (needAny && k > 0) {
+          const withC = avail.filter(x => spec.status.some(q => q.from === r.id && (q.candidates[x] || []).length));
+          if (!withC.length) { fail = true; break; }
+          const first = ch.pick(withC, 1, r)[0];
+          roles[r.id] = [first].concat(ch.pick(avail.filter(x => x !== first), k - 1, r));
+        } else roles[r.id] = ch.pick(avail, k, r);
+      }
+      if (fail) continue;
+      if (Object.keys(roles).length) c.roles = roles;
+      const st = [];
+      for (const q of spec.status.filter(y => !y.mode || y.mode === mode)) {
+        const pool = (roles[q.from] || []).map(h => (q.candidates[h] || []).map(iid => ({ req: q.id, holder: h, iid })));
+        if (q.per === 'each') for (const l of pool) { const k = ch.count(q.min, q.max, l.length, q.id); st.push(...ch.iids(l).slice(0, k)); }
+        else { const l = [].concat(...pool), k = ch.count(q.min, q.max, l.length, q.id); st.push(...ch.iids(l).slice(0, k)); }
+      }
+      if (st.length) c.status = st;
+      if (spec.resource) {
+        const R = spec.resource, names = (R.choose_name ? R.names : R.names.slice(0, 1)).filter(n => (R.available[n] || 0) >= Math.max(1, R.min));
+        if (names.length) { const name = ch.pick(names, 1, { id: 'resource' })[0]; c.resource = { name, n: ch.count(R.min, R.max, R.available[name], 'resource') }; if (!c.resource.n) delete c.resource; }
+      }
+      if (!checkChoice(spec, c)) return c;
+    }
+    return null;
+  }
 
   function createBattle(opts) {
     const { scenario, seed } = opts;
@@ -228,11 +332,29 @@
       if (tt) out = out.filter(o => o.length === 1 && o[0] === tt.data.taunter);
       return out;
     }
+    // the choice spec INSTANCE of a staged-choice action for actor a now: eligible monsters per role (Taunt filters the
+    // single-target offensive role, D-051), eligible effect instances per possible holder, available resources. Read-only.
+    function choiceSpec(a, act) {
+      const C = act.choice, live = actors.filter(x => x.alive), tt = act.singleOffensive && tauntOf(a);
+      const sideOf = { enemy: x => x.side !== a.side, ally: x => x.side === a.side && x !== a, team: x => x.side === a.side, self: x => x === a, any: () => true };
+      const roles = C.roles.map(r => { let el = live.filter(sideOf[r.side]).map(x => x.id); if (tt && r.offensive && r.max === 1) el = el.filter(x => x === tt.data.taunter); return Object.assign({}, r, { eligible: el }); });
+      const status = C.status.map(q => { const cand = {}; for (const h of (roles.find(r => r.id === q.from) || { eligible: [] }).eligible) {
+        const l = ctx.effects.live(byId[h]).filter(e => (q.harmful == null || ctx.effects.KINDS[e.kind].harmful === q.harmful) && (!q.timed || e.expiresAt != null) && (!q.kinds || q.kinds.includes(e.kind)))
+          .sort((x, y) => y.n - x.n).map(e => e.iid); // newest first
+        if (l.length) cand[h] = l; } return Object.assign({}, q, { candidates: cand }); });
+      const resource = C.resource ? Object.assign({}, C.resource, { available: Object.fromEntries(C.resource.names.map(n => [n, a.res[n]])) }) : null;
+      return { modes: C.modes, roles, status, resource, effects: C.effects, primary: C.primary, sides: Object.fromEntries(live.map(x => [x.id, x.side])) };
+    }
     function legal(a, slot) {
       const out = [], silenced = ctx.effects.has(a, 'silence');
       for (const act of a.actions) {
         if (act.slot !== slot) continue;
         const why = silenced && !act.basic ? 'silenced' : a.energy < act.cost ? 'energy' : !cooldownReady(a, act) ? 'cooldown' : null;
+        if (act.choice) { // staged choice: no target vectors; legal iff a valid choice exists now
+          const spec = choiceSpec(a, act), can = !!constructChoice(spec, DEFAULT_CHOOSER);
+          out.push({ action: act.id, slot: act.slot, cost: act.cost, cooldownUntil: a.cooldowns[act.id] != null ? a.cooldowns[act.id] : null, targets: [], choice: spec, legal: !why && can, reason: why || (can ? null : 'no_valid_choice') });
+          continue;
+        }
         const targets = targetOptions(a, act);
         out.push({ action: act.id, slot: act.slot, cost: act.cost, cooldownUntil: a.cooldowns[act.id] != null ? a.cooldowns[act.id] : null, targets, legal: !why && targets.length > 0, reason: why || (targets.length ? null : 'no_target') });
       }
@@ -254,20 +376,27 @@
       if (ctx.effects.has(a, 'silence') && !act.basic) return `${a.id} is silenced`;
       if (a.energy < act.cost) return `not enough Energy (${a.energy} < ${act.cost})`;
       if (!cooldownReady(a, act)) return `${d.action} is on cooldown until t=${core.units(a.cooldowns[act.id], SUB)}`;
+      if (act.choice) { // atomic constructive validation against the spec instance of NOW (R1: Confirm revalidates)
+        if (d.targets != null) return `${d.action} takes a staged choice ({ action, choice }), not targets`;
+        const e = checkChoice(choiceSpec(a, act), d.choice);
+        return e ? `illegal choice for ${d.action}: ${e}` : null;
+      }
+      if (d.choice != null) return `${d.action} takes targets, not a staged choice`;
       const opts = targetOptions(a, act), want = JSON.stringify(d.targets || null);
       if (!opts.some(o => JSON.stringify(o) === want)) return `illegal targets ${want} for ${d.action}`;
       return null;
     }
     // resolve one chosen action as a packet inside the current root (normal or extra turn)
-    function executeAction(a, slot, act, targets, extra) {
-      emit('action_used', { actor: a.id, action: act.id, slot, targets, cost: act.cost, extra: !!extra });
+    function executeAction(a, slot, act, targets, extra, choice) {
+      if (act.choice) targets = (choice.roles || {})[act.choice.primary] || []; // env.target = the primary role's first monster
+      emit('action_used', Object.assign({ actor: a.id, action: act.id, slot, targets, cost: act.cost, extra: !!extra }, act.choice ? { choice } : {}));
       a.stats.actions[act.id] = (a.stats.actions[act.id] || 0) + 1;
       if (act.cost > 0) { a.energy -= act.cost; a.stats.energySpent += act.cost; emit('energy_spend', { actor: a.id, amount: act.cost, energy: a.energy }); }
       if (act.cooldown > 0) a.cooldowns[act.id] = S.now + act.cooldown * SUB;
-      const tt = act.singleOffensive && tauntOf(a);
-      if (tt && targets[0] === tt.data.taunter) { tt.charges--; emit('taunt_consumed', { actor: a.id, taunter: tt.data.taunter, charges: tt.charges }); if (tt.charges <= 0) ctx.effects.remove(tt, 'consume'); }
+      const tt = act.singleOffensive && tauntOf(a), offTarget = act.choice ? ((choice.roles || {})[act.offensiveRole] || [])[0] : targets[0];
+      if (tt && offTarget === tt.data.taunter) { tt.charges--; emit('taunt_consumed', { actor: a.id, taunter: tt.data.taunter, charges: tt.charges }); if (tt.charges <= 0) ctx.effects.remove(tt, 'consume'); }
       const before = S.attackSeq;
-      ctx.ops.runOps(act.ops, { actor: a, target: targets.length ? byId[targets[0]] : null, targets, action: act.id, source: extra ? 'extra' : 'chosen' });
+      ctx.ops.runOps(act.ops, Object.assign({ actor: a, target: targets.length ? byId[targets[0]] : null, targets, action: act.id, source: extra ? 'extra' : 'chosen' }, act.choice ? { choice } : {}));
       // D-036: a manually chosen basic attack grants its Energy after the attempt resolves (hit, miss or crit)
       if (act.basic && P.energy.basic_attack_gain > 0 && a.alive) gainEnergy(a, P.energy.basic_attack_gain, 'basic_attack');
       emit('action_resolved', { actor: a.id, action: act.id, attack_id: S.attackSeq > before ? 'K' + (before + 1) : null });
@@ -403,13 +532,13 @@
       }
       const err = validateDecision(a, slot === 'turn' ? ['main', 'quick'] : ['main'], d, slot === 'turn' ? S.turn.used : null);
       if (err) return { ok: false, error: err }; // nothing changed, nothing recorded, no slot consumed
-      decisions.push({ actor: a.id, slot, t: S.now, action: d.action, targets: d.targets, extra });
+      const act = a.actions.find(x => x.id === d.action), choice = act.choice ? JSON.parse(JSON.stringify(d.choice)) : undefined; // a private copy: later edits by the caller change nothing
+      decisions.push(Object.assign({ actor: a.id, slot, t: S.now, action: d.action, targets: act.choice ? null : d.targets, extra }, act.choice ? { choice } : {}));
       S.pending = null;
-      const act = a.actions.find(x => x.id === d.action);
       guarded(() => {
-        if (extra) { executeAction(a, 'main', act, d.targets, true); emit('extra_turn_end', { actor: a.id }); ctx.chain.flush(); return; } // stays in the paused root; the normal turn's slots are untouched
+        if (extra) { executeAction(a, 'main', act, d.targets, true, choice); emit('extra_turn_end', { actor: a.id }); ctx.chain.flush(); return; } // stays in the paused root; the normal turn's slots are untouched
         S.turn.used[act.slot] = true; // consumed when executed; the stage stays 'act' and is re-evaluated after the root
-        runRoot(act.slot, { actor: a.id }, () => executeAction(a, act.slot, act, d.targets, false));
+        runRoot(act.slot, { actor: a.id }, () => executeAction(a, act.slot, act, d.targets, false, choice));
       });
       return { ok: true };
     }
@@ -484,5 +613,5 @@
     function inspect() { const out = {}; for (const a of actors) out[a.id] = ctx.effects.live(a).map(ctx.effects.inspect); return { t: S.now, actors: out }; }
     return { advance, decide, status, view, timeline, inspect, summary, record, events: () => events.slice(), fingerprint: () => fp.digest(), hooks, constants: { SUB, THRESHOLD, GAUGE_SCALE }, _ctx: ctx };
   }
-  return { createBattle, ENGINE_VERSION, REPLAY_FORMAT, PHASE };
+  return { createBattle, ENGINE_VERSION, REPLAY_FORMAT, PHASE, checkChoice, constructChoice, DEFAULT_CHOOSER };
 });

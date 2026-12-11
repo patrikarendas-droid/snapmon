@@ -319,3 +319,30 @@ still being evaluated by the owner.
   will use the same mechanism when specializations exist (not implemented). Pacing and the 450 ms hold are provisional.
 - Auto-play computes the whole remaining battle at once (one long engine step) and then plays it back.
 - Numbers are P0 assumptions; presets are not balanced and say nothing about final balance.
+
+## 4C contextual choice panel — approved contract (R1, D-082; engine schema in 4C-A2, panel NOT built yet)
+
+The engine side exists since 4C-A2 (`docs/pve/ENGINE.md` §17.2); the panel itself is 4C-C and needs the next owner
+authorization. Until then the lab shows a staged-choice ability as "not supported by this screen yet" (it never guesses).
+
+- **Ordinary abilities keep the accepted Build 42 two-tap flow:** target first, tap the ability to prepare (green
+  pulse), tap it again to execute; the selected target persists; long hold = tooltip, double tap = inspection.
+- **Complex abilities** (a choice spec: modes, several target roles, effect-instance or resource choices, effect picks)
+  swap the ability panel for an INLINE contextual choice panel; the battlefield stays visible.
+- **On-screen BACK ARROW (owner, 2026-12-11, verbatim: "Back button I meant not the android back button, but a separate
+  back arrow button on the ability choice interface itself.")**: a dedicated small back arrow INSIDE the panel exits the
+  panel, cancels all preparation and returns to the ordinary abilities. It is NOT a stepwise undo and NOT Android Back.
+  Android system Back keeps its separately accepted safe navigation; it never casts or spends and is not the arrow.
+- Inside the panel: choose a target, then assign an eligible option (green pulsing prepared style; no second tap
+  executes). Each locked pair has a distinct matching colour on the button and the target indicator PLUS a number /
+  icon / label (never colour alone); a target can carry several indicators when legal (e.g. Wild Card heal and shield).
+  The current target and the eligibility are shown distinctly from committed assignments. Tapping an assignment
+  unassigns / reassigns it safely; **Reset Selections** clears the preparation; **Confirm Choices** is enabled only when
+  every required role / effect / mode is valid (optional zero-target choices included, e.g. Rally Cry with 0 Taunts) and
+  revalidates atomically in the engine. Targetless choices (a mode only) use the same panel.
+- Cancel, back arrow, reset, invalid choices, preview and inspection never change slot, Energy, cooldown, simulated
+  time, RNG or chain budget (tested: `tests/pve-choice.js`).
+- **Engine interface for the panel:** the decision request's option carries `choice` (the spec INSTANCE: eligible
+  monsters per role, effect instances per holder, resources) and no target vectors; the panel submits
+  `{ action, choice: { mode?, roles: { roleId: [ids] }, status?: [{ req, holder, iid }], resource?: { name, n }, effects? } }`;
+  `battle.checkChoice(spec, choice)` is the same rule the engine applies, so the panel can enable Confirm exactly.

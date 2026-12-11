@@ -158,7 +158,12 @@ const act = (b, action, targets) => { const r = b.decide({ action, targets: targ
   ok(ends > 0 && quickAfterMain > 0 && quickFirst > 0, `the policies use both orders and End Turn (Quick first ${quickFirst}, Quick after Main ${quickAfterMain}, End Turn ${ends})`); }
 { const P = E.profile.resolve(P0), sc = { id: 'rp', teams: { A: [{ actions: ['lab.strike', 'lab.jab'] }], B: [{ actions: ['lab.double', 'lab.jab'] }] } };
   const r = E.sim.run({ scenario: sc, profile: P, seed: 9, policies: { A: 'random', B: 'random' } });
-  ok(r.record.format === 'snapmon-pve-replay-3' && r.record.engine === E.battle.ENGINE_VERSION && E.sim.replay(r.record, P).ok, 'replay format snapmon-pve-replay-3 (End Turn decisions, seeded tie draws) reproduces the fingerprint');
+  ok(r.record.format === 'snapmon-pve-replay-4' && r.record.engine === E.battle.ENGINE_VERSION && E.sim.replay(r.record, P).ok, 'replay format snapmon-pve-replay-4 (End Turn decisions, seeded tie draws, staged choices since 4C-A2) reproduces the fingerprint');
+  { const r3 = Object.assign({}, r.record, { format: 'snapmon-pve-replay-3', engine: '0.13.0-4E1' }), rr3 = E.sim.replay(r3, P);
+    ok(!rr3.ok && /snapmon-pve-replay-3/.test(rr3.error) && /convertReplay/.test(rr3.error) && /reproduces only on engine 0\.13\.0-4E1/.test(rr3.error), `a replay-3 record is not silently replayed: "${rr3.error}"`);
+    const cv = E.sim.convertReplay(r3), rerun = E.sim.rerun(cv, P);
+    ok(cv.format === 'snapmon-pve-replay-4' && cv.converted_from === 'snapmon-pve-replay-3' && JSON.stringify(cv.decisions) === JSON.stringify(r3.decisions) && /reproduces only on engine 0\.13\.0-4E1/.test(cv.note), 'convertReplay: replay-3 decisions become replay-4 decisions unchanged, labelled with the recording engine');
+    ok(rerun.completed && !rerun.reproduced && /not a reproduction/.test(rerun.label), 'rerun of a converted record completes but is labelled a new result, not a reproduction (different recording engine)'); }
   const r2 = E.sim.run({ scenario: sc, profile: P, seed: 9, policies: { A: 'random', B: 'random' } });
   ok(r2.summary.fingerprint === r.summary.fingerprint, 'same seed, same policies → same fingerprint');
   const old = Object.assign({}, r.record, { format: 'snapmon-pve-replay-1', engine: '0.6.0-4E1' }), rr = E.sim.replay(old, P);

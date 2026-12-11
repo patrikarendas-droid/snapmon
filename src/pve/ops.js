@@ -184,6 +184,8 @@
     /* ---------- selectors and the op interpreter ---------- */
     function select(sel, env) {
       const a = env.actor;
+      // staged choice (4C-A2): 'role:<id>' = the monsters the decision chose for that role, in the chosen order
+      if (typeof sel === 'string' && sel.startsWith('role:')) return ((env.choice && env.choice.roles && env.choice.roles[sel.slice(5)]) || []).map(x => ctx.byId[x]).filter(Boolean);
       switch (sel || 'target') {
         case 'target': return env.target ? [env.target] : [];
         case 'targets': return (env.targets || []).map(x => ctx.byId[id(x)]);
@@ -203,13 +205,18 @@
     // one attack hit's Attack coefficient: the same rule as actions.hitCoefPm (basic → profile; explicit coef_pm; magnitude key)
     const hitCoef = h => h.basic ? P.basic_attack.coef_pm : h.coef_pm != null ? h.coef_pm : P.magnitudes_pm[h.magnitude];
     const coefOf = o => { const c = o.coef_pm != null ? o.coef_pm : P.magnitudes_pm[o.magnitude] != null ? P.magnitudes_pm[o.magnitude] : P.lab.magnitudes_pm[o.magnitude]; if (!Number.isSafeInteger(c)) throw new Error('unknown magnitude ' + o.magnitude); return c; };
+    // the effect instances a staged choice selected for status requirement `req` (still live and on the chosen holder)
+    const chosenFx = (env, req) => ((env.choice && env.choice.status) || []).filter(x => x.req === req).map(x => FX().byIid(x.iid)).filter(e => e && !e.removed && ctx.byId[e.holder].alive);
     const fromEv = (o, env) => Math.floor(((env.ev && env.ev[o.field]) || 0) * (o.bp || 10000) / 10000);
     function runOps(list, env) {
       for (const o of list || []) {
         const a = env.actor; if (!a.alive && o.op !== 'recoil') return;
+        // staged choice gates (4C-A2): an op runs only in its chosen mode / when its effect was chosen
+        if (o.mode && !(env.choice && env.choice.mode === o.mode)) continue;
+        if (o.effect && !(env.choice && (env.choice.effects || []).includes(o.effect))) continue;
         const to = () => select(o.to, env).filter(x => x && x.alive);
         switch (o.op) {
-          case 'attack': attack(a, (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
+          case 'attack': attack(a, o.to ? to().map(id) : (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
           // variance (D-064): coefficient damage / recoil / heal roll; amounts taken from a resolved event field never roll
           case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
           case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: 'recoil', vary: true }); break;
@@ -222,10 +229,13 @@
           case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1); break;
           case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1); break;
           case 'extend': for (const t of to()) for (const e of FX().find(t, o.kind)) FX().extend(e, o.units || P.statuses.extend_duration); break;
-          case 'copy': { const src = select(o.from || 'target', env)[0]; if (!src) break; const e = FX().find(src, o.kind)[0]; if (!e) break;
+          case 'copy': if (o.chosen) { for (const e of chosenFx(env, o.chosen)) { const src = ctx.byId[e.holder]; const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
+              for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); } break; }
+            { const src = select(o.from || 'target', env)[0]; if (!src) break; const e = FX().find(src, o.kind)[0]; if (!e) break;
             const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
             for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); break; }
-          case 'transfer': { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
+          case 'transfer': if (o.chosen) { const dst = select(o.to || 'target', env)[0]; if (dst) for (const e of chosenFx(env, o.chosen)) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
+            { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
           case 'detonate': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (!e) continue;
             if (!FX().functional(e)) { FX().declineExhausted(e, null); continue; } // D-057: an exhausted effect is removed, never detonated
             if (FX().budget(e) <= 0) { ctx.emit('effect_skipped', { actor: a.id, target: t.id, status: e.kind, iid: e.iid, reason: 'no_budget' }); continue; } // nothing to release: no consumption
@@ -234,8 +244,8 @@
             statusDamage(a.id, t, raw, e.type || (P.statuses[e.kind] && P.statuses[e.kind].type) || 'physical', { source: 'detonation', status: s.kind, iid: s.iid }); } break;
           case 'convert': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (e) FX().convert(e, o.into, { owner: a.id, ratioBp: o.ratio_bp }); } break;
           case 'resource': for (const t of to()) gainResource(t, o.name, o.gain, a.id); break;
-          case 'spend': spendResource(a, o.name, o.up_to); break;
-          case 'energy': for (const t of to()) ctx.gainEnergy(t, o.gain, o.why || 'effect'); break;
+          case 'spend': if (o.chosen) { const r = env.choice && env.choice.resource; env.spent = r ? spendResource(a, r.name, r.n) : 0; break; } env.spent = spendResource(a, o.name, o.up_to); break;
+          case 'energy': for (const t of to()) ctx.gainEnergy(t, o.from_spent ? env.spent || 0 : o.gain, o.why || 'effect'); break;
           case 'energy_transfer': for (const t of to()) { const n = Math.min(o.n, a.energy, ctx.P.energy.max - t.energy); if (n > 0) { a.energy -= n; t.energy += n; ctx.emit('energy_transfer', { actor: a.id, target: t.id, amount: n }); } } break;
           case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta, a.id); break;
           case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env); break;

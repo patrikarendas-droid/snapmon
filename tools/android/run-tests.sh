@@ -45,6 +45,8 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/village-lab-model.js   # Village Laboratory (dev-only experiment): scene model, resident sim, fixtures, isolation + release guard
   node tests/pve-identity.js        # PvE identity data (4.0b): approved assignments vs manifest, inventory, registry; mutation tests; isolation
   node tests/pve-registry.js        # PvE Phase 4C registry (4C-A1, D-082): 166 definitions = 86/40/40, ids, taxonomy, verbatim SPEC §6 text + seeds, validator mutations, metadata only (nothing executable), generated copies, descriptions, explicit coef_pm
+  node tests/pve-choice.js          # PvE staged choice schema (4C-A2, R1): constructive specs, atomic validation (no state change), execution, Taunt, previews, replay-4, policies
+  node tests/pve-baseline.js        # PvE 4C behavioural baseline: legacy projection of the 14 lab cases = the frozen 0.13.0-4E1 fingerprints (ef748e8067aab467)
   node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-084 with verbatim owner text
   node tests/pve-engine.js          # PvE engine (4A foundation + D-035 tie order): time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation
   node tests/pve-effects.js         # PvE engine 4B: statuses, healing, shields/Barrier/Guard/interception/reflection, buffs, controls, resources (hand-computed)
