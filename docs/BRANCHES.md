@@ -7,13 +7,14 @@
 
 | | |
 |---|---|
-| **Active workstream** | PvE Combat Laboratory — Phase **4E-1** phone lab (engine 0.8.0-4E1, dev-only), consolidated revision D-047–D-056 after the build-34 phone test; waiting for the owner's 4E-1 approval |
+| **Active workstream** | PvE Combat Laboratory — Phases **4E-1 / 4E-1V closed and accepted 2026-12-11** (D-081; engine 0.13.0-4E1, profile p0@0.4.0 = provisional P0 baseline, dev-only); next eligible: **4C** (not started) |
 | **Target branch** | `feature/android-combat-lab` (created 2026-12-08 from `feature/android-village-lab` @ `aaec121`) |
 | **Documentation authority** | `project-context` (journal, branch directory, project reference, history, doc tools) |
 | **Paused (not abandoned)** | Village Laboratory — `feature/android-village-lab` @ `aaec121` |
 | **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs (Village Lab, PvE engine `src/pve/`, phone Combat Lab `src/combat-lab/`) |
-| **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27) |
-| **Next gate** | Owner phone test of the new build + approval of 4E-1 → Phase **4C** (family/group registry) only after approval |
+| **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27); CI drill source |
+| **Combat-development milestone** | build 43 · tag `android-dev-b43` · commit `4a1b514` · versionCode 1043 (owner-verified 2026-12-11); NOT primary, not the drill |
+| **Next gate** | Phase **4C** (family/group registry) — needs its own authorization in a separate, newly oriented session |
 
 ## Branch directory
 
@@ -37,7 +38,8 @@ variants on production; the journal variant is preserved in `docs/history/`).
 ## Tags and recovery points
 
 - Website releases: `v0.2.0` … `v0.6.0` (`docs/project/RELEASE_HISTORY.md`); v0.6.0 is the live catalogue-era release.
-- Android milestones (public pre-releases): `android-dev-b22` (PRIMARY), `android-dev-b15` (historical).
+- Android milestones (public pre-releases): `android-dev-b22` (PRIMARY), `android-dev-b43` (combat-development
+  milestone, 2026-12-11), `android-dev-b15` (historical).
 - Owner-verified builds: `tools/android/recovery-points.json` on the Android line; procedure: `docs/RECOVERY.md`.
   Lab builds are never recovery points unless the owner verifies and approves them.
 

@@ -1,7 +1,7 @@
 # SNAPMON – release history
 
 Moved verbatim from the development journal (blob `abca9eb`, section 3) in Phase 4.0a. Website releases are git tags;
-Android builds and milestones (`android-dev-b15`, `android-dev-b22`) are in `docs/BRANCHES.md`,
+Android builds and milestones (`android-dev-b15`, `android-dev-b22`, `android-dev-b43` — combat-development, 2026-12-11) are in `docs/BRANCHES.md`,
 `tools/android/recovery-points.json` and the journal history.
 
 ## 3. Release history (from Git tags)

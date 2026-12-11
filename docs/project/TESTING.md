@@ -55,3 +55,6 @@ website-era `pages.yml` suite (historical); the current fast suite is `tools/and
   rhythm / phase (fast suite); the older arithmetic suites pin the Build 42 cadence explicitly as fixtures;
   `tools/pve/cadence-compare.js` runs one corpus against any checkout (baseline = a detached worktree) for before / after
   comparisons; the Battle View browser test samples half-cycle tick popups.
+- **Build 43 milestone (2026-12-11):** `tests/save-compat.js` now also covers Build 43's commit `4a1b514` (registered in
+  `tools/android/recovery-points.json`; 11 older versions); the regular emulator recovery drill still uses Build 22.
+  The original Build 43 APK was checked by the milestone workflow (verify 48733221054, publish 48733314629).

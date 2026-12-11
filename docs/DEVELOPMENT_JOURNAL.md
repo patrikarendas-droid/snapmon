@@ -8,41 +8,32 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-10 (Build 42 accepted; Option C cadence experiment). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-11 (4E-1 / 4E-1V closed; Build 43 combat-development milestone). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** Android game (owner decision 2026-11-24); the website is the developer catalogue only (browser game
   retired 2026-11-25; live website v0.6.0, production `5d9e1af`).
-- **Primary recovery point:** build 22 (`0681beb`, versionCode 1022, `android-dev-b22`, owner-verified 2026-11-27);
+- **Primary recovery point:** build 22 (`0681beb`, versionCode 1022, `android-dev-b22`, owner-verified 2026-11-27; CI drill). **Combat-
+  development milestone:** build 43 (`4a1b514`, 1043, `android-dev-b43`, 2026-12-11; not primary);
   build 15 historical. Owner-verified builds: `tools/android/recovery-points.json`. Save format 3. Build 22 is the
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `4a1b514` (from `aaec121`). Normative
-  `docs/pve/SPEC.md` v1.1 (spec v1.0 + marked amendments), decision log `docs/pve/DECISIONS.md` D-001…D-080 (owner
-  text verbatim in `docs/pve/sources/`), identity data `content/pve/identity/`. **Engine 0.13.0-4E1**, profile
-  `p0@0.4.0` (`src/pve/`, developer-only, excluded from release packages; `docs/pve/ENGINE.md`). Synthetic `lab.*`
-  fixtures only — no family/group registry yet. Hunting combat unchanged and separate.
-- **Done:** 4.0a/4.0b/4A/4B accepted (2026-12-08). **Phase 4E-1** phone lab (Settings → Developer & testing → Combat
-  Laboratory, dev APK only; `docs/pve/LAB.md`) with Technical View and the developer-only **Battle View** (4E-1V,
-  D-059); owner revisions D-046–D-067 (details in DECISIONS.md and the log); D-065 / D-066 confirmed (D-068). Build 39 UI
-  refinement D-068–D-075 (target first / two-tap use, concise tooltips, inspection, Help, Combat Cycles, tiers, cooldown
-  bar, turn strip, UI principles) — **accepted** after the owner's Build 42 phone test (D-076). Now: the **Option C**
-  provisional P0 experiment (D-079: periodic effects every half-cycle with doubled tick counts; D-080: Bleed halves once
-  per cycle, phase carry = interpretation for review). Approved future direction, NOT implemented: enemy AI layers and
-  Locked-In intentions (D-077 / D-078, `docs/pve/FUTURE_AI_AND_INTENTIONS.md`). Product direction: future PvE opponents
-  mostly non-SnapMon; paper-cutout look considered.
-- **Latest CI/APK:** CI run 43 (`48574459732`, `4a1b514`) green: debug APK build 43 (versionCode 1043); release APK
-  without `src/pve`/`src/combat-lab`; emulator determinism `ef748e8067aab467` = Node (Option C cadence).
-- **Phone evidence:** builds 34/35 Determinism check MATCH 14/14 = Node (2026-12-09). Build 42 (0.12.0-4E1): full
-  checklist passed, owner-reported 2026-12-10 (no digest transcribed). Builds 36/38/39 partially played. The Option C
-  build (0.13.0-4E1): needs phone check; expected `ef748e8067aab467`.
-- **Owner still to test:** the Option C build — cadence (Poison / Burn / Regeneration, Bleed decay), conversion and
-  extension, readability / pacing, Prism chain, existing controls, hunt / save.
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `ff71a25` (docs / registry head; Build 43
+  binary from `4a1b514`). Spec `docs/pve/SPEC.md` v1.1, decisions `docs/pve/DECISIONS.md` D-001…D-081 (owner text verbatim
+  in `docs/pve/sources/`). **Engine 0.13.0-4E1, profile `p0@0.4.0`** = the accepted provisional P0 baseline (not
+  balance); `src/pve/` + `src/combat-lab/` dev-only, excluded from release packages. Synthetic `lab.*` fixtures only.
+- **Done:** 4.0a/4.0b/4A/4B (2026-12-08); **4E-1 / 4E-1V accepted and closed 2026-12-11 (D-081)** — Technical + Battle
+  View, revisions D-046–D-080 incl. the Option C cadence (half-cycle ticks, six-tick conversion, phase-aware Bleed).
+  D-080's three Bleed phase-carry choices stay provisional. D-077 / D-078 (enemy AI, Locked-In intentions): approved
+  direction, not implemented (`docs/pve/FUTURE_AI_AND_INTENTIONS.md`).
+- **Phone evidence:** Build 43 determinism MATCH 14/14 = Node (`ef748e8067aab467`, 209 ms, owner-reported 2026-12-11);
+  Build 42 checklist passed (owner-reported, D-076); builds 34/35 matched earlier.
+- **Latest CI:** CI run 44 (`48734055934`, `ff71a25`, the docs / registry commit) green: tests, debug APK build 44 (versionCode 1044, a bookkeeping build — NOT Build 43, not for installing), emulator determinism `ef748e8067aab467` = Node, recovery drill from Build 22.
 - **Deferred:** Alchemical conversion (4D), stronger Taunt, Resonant Relic review (4D), legacy object IDs (Phase 6),
-  registry items and stress tests (4C–4F), real-device performance, future PvE opponents/art/structure. Full list with
-  milestones and prerequisites: `docs/pve/README.md`.
-- **Next:** owner phone test of the Option C build + approval of **4E-1 / 4E-1V** → only then (explicit authorization) 4C → 4D → 4E-2 →
-  4F, each with an owner gate.
+  registry items, stress and balance (4C–4F), enemy AI / intentions, future PvE opponents / art / structure. Full list:
+  `docs/pve/README.md`.
+- **Next:** Phase **4C** (family / group registry: 86 actives, 40 shared passives, 40 primary traits) → 4D → 4E-2 → 4F,
+  each with an owner gate. **4C is not started**; a separate, newly oriented session needs its own authorization.
 - **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the
   default branch's `CLAUDE.md` and `pages.yml`); any merge, release, tag, deployment.
 
@@ -266,6 +257,20 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   browser e2e-combat-lab (69), e2e-combat-lab-visual (65), e2e-combat-lab-ui (47), e2e-nav (13), e2e-devtools (88).
   CI run 43 (`48574459732`, `4a1b514`) green: debug APK build 43 (versionCode 1043, 72,747,249 bytes, artifact `SnapMon-Dev-APK-0.6.0-build-43`); release configuration + unsigned release APK pass `--expect-release` (DEV_TOOLS false); emulator: determinism 14/14 = Node (`ef748e8067aab467`, 3782 ms; emulator, not a phone), real taps select → prepare → use, pinned strip, double tap inspects, V01, V02 706 ms, update 1043 → 1044 keeps progress. Needs phone check. Next: owner phone test of the Option C build and 4E-1 / 4E-1V approval; 4C only after
   explicit authorization.
+- **2026-12-11 — Phase 4E-1 / 4E-1V closed (D-081); Build 43 = combat-development recovery milestone**
+  (`feature/android-combat-lab` docs / registry commit `ff71a25`; Build 43 binary from `4a1b5147f6d167718bab09c845be3723db1f842f`,
+  CI run 48574459732, artifact 16419759555, versionCode 1043). Owner evidence (owner-reported): "dots feel much better
+  now", "All seems to work"; determinism MATCH 14/14 · engine 0.13.0-4E1 · profile 636a2181d1c7e4d3 · digest
+  `ef748e8067aab467` = Node · 209 ms (the check's time). Accepted: the 4E-1 and 4E-1V labs (both views kept) with the
+  Option C cadence as the provisional P0 baseline; D-080 Bleed phase-carry choices retained provisionally (not
+  separately owner-confirmed). Recovery (owner agreement + "I approve publishing build 43 publicly"): milestone
+  workflow verify run 48733221054 (original binary: SHA-256 `445f5679…1ec3d58`, 72,747,249 bytes, package, versionCode,
+  commit, certificate, CAMERA-only, provenance) and publish run 48733314629 → annotated tag `android-dev-b43` → `4a1b514`,
+  pre-release https://github.com/patrikarendas-droid/snapmon/releases/tag/android-dev-b43 (not latest, asset = the original APK). Registered in
+  `tools/android/recovery-points.json` (Build 22 PRIMARY and the drill unchanged) and covered by `tests/save-compat.js`
+  (11 older versions, pass); `docs/RECOVERY.md` + `docs/milestones/BUILD-43-COMBAT-MILESTONE.md`. Local: fast logic
+  suite exit 0. CI run 44 (`48734055934`, `ff71a25`) green: fast suite incl. save-compat with Build 43, debug APK build 44 (bookkeeping build, not Build 43, not to be installed), emulator determinism `ef748e8067aab467` = Node, update 1044 → 1045, recovery drill still from Build 22 (`0681beb`). No gameplay / engine / UI / profile change, no other tag or release, no Pages,
+  no merge. Next: Phase 4C after separate authorization.
 
 ## History volumes
 
