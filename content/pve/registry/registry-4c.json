@@ -1,0 +1,5876 @@
+{
+  "schema": "snapmon-pve-registry-1",
+  "revision": "4C-A1",
+  "date": "2026-12-11",
+  "status": "Registry METADATA for Phase 4C (D-082): stable ids, verbatim authored text and P0 seeds (docs/pve/SPEC.md §6), access, choice classes, approved 4C changes (D-082 / D-083), crosswalk planning data. NOT executable: no definition here is playable until 4C-B implements and tests it (implemented: false).",
+  "sources": {
+    "spec": "docs/pve/SPEC.md §6 (v1.1); verbatim text and seed fragments checked by tests/pve-registry.js",
+    "decisions": "docs/pve/DECISIONS.md D-082 (R1–R14), D-083 (Q1–Q16), D-084 (caps)",
+    "review": "docs/pve/sources/Claude_Phase_4C_Independent_Review_2026-12-11.md (historical crosswalk)",
+    "taxonomy": "the approved family / group taxonomy (6 families, 34 groups); validated against the approved identity data by tests/pve-registry.js and tools/pve/build-registry.js, never read by the engine"
+  },
+  "conventions": {
+    "id": "<family>.family.<slug> (family package) or <family>.<group>.<slug> (group package); primary-only traits insert .trait. before the slug; lowercase snake case; never reused",
+    "access": "Main/Low = main · low (2 Energy), Main/Med = main · med (3), Main/High = main · high (5), Bonus/Low = quick · bonus_low (1) — Quick Action (D-046); cooldown tier = cost tier; numbers from the profile",
+    "choice": "mode = choose a variant; status = choose an effect instance; resource = choose a resource / quantity (authored only, R10); roles = several target roles; effects = choose effects (Wild Card); [] = ordinary two-tap ability",
+    "readiness": "R = existing ops suffice · E = an existing primitive needs extension · N = new mechanic · U = open design question (D-083 checkpoint items)",
+    "primitives": "B1…B15 = the shared engineering items of the 11 Dec review §3 (archived source)",
+    "values": "every numeric token of the seed fragments, in order (validation aid; executable coefficients come with 4C-B)",
+    "batch": "4C-B family batch order (D-082): B1 Mechanical → B2 Organic → B3 Botanical → B4 Artifact → B5 Elemental → B6 Electronics"
+  },
+  "specializations": [
+    "Predatory",
+    "Metabolic",
+    "Symbiotic",
+    "Relentless",
+    "Instinctive",
+    "Regenerative",
+    "Rotten",
+    "Symbiotic Growth",
+    "Proliferating",
+    "Flourishing",
+    "Catalytic",
+    "Persistent",
+    "Convergent",
+    "Unbound",
+    "Alchemical",
+    "Juggernaut",
+    "Self-repairing",
+    "Industrial",
+    "Overclocked",
+    "Engineered",
+    "Capacitive",
+    "Networked",
+    "Optimized",
+    "Unstable",
+    "Diagnostic",
+    "Guardian",
+    "Resonant Relic",
+    "Ingenious",
+    "Collector",
+    "Fortunate"
+  ],
+  "specializations_note": "Deferred references only (Phase 4D); not part of the 166 definitions; 4C leaves hooks, no implementation or legality.",
+  "definitions": [
+    {
+      "id": "organic.family.trait.living_response",
+      "name": "Living Response",
+      "kind": "trait",
+      "family": "organic",
+      "group": null,
+      "scope": "primary",
+      "section": "6.1 family",
+      "text": "gain more actual healing from self-generated lifesteal while below half HP; only original Organic identity receives this modifier.",
+      "seed": [
+        "Living Response +25% own lifesteal below 50% HP"
+      ],
+      "weakness": {
+        "text": "Candidate: slightly larger Bleed wound pool on application; no blanket Toxic weakness.",
+        "seed": [
+          "Bleed application +15%."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "weakness: primary Organic incoming Bleed application +30 % (was +15 %)"
+        },
+        {
+          "ref": "Q16",
+          "change": "reusable lifesteal modifier hook; fixture-only source until a lifesteal source exists (4D)"
+        }
+      ],
+      "values": [
+        "+25%",
+        "50%",
+        "+15%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+25% actual lifesteal healing received from own lifesteal below 50% HP (D-022); weakness: incoming Bleed application +15%→+30% (R12)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "no lifesteal op exists in 4C registry except via Predatory (4D) — trait inert until a lifesteal source exists; flag"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.family.pounce",
+      "name": "Pounce",
+      "kind": "active",
+      "family": "organic",
+      "group": null,
+      "scope": "shared",
+      "section": "6.1 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal Physical damage to one enemy; stronger if it is marked.",
+      "seed": [
+        "Pounce 1.4A (+25% marked)"
+      ],
+      "approved": [],
+      "values": [
+        "1.4A",
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "enemy (single offensive; Taunt applies)",
+        "operations": "attack Physical 1 hit; +25% raw if target marked (Hunt or Target, any owner) at hit time",
+        "primitives": [
+          "B1",
+          "B3",
+          "B5"
+        ],
+        "notes": "conditional % component; mark snapshot at hit"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.family.recover",
+      "name": "Recover",
+      "kind": "active",
+      "family": "organic",
+      "group": null,
+      "scope": "shared",
+      "section": "6.1 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Heal self, or selected ally for a smaller amount; generate a small amount of Energy on actual healing.",
+      "seed": [
+        "Recover 0.65A self / 0.45A other, +1 Energy on actual heal"
+      ],
+      "approved": [],
+      "values": [
+        "0.65A",
+        "0.45A",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "self OR ally (role choice: self vs other changes coef)",
+        "operations": "heal self 0.65A or other 0.45A; +1 Energy to caster only if actual heal > 0 (same action, not reaction)",
+        "primitives": [
+          "B1",
+          "B7"
+        ],
+        "notes": "coef depends on chosen recipient; Energy gated on actual restoration"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.family.survival_surge",
+      "name": "Survival Surge",
+      "kind": "active",
+      "family": "organic",
+      "group": null,
+      "scope": "shared",
+      "section": "6.1 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "Cleanse one harmful effect from self; heal based on missing HP, then strike one enemy. The strike scales with HP restored.",
+      "seed": [
+        "Survival Surge heal 35% missing HP, strike 1.5A + 50% actual heal."
+      ],
+      "approved": [],
+      "values": [
+        "35%",
+        "1.5A",
+        "50%"
+      ],
+      "crosswalk": {
+        "target": "self + enemy (two roles)",
+        "operations": "cleanse 1 harmful (self) → heal 35% missing HP (exact) → attack 1.5A + 50% of actual heal as flat raw (no second variance)",
+        "primitives": [
+          "B2",
+          "B3",
+          "B6"
+        ],
+        "notes": "flat derived component from earlier op result; cleanse pick order (newest-first default)"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.family.opportunist",
+      "name": "Opportunist",
+      "kind": "passive",
+      "family": "organic",
+      "group": null,
+      "scope": "shared",
+      "section": "6.1 family",
+      "text": "When an ally defeats a marked enemy, heal self (if injured).",
+      "seed": [
+        "Opportunist heal 0.25A."
+      ],
+      "amendments": [
+        "**[v1.1 · D-024]** Opportunist does not trigger on the owner's own kills (D-024)."
+      ],
+      "approved": [],
+      "values": [
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "reaction: ally defeats marked enemy (not owner, D-024)",
+        "operations": "heal self 0.25A if injured (actual>0 else no-op, no cost)",
+        "primitives": [
+          "B5",
+          "B12"
+        ],
+        "notes": "defeat event must carry killer + marks snapshot (exists: defeat snapshots marks)"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.animal.hunt_down",
+      "name": "Hunt Down",
+      "kind": "active",
+      "family": "organic",
+      "group": "animal",
+      "scope": "shared",
+      "section": "6.1 Animal",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "strike one enemy and apply Hunt mark.",
+      "seed": [
+        "Hunt Down 1.2A"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical; on landed hit apply Hunt (owner)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "onHit exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.animal.pack_tactics",
+      "name": "Pack Tactics",
+      "kind": "active",
+      "family": "organic",
+      "group": "animal",
+      "scope": "shared",
+      "section": "6.1 Animal",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "hit a marked target; call one eligible ally’s basic attack as a chain-costed reaction. If no mark, still hit normally.",
+      "seed": [
+        "Pack Tactics 1.8A + one called basic (2 capacity)."
+      ],
+      "approved": [
+        {
+          "ref": "R2",
+          "change": "ally = other eligible living ally with the highest effective Attack (stable tie); Stunned / Frozen excluded, Silence allowed; 2 capacity, caller pays, no retarget"
+        },
+        {
+          "ref": "Q3",
+          "change": "call only after a LANDED hit on a target marked (Hunt or Target, any owner) before the hit"
+        }
+      ],
+      "values": [
+        "1.8A",
+        "2"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack 1.8A; then call one ally basic (2 capacity, caller pays, no Energy) — ally = living other ally with highest effective Attack, stable tie; not Stunned/Frozen; Silenced OK (R2)",
+        "primitives": [
+          "B11",
+          "B5"
+        ],
+        "notes": "text \"If no mark, still hit normally\" implies call only vs marked target — Q3; Stun/Freeze not checked at drain (chain.js 104-115)"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.animal.blood_trail",
+      "name": "Blood Trail",
+      "kind": "passive",
+      "family": "organic",
+      "group": "animal",
+      "scope": "shared",
+      "section": "6.1 Animal",
+      "text": "when your direct hit lands on a marked enemy, add a small Bleed wound.",
+      "seed": [
+        "Blood Trail +0.35A wound"
+      ],
+      "approved": [],
+      "values": [
+        "+0.35A"
+      ],
+      "crosswalk": {
+        "target": "reaction: own landed direct hit on marked enemy",
+        "operations": "Bleed +0.35A wound to that enemy",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "needs \"marked\" on hit event (hit event lacks it; damage event has it); Barrier-blocked hit counts as landed"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.animal.trait.apex_instinct",
+      "name": "Apex Instinct",
+      "kind": "trait",
+      "family": "organic",
+      "group": "animal",
+      "scope": "primary",
+      "section": "6.1 Animal",
+      "text": "your direct attacks gain additional penetration against Hunt-marked enemies.",
+      "seed": [
+        "Apex Instinct +20% penetration vs Hunt."
+      ],
+      "approved": [],
+      "values": [
+        "+20%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+20% penetration (additive pp? see notes) on own direct attacks vs Hunt-marked",
+        "primitives": [
+          "B3",
+          "B4"
+        ],
+        "notes": "conditional penetration; state as +20 pp additive to pen_bp, capped by profile"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.food.snack_break",
+      "name": "Snack Break",
+      "kind": "active",
+      "family": "organic",
+      "group": "food",
+      "scope": "shared",
+      "section": "6.1 Food",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "heal selected teammate, including self; cleanse one Decay application if present.",
+      "seed": [
+        "Snack Break 0.65A"
+      ],
+      "approved": [],
+      "values": [
+        "0.65A"
+      ],
+      "crosswalk": {
+        "target": "team (incl. self)",
+        "operations": "heal 0.65A; cleanse 1 Decay if present",
+        "primitives": [
+          "B6"
+        ],
+        "notes": "category-specific cleanse (Decay only)"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.food.feast",
+      "name": "Feast",
+      "kind": "active",
+      "family": "organic",
+      "group": "food",
+      "scope": "shared",
+      "section": "6.1 Food",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "consume up to a stated number of harmful stacks on selected ally, heal for each consumed; always provide a base heal.",
+      "seed": [
+        "Feast heal 0.45A + 0.15A per consumed harmful stack, up to 3",
+        "a nonstacking effect counts as 1."
+      ],
+      "approved": [
+        {
+          "ref": "R3",
+          "change": "up to 3 harmful units; Poison per stack newest-first; base heal without effects"
+        },
+        {
+          "ref": "Q10",
+          "change": "damaging statuses first (newest applied first; Burn / Bleed / Shock one unit each), then other harmful timed effects; no selection UI"
+        }
+      ],
+      "values": [
+        "0.45A",
+        "0.15A",
+        "3",
+        "1"
+      ],
+      "crosswalk": {
+        "target": "team (incl. self)",
+        "operations": "consume up to 3 harmful units on target (Poison per stack newest-first; non-stacking effect = 1); heal 0.45A + 0.15A per unit",
+        "primitives": [
+          "B6",
+          "B2"
+        ],
+        "notes": "partial consume missing (effects.js 410 removes whole); cross-effect order — Q10"
+      },
+      "readiness": "N",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.food.digest",
+      "name": "Digest",
+      "kind": "passive",
+      "family": "organic",
+      "group": "food",
+      "scope": "shared",
+      "section": "6.1 Food",
+      "text": "when you remove a harmful effect by an active, recover Energy (once per consumed effect, chain-costed).",
+      "seed": [
+        "Digest +1 Energy/effect"
+      ],
+      "approved": [
+        {
+          "ref": "R3",
+          "change": "once per removed instance, not per consumed Poison stack"
+        }
+      ],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: own ACTIVE removes harmful effect",
+        "operations": "+1 Energy per consumed effect instance (chain-costed; Feast 3 Poison stacks = 1 instance)",
+        "primitives": [
+          "B5",
+          "B12"
+        ],
+        "notes": "removal events need actor+active attribution; one reaction per instance"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.food.trait.full_belly",
+      "name": "Full Belly",
+      "kind": "trait",
+      "family": "organic",
+      "group": "food",
+      "scope": "primary",
+      "section": "6.1 Food",
+      "text": "first heal received above full HP in each independent root grants additional temporary Fortification as a triggered effect.",
+      "seed": [
+        "Full Belly Fortification 200."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "one successful Fortification reaction per owner per root on overheal received"
+        }
+      ],
+      "values": [
+        "200"
+      ],
+      "crosswalk": {
+        "target": "triggered (paid reaction)",
+        "operations": "first overheal RECEIVED per root → Fortification 200 to self; once per owner per root (R14)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "per-root counter"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.drink.refresh",
+      "name": "Refresh",
+      "kind": "active",
+      "family": "organic",
+      "group": "drink",
+      "scope": "shared",
+      "section": "6.1 Drink",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "give selected ally Energy and a small heal.",
+      "seed": [
+        "Refresh +2 Energy and 0.25A heal"
+      ],
+      "approved": [],
+      "values": [
+        "+2",
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "ally/team",
+        "operations": "+2 Energy to target (actual gain), heal 0.25A",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "energy_gain attribution to caster"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.drink.power_sip",
+      "name": "Power Sip",
+      "kind": "active",
+      "family": "organic",
+      "group": "drink",
+      "scope": "shared",
+      "section": "6.1 Drink",
+      "tier": "advanced",
+      "access": {
+        "label": "Bonus/Low",
+        "slot": "quick",
+        "cost": "bonus_low"
+      },
+      "choice": [],
+      "text": "consume one bonus opportunity; grant self Haste and Energy, with recovery smaller than an unrestricted repeated use would allow.",
+      "seed": [
+        "Power Sip +1 Energy and Haste 100."
+      ],
+      "approved": [],
+      "values": [
+        "+1",
+        "100"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "+1 Energy, Haste 100",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "Quick slot exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.drink.hydration",
+      "name": "Hydration",
+      "kind": "passive",
+      "family": "organic",
+      "group": "drink",
+      "scope": "shared",
+      "section": "6.1 Drink",
+      "text": "when a teammate gains actual Energy from your ability, extend its eligible Haste by a small amount; chain-costed.",
+      "seed": [
+        "Hydration +100 duration"
+      ],
+      "approved": [],
+      "values": [
+        "+100"
+      ],
+      "crosswalk": {
+        "target": "reaction: teammate gains actual Energy from owner ability",
+        "operations": "extend that teammate's Haste +100 if present (no Haste = no-op, no cost)",
+        "primitives": [
+          "B7",
+          "B6"
+        ],
+        "notes": "energy_transfer emits no energy_gain (ops.js 237); extend must report real change"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.drink.trait.high_octane",
+      "name": "High Octane",
+      "kind": "trait",
+      "family": "organic",
+      "group": "drink",
+      "scope": "primary",
+      "section": "6.1 Drink",
+      "text": "your Energy-generating active abilities grant a larger amount to others (not self).",
+      "seed": [
+        "High Octane +1 Energy to other recipients."
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Energy-generating actives give +1 Energy to recipients other than self",
+        "primitives": [
+          "B4",
+          "B7"
+        ],
+        "notes": "applies to Refresh, Power Share, Predictive Routing, Repurpose, Power Dump ally"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.adaptive.adapt",
+      "name": "Adapt",
+      "kind": "active",
+      "family": "organic",
+      "group": "adaptive",
+      "scope": "shared",
+      "section": "6.1 Adaptive",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "choose to gain resistance to the last damage type received, or Guard if none.",
+      "seed": [
+        "Adapt resistance 20% for 200 or Guard"
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "choose resistance to the last damage type received OR Guard, even when a type is known"
+        }
+      ],
+      "values": [
+        "20%",
+        "200"
+      ],
+      "crosswalk": {
+        "target": "self; mode choice (resist last type | Guard)",
+        "operations": "resist 20% to last damage type received for 200, or Guard; one Adapt type held (replace)",
+        "primitives": [
+          "B2",
+          "B5",
+          "B6"
+        ],
+        "notes": "type history; adapt-tagged resist replacement (resist is typed per owner, can hold many)"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.adaptive.reconfigure",
+      "name": "Reconfigure",
+      "kind": "active",
+      "family": "organic",
+      "group": "adaptive",
+      "scope": "shared",
+      "section": "6.1 Adaptive",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "remove one harmful effect from self; choose a temporary Attack or Defense buff.",
+      "seed": [
+        "Reconfigure Strength/Fortification 200."
+      ],
+      "approved": [],
+      "values": [
+        "200"
+      ],
+      "crosswalk": {
+        "target": "self; mode choice (Strength|Fortification)",
+        "operations": "cleanse 1 harmful from self; Strength or Fortification 200",
+        "primitives": [
+          "B2"
+        ],
+        "notes": "—"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.adaptive.rapid_adjustment",
+      "name": "Rapid Adjustment",
+      "kind": "passive",
+      "family": "organic",
+      "group": "adaptive",
+      "scope": "shared",
+      "section": "6.1 Adaptive",
+      "text": "when hit by a different direct damage type than the previous hit, gain a short Guard buff.",
+      "seed": [
+        "Rapid Adjustment Guard 100"
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "compares the primary authored types of consecutive landed direct hits; the first sets the baseline"
+        }
+      ],
+      "values": [
+        "100"
+      ],
+      "crosswalk": {
+        "target": "reaction: landed direct hit on owner whose primary type ≠ previous landed hit's",
+        "operations": "Guard 100; first hit sets baseline (R14)",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "hit event lacks damage_type (verified); avoided hits excluded"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "organic.adaptive.trait.plasticity",
+      "name": "Plasticity",
+      "kind": "trait",
+      "family": "organic",
+      "group": "adaptive",
+      "scope": "primary",
+      "section": "6.1 Adaptive",
+      "text": "your temporary type resistance from Adapt lasts longer and can retain two distinct types rather than one.",
+      "seed": [
+        "Plasticity +100 duration, up to 2 types."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "two distinct Adapt resistances; a third replaces the oldest"
+        }
+      ],
+      "values": [
+        "+100",
+        "2"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "Adapt resistance +100 duration; hold 2 distinct Adapt types, 3rd replaces oldest",
+        "primitives": [
+          "B6"
+        ],
+        "notes": "—"
+      },
+      "readiness": "E",
+      "batch": "4C-B2",
+      "implemented": false
+    },
+    {
+      "id": "botanical.family.trait.deep_roots_of_life",
+      "name": "Deep Roots of Life",
+      "kind": "trait",
+      "family": "botanical",
+      "group": null,
+      "scope": "primary",
+      "section": "6.2 family",
+      "text": "actual regeneration received from your own effects is stronger; does not increase all inherited healing globally.",
+      "seed": [
+        "Deep Roots of Life +25% own Regen received"
+      ],
+      "weakness": {
+        "text": "Candidate: Fire damage taken slightly increased; Decay remains a universal counter.",
+        "seed": [
+          "Fire taken +15%."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "weakness: primary Botanical Fire damage taken +30 % (was +15 %)"
+        }
+      ],
+      "values": [
+        "+25%",
+        "+15%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+25% actual Regen received from own Regen; weakness Fire taken +15%→+30% (R12)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "recipient-side modifier keyed on effect owner"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.family.sprout",
+      "name": "Sprout",
+      "kind": "active",
+      "family": "botanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.2 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Heal selected teammate including self; apply Regeneration.",
+      "seed": [
+        "Sprout 0.45A + Regen"
+      ],
+      "approved": [],
+      "values": [
+        "0.45A"
+      ],
+      "crosswalk": {
+        "target": "team (incl. self)",
+        "operations": "heal 0.45A + Regen (standard)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.family.thorn_lash",
+      "name": "Thorn Lash",
+      "kind": "active",
+      "family": "botanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.2 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal Physical damage and apply one Poison stack.",
+      "seed": [
+        "Thorn Lash 1.2A + 1 Poison"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A",
+        "1"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical; on hit +1 Poison",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.family.harvest",
+      "name": "Harvest",
+      "kind": "active",
+      "family": "botanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.2 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "Spend accumulated Growth to heal all teammates; has a baseline heal even with zero Growth.",
+      "seed": [
+        "Harvest heal all 0.35A + 0.12A/Growth spent (up to 3)."
+      ],
+      "approved": [],
+      "values": [
+        "0.35A",
+        "0.12A",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "team (all)",
+        "operations": "spend up to 3 Growth (auto); heal all 0.35A + 0.12A/Growth spent",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "spend returns gross amount for scaling"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.family.photosynthesis",
+      "name": "Photosynthesis",
+      "kind": "passive",
+      "family": "botanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.2 family",
+      "text": "Once per global tick when your Regeneration restores HP to at least one teammate, generate Growth (one activation, not per ally).",
+      "seed": [
+        "Photosynthesis +1 Growth/tick"
+      ],
+      "approved": [
+        {
+          "ref": "R6",
+          "change": "max one successful +1 Growth per owner per full cycle (not per recipient)"
+        },
+        {
+          "ref": "Q6",
+          "change": "window [100k, 100(k+1)); a no-effect activation neither pays nor closes the window"
+        }
+      ],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's Regen restores actual HP to ≥1 teammate",
+        "operations": "+1 Growth, max one success per owner per full-cycle window (R6)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "spec prose \"once per global tick\" superseded by R6 — Q6 boundary"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.blooming.blossom",
+      "name": "Blossom",
+      "kind": "active",
+      "family": "botanical",
+      "group": "blooming",
+      "scope": "shared",
+      "section": "6.2 Blooming",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "heal an ally and grant short Strength.",
+      "seed": [
+        "Blossom 0.5A heal + Strength"
+      ],
+      "approved": [],
+      "values": [
+        "0.5A"
+      ],
+      "crosswalk": {
+        "target": "ally/team",
+        "operations": "heal 0.5A + Strength (standard)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.blooming.full_bloom",
+      "name": "Full Bloom",
+      "kind": "active",
+      "family": "botanical",
+      "group": "blooming",
+      "scope": "shared",
+      "section": "6.2 Blooming",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "spend Growth to extend one beneficial timed effect on each teammate; heal each as well.",
+      "seed": [
+        "Full Bloom heal all 0.35A, spend up to 3 Growth to extend one buff per teammate by 100 per unit."
+      ],
+      "approved": [
+        {
+          "ref": "Q12",
+          "change": "per living teammate the eligible beneficial timed effect with the shortest remaining duration (ties: newest); no manual selection"
+        }
+      ],
+      "values": [
+        "0.35A",
+        "3",
+        "100"
+      ],
+      "crosswalk": {
+        "target": "team (all)",
+        "operations": "heal all 0.35A; spend up to 3 Growth: extend ONE beneficial timed effect per teammate by 100/unit",
+        "primitives": [
+          "B7",
+          "B6"
+        ],
+        "notes": "which buff per teammate — deterministic rule needed (longest-remaining? newest?) — Q12"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.blooming.pollinate",
+      "name": "Pollinate",
+      "kind": "passive",
+      "family": "botanical",
+      "group": "blooming",
+      "scope": "shared",
+      "section": "6.2 Blooming",
+      "text": "when your timed beneficial effect expires naturally on a teammate, heal that teammate a small amount.",
+      "seed": [
+        "Pollinate heal 0.2A"
+      ],
+      "approved": [],
+      "values": [
+        "0.2A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's timed beneficial effect expires naturally on teammate",
+        "operations": "heal that teammate 0.2A",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "expiry event with owner+reason exists; confirm natural-expiry only"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.blooming.trait.perennial",
+      "name": "Perennial",
+      "kind": "trait",
+      "family": "botanical",
+      "group": "blooming",
+      "scope": "primary",
+      "section": "6.2 Blooming",
+      "text": "your applied Regeneration starts with additional duration.",
+      "seed": [
+        "Perennial +100 Regen duration."
+      ],
+      "approved": [],
+      "values": [
+        "+100"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Regen applications +100 duration",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.invasive.creeping_vine",
+      "name": "Creeping Vine",
+      "kind": "active",
+      "family": "botanical",
+      "group": "invasive",
+      "scope": "shared",
+      "section": "6.2 Invasive",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "apply Poison to one enemy; deal minor Toxic damage.",
+      "seed": [
+        "Creeping Vine 0.65A + 2 Poison"
+      ],
+      "approved": [],
+      "values": [
+        "0.65A",
+        "2"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Toxic 0.65A (minor); on hit +2 Poison",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "Poison is hit-delivered (R9)"
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.invasive.overgrowth",
+      "name": "Overgrowth",
+      "kind": "active",
+      "family": "botanical",
+      "group": "invasive",
+      "scope": "shared",
+      "section": "6.2 Invasive",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "status"
+      ],
+      "text": "copy one selected harmful timed effect on an enemy to up to two other enemies; leave original intact.",
+      "seed": [
+        "Overgrowth copy to 2 others at 75% potency, remaining duration."
+      ],
+      "approved": [],
+      "values": [
+        "2",
+        "75%"
+      ],
+      "crosswalk": {
+        "target": "enemy; status choice",
+        "operations": "copy one SELECTED harmful timed effect on target to up to 2 other enemies (lowest HP%) at 75% potency, remaining duration; original intact",
+        "primitives": [
+          "B2",
+          "B6",
+          "B8"
+        ],
+        "notes": "status pick; copy eligibility matrix (R4)"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.invasive.colonize",
+      "name": "Colonize",
+      "kind": "passive",
+      "family": "botanical",
+      "group": "invasive",
+      "scope": "shared",
+      "section": "6.2 Invasive",
+      "text": "when an enemy carrying your Poison is defeated, copy remaining stacks to one living enemy.",
+      "seed": [
+        "Colonize copy remaining stacks to 1 enemy"
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "only the owner's remaining Poison stacks from the defeat-time snapshot; no duplicate last tick"
+        }
+      ],
+      "values": [
+        "1"
+      ],
+      "crosswalk": {
+        "target": "reaction: enemy carrying owner's Poison defeated",
+        "operations": "copy remaining stacks OWNED by owner (defeat-time snapshot) to 1 living enemy (lowest HP%)",
+        "primitives": [
+          "B5",
+          "B8"
+        ],
+        "notes": "snap() lacks per-stack owners; defeat clears effects before flush"
+      },
+      "readiness": "N",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.invasive.trait.fast_colonization",
+      "name": "Fast Colonization",
+      "kind": "trait",
+      "family": "botanical",
+      "group": "invasive",
+      "scope": "primary",
+      "section": "6.2 Invasive",
+      "text": "your spreads retain more potency and remaining duration than inherited version.",
+      "seed": [
+        "Fast Colonization +25 pp copy potency (max 100%), +100 duration."
+      ],
+      "approved": [],
+      "values": [
+        "+25 pp",
+        "100%",
+        "+100"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own spreads +25 pp potency (max 100%), +100 duration",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "\"spreads\" = Overgrowth + Colonize (+Wildfire copies if acquired); define list"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.flexible.bend",
+      "name": "Bend",
+      "kind": "active",
+      "family": "botanical",
+      "group": "flexible",
+      "scope": "shared",
+      "section": "6.2 Flexible",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant self or ally Evasion and a small shield.",
+      "seed": [
+        "Bend Evasion 200 + shield 0.35A"
+      ],
+      "approved": [],
+      "values": [
+        "200",
+        "0.35A"
+      ],
+      "crosswalk": {
+        "target": "team (incl. self)",
+        "operations": "Evasion 200 + shield 0.35A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.flexible.spring_back",
+      "name": "Spring Back",
+      "kind": "active",
+      "family": "botanical",
+      "group": "flexible",
+      "scope": "shared",
+      "section": "6.2 Flexible",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [],
+      "text": "cleanse one movement/control effect from a teammate and advance their gauge.",
+      "seed": [
+        "Spring Back advance 25."
+      ],
+      "approved": [],
+      "values": [
+        "25"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "cleanse 1 control/movement effect (Stun/Freeze/Chill/…) ; advance 25",
+        "primitives": [
+          "B6"
+        ],
+        "notes": "category list for \"movement/control\" must be explicit (Chill? Taunt?)"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.flexible.resilient_fibers",
+      "name": "Resilient Fibers",
+      "kind": "passive",
+      "family": "botanical",
+      "group": "flexible",
+      "scope": "shared",
+      "section": "6.2 Flexible",
+      "text": "when you avoid a direct hit, restore a small amount of HP to self.",
+      "seed": [
+        "Resilient Fibers heal 0.25A"
+      ],
+      "approved": [],
+      "values": [
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner avoids direct hit",
+        "operations": "heal self 0.25A (actual>0)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "avoided event exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.flexible.trait.elastic_recovery",
+      "name": "Elastic Recovery",
+      "kind": "trait",
+      "family": "botanical",
+      "group": "flexible",
+      "scope": "primary",
+      "section": "6.2 Flexible",
+      "text": "your incoming gauge delays are reduced; does not grant immunity.",
+      "seed": [
+        "Elastic Recovery delays ×0.75."
+      ],
+      "approved": [],
+      "values": [
+        "×0.75"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "incoming gauge delays ×0.75",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "delay_taken_bp hook exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.rooted.anchor",
+      "name": "Anchor",
+      "kind": "active",
+      "family": "botanical",
+      "group": "rooted",
+      "scope": "shared",
+      "section": "6.2 Rooted",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant self Guard and a shield.",
+      "seed": [
+        "Anchor Guard + shield 0.65A"
+      ],
+      "approved": [],
+      "values": [
+        "0.65A"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "Guard + shield 0.65A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.rooted.root_network",
+      "name": "Root Network",
+      "kind": "active",
+      "family": "botanical",
+      "group": "rooted",
+      "scope": "shared",
+      "section": "6.2 Rooted",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "grant shields to all teammates and short gauge-lock protection against delay.",
+      "seed": [
+        "Root Network shield all 0.5A + gauge lock 200."
+      ],
+      "approved": [],
+      "values": [
+        "0.5A",
+        "200"
+      ],
+      "crosswalk": {
+        "target": "team (all)",
+        "operations": "shield all 0.5A + gauge_lock 200",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "gauge_lock kind exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.rooted.deep_water",
+      "name": "Deep Water",
+      "kind": "passive",
+      "family": "botanical",
+      "group": "rooted",
+      "scope": "shared",
+      "section": "6.2 Rooted",
+      "text": "on global ticks, while shielded and injured, restore HP to self (one reaction per tick).",
+      "seed": [
+        "Deep Water heal 0.25A/tick"
+      ],
+      "approved": [
+        {
+          "ref": "R6",
+          "change": "once per full cycle"
+        }
+      ],
+      "values": [
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "scheduled: each full cycle while shielded and injured",
+        "operations": "heal self 0.25A, one reaction per cycle",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "periodic passive trigger on global full cycle (not on effect tick)"
+      },
+      "readiness": "N",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.rooted.trait.anchored",
+      "name": "Anchored",
+      "kind": "trait",
+      "family": "botanical",
+      "group": "rooted",
+      "scope": "primary",
+      "section": "6.2 Rooted",
+      "text": "Guard and shields you generate on self are stronger while not Hasted; no forced Speed penalty.",
+      "seed": [
+        "Anchored +25% self shield and Guard reduction while not Hasted."
+      ],
+      "amendments": [
+        "**[v1.1 · D-014]** Anchored is relative ×1.25 (Guard 25 % → 31.25 %) (D-014)."
+      ],
+      "approved": [],
+      "values": [
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "self shields +25% and Guard ×1.25 relative (D-014) while not Hasted",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "shieldGain effBp path not passed by shield op (ops.js 46)"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.nourishing.nectar",
+      "name": "Nectar",
+      "kind": "active",
+      "family": "botanical",
+      "group": "nourishing",
+      "scope": "shared",
+      "section": "6.2 Nourishing",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "heal one teammate; base heal scales with healing power.",
+      "seed": [
+        "Nectar 1.0A heal"
+      ],
+      "amendments": [
+        "**[v1.1 · D-023]** \"Healing power\" = A with applicable healing-done modifiers, no new stat (D-023)."
+      ],
+      "approved": [],
+      "values": [
+        "1.0A"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "heal 1.0A (healing power = A + healing-done mods, D-023)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.nourishing.life_feast",
+      "name": "Life Feast",
+      "kind": "active",
+      "family": "botanical",
+      "group": "nourishing",
+      "scope": "shared",
+      "section": "6.2 Nourishing",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "heal all teammates, stronger for those below half HP; spend Growth if available for extra healing.",
+      "seed": [
+        "Life Feast heal all 0.65A (+25% below half HP) +0.1A/Growth spent up to 3."
+      ],
+      "approved": [],
+      "values": [
+        "0.65A",
+        "+25%",
+        "+0.1A",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "team (all)",
+        "operations": "heal all 0.65A (+25% if target <50% HP at resolution) + 0.1A/Growth spent up to 3",
+        "primitives": [
+          "B3",
+          "B7"
+        ],
+        "notes": "conditional heal component"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.nourishing.overflowing_sap",
+      "name": "Overflowing Sap",
+      "kind": "passive",
+      "family": "botanical",
+      "group": "nourishing",
+      "scope": "shared",
+      "section": "6.2 Nourishing",
+      "text": "when you generate overhealing, grant Growth proportional to the excess (one activation per recipient).",
+      "seed": [
+        "Overflowing Sap +1 Growth per 25 excess HP (max 3/event)"
+      ],
+      "approved": [],
+      "values": [
+        "+1",
+        "25",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner generates overheal",
+        "operations": "+1 Growth per 25 excess (max 3/event), once per recipient",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "overheal event carries actor (exists)"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "botanical.nourishing.trait.rich_soil",
+      "name": "Rich Soil",
+      "kind": "trait",
+      "family": "botanical",
+      "group": "nourishing",
+      "scope": "primary",
+      "section": "6.2 Nourishing",
+      "text": "your healing actives restore more HP to low-health teammates.",
+      "seed": [
+        "Rich Soil +25% healing to low HP."
+      ],
+      "approved": [],
+      "values": [
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own healing actives +25% to targets below 50% HP",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "\"low-health\" = <50% HP (align with Life Feast)"
+      },
+      "readiness": "E",
+      "batch": "4C-B3",
+      "implemented": false
+    },
+    {
+      "id": "elemental.family.trait.force_of_nature",
+      "name": "Force of Nature",
+      "kind": "trait",
+      "family": "elemental",
+      "group": null,
+      "scope": "primary",
+      "section": "6.3 family",
+      "text": "when applying a damaging timed status through a chosen active, its initial potency is increased. This applies to eligible inherited actives too.",
+      "seed": [
+        "Force of Nature +20% initial damaging status potency"
+      ],
+      "weakness": {
+        "text": "Candidate: original Hot monsters take slightly increased Frost damage; Cold takes slightly increased Fire damage. No universal Elemental weakness; test these and other group-specific interactions first.",
+        "seed": [
+          "Hot/Frost and Cold/Fire taken +15%."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "weakness: primary Hot Frost taken +30 %, primary Cold Fire taken +30 % (were +15 %); no generic Elemental weakness"
+        }
+      ],
+      "values": [
+        "+20%",
+        "+15%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+20% initial potency of damaging status applied through chosen active (any origin); weakness Hot: Frost +30%, Cold: Fire +30% (R12, group-specific)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "weakness depends on primary group"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.family.force_bolt",
+      "name": "Force Bolt",
+      "kind": "active",
+      "family": "elemental",
+      "group": null,
+      "scope": "shared",
+      "section": "6.3 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal damage of the ability’s chosen authored type to one enemy; no automatic status. An acquired Elemental group provides the authored default type; inherited family without a group uses Physical fallback (P0 interpretation in Section 5.3).",
+      "seed": [
+        "Force Bolt 1.4A"
+      ],
+      "approved": [],
+      "values": [
+        "1.4A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack of authored type = acquired Elemental group default; no group → Physical (D-020/§5.3); no status",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "type resolved from build metadata (4D); 4C uses explicit param"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.family.infuse",
+      "name": "Infuse",
+      "kind": "active",
+      "family": "elemental",
+      "group": null,
+      "scope": "shared",
+      "section": "6.3 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "Grant one teammate Empowerment: its next direct attack adds a small damage component of a selected type from the eight types.",
+      "seed": [
+        "Infuse +0.3A Empowerment"
+      ],
+      "approved": [],
+      "values": [
+        "+0.3A"
+      ],
+      "crosswalk": {
+        "target": "team; type choice (8 types)",
+        "operations": "Empowerment: next direct attack adds +0.3A component of chosen type",
+        "primitives": [
+          "B2",
+          "B15"
+        ],
+        "notes": "empowerment is single kind w/o type/owner data use"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.family.catalyst_burst",
+      "name": "Catalyst Burst",
+      "kind": "active",
+      "family": "elemental",
+      "group": null,
+      "scope": "shared",
+      "section": "6.3 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "status"
+      ],
+      "text": "Consume one selected damaging status on a target and release a fraction of its remaining expected damage immediately; if none, deal base Arcane damage.",
+      "seed": [
+        "Catalyst Burst 0.8A Arcane + 60% remaining raw expected status damage (convert instead if Alchemical)."
+      ],
+      "approved": [],
+      "values": [
+        "0.8A",
+        "60%"
+      ],
+      "crosswalk": {
+        "target": "enemy; status choice",
+        "operations": "consume SELECTED damaging status: 0.8A Arcane + 60% remaining raw expected budget (no 2nd variance); none → base Arcane",
+        "primitives": [
+          "B2",
+          "B6"
+        ],
+        "notes": "detonate exists for fixed kind; status pick"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.family.elemental_echo",
+      "name": "Elemental Echo",
+      "kind": "passive",
+      "family": "elemental",
+      "group": null,
+      "scope": "shared",
+      "section": "6.3 family",
+      "text": "When your chosen main action applies a damaging status, apply a short Vulnerability to that target as an extra reaction.",
+      "seed": [
+        "Echo Vulnerability 100."
+      ],
+      "approved": [
+        {
+          "ref": "Q11",
+          "change": "at most one Vulnerability reaction per chosen Main Action and affected target"
+        }
+      ],
+      "values": [
+        "100"
+      ],
+      "crosswalk": {
+        "target": "reaction: chosen main action applies damaging status",
+        "operations": "Vulnerability 100 on that target; once per target per action (Q11)",
+        "primitives": [
+          "B5",
+          "B12"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.light.gust",
+      "name": "Gust",
+      "kind": "active",
+      "family": "elemental",
+      "group": "light",
+      "scope": "shared",
+      "section": "6.3 Light",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "strike one enemy with Physical damage and advance self.",
+      "seed": [
+        "Gust 1.1A + advance 15"
+      ],
+      "approved": [],
+      "values": [
+        "1.1A",
+        "15"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical; advance self 15 (independent of hit? → R9: classify; recommend attempt-based self effect)",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "gating per component"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.light.updraft",
+      "name": "Updraft",
+      "kind": "active",
+      "family": "elemental",
+      "group": "light",
+      "scope": "shared",
+      "section": "6.3 Light",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [],
+      "text": "advance one teammate and grant brief Evasion.",
+      "seed": [
+        "Updraft advance 25 + Evasion 100."
+      ],
+      "approved": [],
+      "values": [
+        "25",
+        "100"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "advance 25 + Evasion 100",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.light.slipstream",
+      "name": "Slipstream",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "light",
+      "scope": "shared",
+      "section": "6.3 Light",
+      "text": "when a teammate is advanced by your ability, advance yourself a smaller amount.",
+      "seed": [
+        "Slipstream advance self 10"
+      ],
+      "approved": [],
+      "values": [
+        "10"
+      ],
+      "crosswalk": {
+        "target": "reaction: teammate advanced by owner's ability",
+        "operations": "advance self 10",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "gauge shift event with source needed; self-advance excluded (\"teammate\")"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.light.trait.weightless",
+      "name": "Weightless",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "light",
+      "scope": "primary",
+      "section": "6.3 Light",
+      "text": "your gauge advances from direct actives are stronger.",
+      "seed": [
+        "Weightless +25% own active advance."
+      ],
+      "approved": [],
+      "values": [
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own direct-active advances +25%",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.hot.ember",
+      "name": "Ember",
+      "kind": "active",
+      "family": "elemental",
+      "group": "hot",
+      "scope": "shared",
+      "section": "6.3 Hot",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Fire damage and apply Burn.",
+      "seed": [
+        "Ember 1.0A + Burn"
+      ],
+      "approved": [],
+      "values": [
+        "1.0A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Fire; on hit Burn",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.hot.wildfire",
+      "name": "Wildfire",
+      "kind": "active",
+      "family": "elemental",
+      "group": "hot",
+      "scope": "shared",
+      "section": "6.3 Hot",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "extend Burn on selected enemy and copy Burn to up to two other enemies.",
+      "seed": [
+        "Wildfire extend 200, copy Burn to 2 targets at 75% remaining potency",
+        "if no Burn, apply standard Burn to target."
+      ],
+      "approved": [],
+      "values": [
+        "200",
+        "2",
+        "75%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "extend target Burn +200 and copy to up to 2 others (lowest HP%) at 75% remaining potency; no Burn → apply standard Burn",
+        "primitives": [
+          "B6",
+          "B8"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.hot.heat_transfer",
+      "name": "Heat Transfer",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "hot",
+      "scope": "shared",
+      "section": "6.3 Hot",
+      "text": "when your Burn damages an enemy, deal a small Fire splash to one other living enemy.",
+      "seed": [
+        "Heat Transfer 0.2A Fire"
+      ],
+      "approved": [
+        {
+          "ref": "R6",
+          "change": "per eligible actual own-Burn HP damage event"
+        }
+      ],
+      "values": [
+        "0.2A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's Burn deals actual HP damage",
+        "operations": "0.2A Fire to one other living enemy (lowest HP%)",
+        "primitives": [
+          "B8"
+        ],
+        "notes": "per Burn damage event (R6)"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.hot.trait.banked_heat",
+      "name": "Banked Heat",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "hot",
+      "scope": "primary",
+      "section": "6.3 Hot",
+      "text": "Burn you apply through main actions starts with longer duration.",
+      "seed": [
+        "Banked Heat +100 Burn duration."
+      ],
+      "approved": [],
+      "values": [
+        "+100"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "Burn via own main actions +100 duration",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.cold.frostbite",
+      "name": "Frostbite",
+      "kind": "active",
+      "family": "elemental",
+      "group": "cold",
+      "scope": "shared",
+      "section": "6.3 Cold",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Frost damage and apply Chill.",
+      "seed": [
+        "Frostbite 1.1A + Chill"
+      ],
+      "approved": [],
+      "values": [
+        "1.1A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Frost; on hit Chill",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.cold.deep_freeze",
+      "name": "Deep Freeze",
+      "kind": "active",
+      "family": "elemental",
+      "group": "cold",
+      "scope": "shared",
+      "section": "6.3 Cold",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "if target is Chilled, consume Chill and apply short Freeze; otherwise apply Chill and deal Frost damage.",
+      "seed": [
+        "Deep Freeze 1.4A Frost and Chill or Freeze 100 if Chilled."
+      ],
+      "approved": [],
+      "values": [
+        "1.4A",
+        "100"
+      ],
+      "crosswalk": {
+        "target": "enemy; branch by state",
+        "operations": "if Chilled: consume Chill, Freeze 100 (no damage, no accuracy, D-020); else attack 1.4A Frost + Chill on hit",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "state-branch evaluated at execution"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.cold.brittle_ice",
+      "name": "Brittle Ice",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "cold",
+      "scope": "shared",
+      "section": "6.3 Cold",
+      "text": "when your direct hit damages a Frozen target, dispel Freeze and add Frost damage as a reaction.",
+      "seed": [
+        "Brittle Ice 0.45A Frost"
+      ],
+      "approved": [],
+      "values": [
+        "0.45A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner direct hit actual HP damage vs Frozen target",
+        "operations": "dispel Freeze, +0.45A Frost",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "needs \"frozen at hit\" evidence"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.cold.trait.permafrost",
+      "name": "Permafrost",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "cold",
+      "scope": "primary",
+      "section": "6.3 Cold",
+      "text": "your applied Chill reduces gauge rate more strongly; Freeze duration does not increase automatically.",
+      "seed": [
+        "Permafrost Chill −35% rate."
+      ],
+      "approved": [],
+      "values": [
+        "−35%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Chill −35% rate (vs standard)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.volatile.spark_burst",
+      "name": "Spark Burst",
+      "kind": "active",
+      "family": "elemental",
+      "group": "volatile",
+      "scope": "shared",
+      "section": "6.3 Volatile",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Fire damage to one enemy; small recoil.",
+      "seed": [
+        "Spark Burst 1.7A, recoil 0.25A"
+      ],
+      "approved": [],
+      "values": [
+        "1.7A",
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Fire 1.7A; recoil 0.25A (attempt-based)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "recoil op exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.volatile.detonation",
+      "name": "Detonation",
+      "kind": "active",
+      "family": "elemental",
+      "group": "volatile",
+      "scope": "shared",
+      "section": "6.3 Volatile",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "mode",
+        "status"
+      ],
+      "text": "consume selected damaging status on one enemy or spend own Charge if available; deal burst damage to target and splash to up to two others. Always has base damage; recoil scales with added burst.",
+      "seed": [
+        "Detonation 1.8A + 50% remaining status raw or 0.4A/Charge (up to 3), splash 40% to 2, recoil 15% raw main."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "choose status vs Charge when both are present; zero fuel keeps the base"
+        },
+        {
+          "ref": "Q13",
+          "change": "recoil 15 % / splash 40 % of the resolved main raw incl. fuel, no extra roll; exact sequencing vs D-064 / D-068 OPEN for the checkpoint"
+        }
+      ],
+      "values": [
+        "1.8A",
+        "50%",
+        "0.4A",
+        "3",
+        "40%",
+        "2",
+        "15%"
+      ],
+      "crosswalk": {
+        "target": "enemy; fuel choice (status|Charge) when both",
+        "operations": "base 1.8A + 50% remaining status raw OR 0.4A/Charge (≤3); splash 40% to 2 (lowest HP%); recoil 15% of raw main",
+        "primitives": [
+          "B2",
+          "B3",
+          "B6",
+          "B7",
+          "B8",
+          "B11"
+        ],
+        "notes": "splash/recoil base defined on raw main incl. bonus? — Q13"
+      },
+      "readiness": "U",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.volatile.flashpoint",
+      "name": "Flashpoint",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "volatile",
+      "scope": "shared",
+      "section": "6.3 Volatile",
+      "text": "when you cause recoil, deal a small additional Fire packet to the enemy targeted by the original action.",
+      "seed": [
+        "Flashpoint 0.3A Fire"
+      ],
+      "approved": [],
+      "values": [
+        "0.3A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner causes recoil",
+        "operations": "0.3A Fire to enemy targeted by originating action (if alive)",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "recoil event must carry origin action target"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.volatile.trait.controlled_blast",
+      "name": "Controlled Blast",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "volatile",
+      "scope": "primary",
+      "section": "6.3 Volatile",
+      "text": "your own recoil damage is reduced while shielded, before ordinary protection rules.",
+      "seed": [
+        "Controlled Blast recoil −25% while shielded."
+      ],
+      "approved": [],
+      "values": [
+        "−25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own recoil −25% while shielded",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.flowing.surge",
+      "name": "Surge",
+      "kind": "active",
+      "family": "elemental",
+      "group": "flowing",
+      "scope": "shared",
+      "section": "6.3 Flowing",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [
+        "status"
+      ],
+      "text": "strike one enemy with Physical damage; transfer one selected harmful timed effect from self if eligible, otherwise apply Corrosion (acidic current).",
+      "seed": [
+        "Surge 1.2A + transfer/Corrosion"
+      ],
+      "approved": [
+        {
+          "ref": "R5",
+          "change": "transactional transfer: nothing accepted → source unchanged; partial → only the accepted newest part moves"
+        }
+      ],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy; status choice from self",
+        "operations": "attack Physical; transfer selected harmful timed effect self→target if eligible, else Corrosion on target",
+        "primitives": [
+          "B2",
+          "B6"
+        ],
+        "notes": "transfer loses source on rejection (verified) — must fix first"
+      },
+      "readiness": "N",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.flowing.undertow",
+      "name": "Undertow",
+      "kind": "active",
+      "family": "elemental",
+      "group": "flowing",
+      "scope": "shared",
+      "section": "6.3 Flowing",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "roles",
+        "status"
+      ],
+      "text": "move one harmful timed effect from each of up to two selected teammates to the selected enemy; deal Physical damage.",
+      "seed": [
+        "Undertow 1.5A + transfer up to 2."
+      ],
+      "approved": [
+        {
+          "ref": "R5",
+          "change": "transactional transfer per selected source"
+        },
+        {
+          "ref": "R13",
+          "change": "explicit player-selected sources"
+        }
+      ],
+      "values": [
+        "1.5A",
+        "2"
+      ],
+      "crosswalk": {
+        "target": "enemy + up to 2 allies (sources) + status per source",
+        "operations": "move 1 harmful timed effect from each selected teammate to enemy; attack 1.5A",
+        "primitives": [
+          "B2",
+          "B6"
+        ],
+        "notes": "multi-role choice"
+      },
+      "readiness": "N",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.flowing.current",
+      "name": "Current",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "flowing",
+      "scope": "shared",
+      "section": "6.3 Flowing",
+      "text": "when you successfully transfer a status, grant a small heal to the original carrier if allied.",
+      "seed": [
+        "Current heal 0.25A"
+      ],
+      "approved": [],
+      "values": [
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner successfully transfers status",
+        "operations": "heal original carrier 0.25A if allied",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "transfer event needs initiator ≠ owner field"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.flowing.trait.fluid_motion",
+      "name": "Fluid Motion",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "flowing",
+      "scope": "primary",
+      "section": "6.3 Flowing",
+      "text": "transfers you initiate preserve more remaining duration and potency.",
+      "seed": [
+        "Fluid Motion transfers 100% potency/duration rather than 75%."
+      ],
+      "approved": [
+        {
+          "ref": "R4",
+          "change": "transfers 100 % potency AND duration instead of the default 75 %"
+        }
+      ],
+      "values": [
+        "100%",
+        "75%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own transfers 100% potency/duration instead of 75%",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.radiant.illuminate",
+      "name": "Illuminate",
+      "kind": "active",
+      "family": "elemental",
+      "group": "radiant",
+      "scope": "shared",
+      "section": "6.3 Radiant",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Radiant damage and apply Exposure (greater eligible effect potency received).",
+      "seed": [
+        "Illuminate 1.2A + Exposure"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Radiant; on hit Exposure",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.radiant.prism_guard",
+      "name": "Prism Guard",
+      "kind": "active",
+      "family": "elemental",
+      "group": "radiant",
+      "scope": "shared",
+      "section": "6.3 Radiant",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "grant one ally a shield and a timed reflection buff that returns a portion of direct HP damage to attacker.",
+      "seed": [
+        "Prism Guard shield 0.9A and reflect 25% direct HP loss for 200."
+      ],
+      "approved": [],
+      "values": [
+        "0.9A",
+        "25%",
+        "200"
+      ],
+      "crosswalk": {
+        "target": "ally/team",
+        "operations": "shield 0.9A + reflect 25% direct HP loss for 200",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "SYSTEM.reflect exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.radiant.gleam",
+      "name": "Gleam",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "radiant",
+      "scope": "shared",
+      "section": "6.3 Radiant",
+      "text": "when you gain positive shield value, fire a small Radiant damage packet at the lowest-HP marked enemy, otherwise the lowest-HP enemy. One reaction per shield gain.",
+      "seed": [
+        "Gleam 0.35A Radiant"
+      ],
+      "approved": [],
+      "values": [
+        "0.35A"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner gains positive shield value",
+        "operations": "0.35A Radiant to lowest-HP marked enemy else lowest-HP enemy",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "shield_gain event to owner; lowest_marked_enemy exists"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.radiant.trait.brilliance",
+      "name": "Brilliance",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "radiant",
+      "scope": "primary",
+      "section": "6.3 Radiant",
+      "text": "your Radiant direct attacks penetrate more defense against Exposed targets.",
+      "seed": [
+        "Brilliance +20% penetration against Exposure."
+      ],
+      "approved": [],
+      "values": [
+        "+20%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+20% pen on own Radiant direct attacks vs Exposed",
+        "primitives": [
+          "B3",
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.resonant.pulse",
+      "name": "Pulse",
+      "kind": "active",
+      "family": "elemental",
+      "group": "resonant",
+      "scope": "shared",
+      "section": "6.3 Resonant",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Sonic damage and generate Resonance.",
+      "seed": [
+        "Pulse 1.2A +1 Resonance"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Sonic; +1 Resonance (attempt? recommend on cast)",
+        "primitives": [
+          "B5",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.resonant.reverberate",
+      "name": "Reverberate",
+      "kind": "active",
+      "family": "elemental",
+      "group": "resonant",
+      "scope": "shared",
+      "section": "6.3 Resonant",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "spend Resonance to emit multiple Sonic damage pulses to selected enemy; baseline pulse even with no Resonance. Pulses are damage events, not direct hits.",
+      "seed": [
+        "Reverberate 1 + spent Resonance pulses at 0.5A each, up to 3 spent."
+      ],
+      "approved": [],
+      "values": [
+        "1",
+        "0.5A",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "spend ≤3 Resonance; 1+spent non-direct Sonic damage pulses 0.5A each (no accuracy/crit)",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "damage op per pulse; final-pulse marker for Perfect Frequency"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.resonant.harmonics",
+      "name": "Harmonics",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "resonant",
+      "scope": "shared",
+      "section": "6.3 Resonant",
+      "text": "when your Sonic damage hits HP, generate a small Resonance amount (per damage event, chain-costed).",
+      "seed": [
+        "Harmonics +1 Resonance/event"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner Sonic damage hits HP (per damage event)",
+        "operations": "+1 Resonance (positive actual gain only)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "cap → no-op no cost"
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.resonant.trait.perfect_frequency",
+      "name": "Perfect Frequency",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "resonant",
+      "scope": "primary",
+      "section": "6.3 Resonant",
+      "text": "your Resonance-spending actives produce a stronger final pulse.",
+      "seed": [
+        "Perfect Frequency last pulse +50%."
+      ],
+      "approved": [],
+      "values": [
+        "+50%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "last pulse of own Resonance-spending actives +50%",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "\"final pulse\" defined as last scheduled pulse even if target dies earlier? — stop on death"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.arcane.hex",
+      "name": "Hex",
+      "kind": "active",
+      "family": "elemental",
+      "group": "arcane",
+      "scope": "shared",
+      "section": "6.3 Arcane",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Arcane damage; apply Vulnerability.",
+      "seed": [
+        "Hex 1.2A + Vulnerability"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Arcane; on hit Vulnerability",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.arcane.transmutation",
+      "name": "Transmutation",
+      "kind": "active",
+      "family": "elemental",
+      "group": "arcane",
+      "scope": "shared",
+      "section": "6.3 Arcane",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "mode",
+        "status",
+        "resource"
+      ],
+      "text": "choose to consume one positive timed effect on enemy to gain Essence and deal Arcane damage, or consume one harmful effect on teammate to grant shield. Base effect remains useful without a removable status.",
+      "seed": [
+        "Transmutation enemy 1.5A, +1 Essence on consume",
+        "ally shield 0.9A, +0.3A if consumed."
+      ],
+      "approved": [],
+      "values": [
+        "1.5A",
+        "+1",
+        "0.9A",
+        "+0.3A"
+      ],
+      "crosswalk": {
+        "target": "mode: enemy | ally; status choice",
+        "operations": "enemy: consume 1 positive timed effect, +1 Essence, 1.5A Arcane; ally: consume 1 harmful, shield 0.9A (+0.3A if consumed); Thaumaturgy spend option",
+        "primitives": [
+          "B2",
+          "B6",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.arcane.arcane_residue",
+      "name": "Arcane Residue",
+      "kind": "passive",
+      "family": "elemental",
+      "group": "arcane",
+      "scope": "shared",
+      "section": "6.3 Arcane",
+      "text": "when your active consumes a status, grant a small amount of Essence.",
+      "seed": [
+        "Residue +1 Essence"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner active consumes status",
+        "operations": "+1 Essence",
+        "primitives": [
+          "B5"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "elemental.arcane.trait.thaumaturgy",
+      "name": "Thaumaturgy",
+      "kind": "trait",
+      "family": "elemental",
+      "group": "arcane",
+      "scope": "primary",
+      "section": "6.3 Arcane",
+      "text": "your Essence can be spent as part of Transmutation to strengthen the selected result; inherited version cannot use this extra spend.",
+      "seed": [
+        "Thaumaturgy optional up to 3 Essence for +0.2A/unit."
+      ],
+      "approved": [],
+      "values": [
+        "3",
+        "+0.2A"
+      ],
+      "crosswalk": {
+        "target": "modifier (Transmutation only)",
+        "operations": "optional up to 3 Essence: +0.2A/unit to selected result; inherited Transmutation cannot",
+        "primitives": [
+          "B2",
+          "B7"
+        ],
+        "notes": "quantity choice (authored)"
+      },
+      "readiness": "E",
+      "batch": "4C-B5",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.family.trait.built_to_last",
+      "name": "Built to Last",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": null,
+      "scope": "primary",
+      "section": "6.4 family",
+      "text": "a portion of incoming direct damage reduction scales with original Mechanical Defense; distinct from shield amount and not inherited.",
+      "seed": [
+        "Built to Last direct damage ×200/(200+0.2D) after normal mitigation."
+      ],
+      "weakness": {
+        "text": "Candidate: unshielded Corrosion reduces outgoing damage; shield weakening applies to everyone.",
+        "seed": [
+          "Unshielded Corrosion ×0.85 outgoing."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "weakness: Corroded and unshielded outgoing damage ×0.70 (was ×0.85)"
+        }
+      ],
+      "values": [
+        "×200/(200+0.2D)",
+        "×0.85"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "incoming direct damage ×200/(200+0.2D) after normal mitigation; weakness: Corroded & unshielded outgoing ×0.85→×0.70 (R12)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "corrosion_out_bp hook exists (ops.js 175)"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.family.impact",
+      "name": "Impact",
+      "kind": "active",
+      "family": "mechanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.4 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal Physical damage to one enemy; damage partly scales with Defense.",
+      "seed": [
+        "Impact 0.9A +0.5D"
+      ],
+      "approved": [],
+      "values": [
+        "0.9A",
+        "+0.5D"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical 0.9A + 0.5D",
+        "primitives": [
+          "B3"
+        ],
+        "notes": "D-scaled component"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.family.brace",
+      "name": "Brace",
+      "kind": "active",
+      "family": "mechanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.4 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Grant self Guard and a small shield.",
+      "seed": [
+        "Brace Guard +0.6A shield"
+      ],
+      "approved": [],
+      "values": [
+        "+0.6A"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "Guard + shield 0.6A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.family.power_stroke",
+      "name": "Power Stroke",
+      "kind": "active",
+      "family": "mechanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.4 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "Deal a heavy Physical hit; spend Momentum if available to add penetration and damage, otherwise base hit remains useful.",
+      "seed": [
+        "Power Stroke 1.8A +0.3A/Momentum spent (up to 3), penetration +10 pp/unit."
+      ],
+      "approved": [],
+      "values": [
+        "1.8A",
+        "+0.3A",
+        "3",
+        "+10 pp"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "spend ≤3 Momentum; attack 1.8A +0.3A/unit, +10 pp pen/unit",
+        "primitives": [
+          "B3",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.family.mechanical_cycle",
+      "name": "Mechanical Cycle",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": null,
+      "scope": "shared",
+      "section": "6.4 family",
+      "text": "After your chosen main attack resolves, gain Momentum (once per action, chain-costed).",
+      "seed": [
+        "Mechanical Cycle +1 Momentum"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner chosen main attack resolved (incl. basic; not called)",
+        "operations": "+1 Momentum, once per action",
+        "primitives": [
+          "B5",
+          "B12"
+        ],
+        "notes": "attack_resolved event (attempted vs resolved, D-017/032)"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.heavy.crush",
+      "name": "Crush",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "heavy",
+      "scope": "shared",
+      "section": "6.4 Heavy",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal one Physical hit with modest penetration.",
+      "seed": [
+        "Crush 1.5A, 20% penetration"
+      ],
+      "approved": [],
+      "values": [
+        "1.5A",
+        "20%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical, 20% pen",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "pen_bp per hit exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.heavy.seismic_strike",
+      "name": "Seismic Strike",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "heavy",
+      "scope": "shared",
+      "section": "6.4 Heavy",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "one powerful Defense-and-Attack-scaled hit; if target is shielded, deal extra shield damage, otherwise delay its gauge.",
+      "seed": [
+        "Seismic Strike 1.3A +1.0D, shield consumption ×1.25 or delay 25 if unshielded."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "branch from the shield state immediately before impact"
+        }
+      ],
+      "values": [
+        "1.3A",
+        "+1.0D",
+        "×1.25",
+        "25"
+      ],
+      "crosswalk": {
+        "target": "enemy; branch by pre-impact shield state",
+        "operations": "attack 1.3A+1.0D; shielded (before impact): shield consumption ×1.25; else delay 25",
+        "primitives": [
+          "B3",
+          "B5"
+        ],
+        "notes": "per-hit shield consumption multiplier"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.heavy.impact_reserve",
+      "name": "Impact Reserve",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": "heavy",
+      "scope": "shared",
+      "section": "6.4 Heavy",
+      "text": "when your direct hit breaks a shield, gain Momentum.",
+      "seed": [
+        "Impact Reserve +1 Momentum"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner direct hit breaks a shield",
+        "operations": "+1 Momentum once per hit (multiple grants broken = 1)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "shield_break is per grant"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.heavy.trait.mass_advantage",
+      "name": "Mass Advantage",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": "heavy",
+      "scope": "primary",
+      "section": "6.4 Heavy",
+      "text": "your single-hit direct abilities gain additional power; no bonus to multi-hit packets.",
+      "seed": [
+        "Mass Advantage +20% raw single-hit damage."
+      ],
+      "approved": [],
+      "values": [
+        "+20%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+20% raw on own single-hit direct abilities",
+        "primitives": [
+          "B3",
+          "B4"
+        ],
+        "notes": "\"single-hit\" = action with exactly one direct hit packet"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.durable.fortify",
+      "name": "Fortify",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "durable",
+      "scope": "shared",
+      "section": "6.4 Durable",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant self Fortification and Guard.",
+      "seed": [
+        "Fortify standard buffs"
+      ],
+      "approved": [],
+      "values": [],
+      "crosswalk": {
+        "target": "self",
+        "operations": "Fortification + Guard (standard)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.durable.emergency_repair",
+      "name": "Emergency Repair",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "durable",
+      "scope": "shared",
+      "section": "6.4 Durable",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [],
+      "text": "heal self based on missing HP and cleanse one Corrosion if present.",
+      "seed": [
+        "Emergency Repair heal 40% missing HP + cleanse Corrosion."
+      ],
+      "approved": [],
+      "values": [
+        "40%"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "heal 40% missing HP; cleanse Corrosion",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "heal_missing exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.durable.stress_response",
+      "name": "Stress Response",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": "durable",
+      "scope": "shared",
+      "section": "6.4 Durable",
+      "text": "when incoming direct HP damage crosses a health threshold, grant self a shield (one activation per threshold crossing).",
+      "seed": [
+        "Stress Response shield 0.5A at downward crossings of 75/50/25% HP"
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "one reaction per downward 75 / 50 / 25 % crossing; a big hit may cross several; re-crossing after healing allowed"
+        }
+      ],
+      "values": [
+        "0.5A",
+        "75",
+        "50",
+        "25%"
+      ],
+      "crosswalk": {
+        "target": "reaction: incoming direct HP damage crosses 75/50/25% downward",
+        "operations": "shield 0.5A per crossing (one hit may cross several; re-cross after heal allowed)",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "threshold-crossing event missing"
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.durable.trait.reliable_core",
+      "name": "Reliable Core",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": "durable",
+      "scope": "primary",
+      "section": "6.4 Durable",
+      "text": "Guard reduces a larger portion of direct damage on self.",
+      "seed": [
+        "Reliable Core Guard −35% direct damage."
+      ],
+      "approved": [],
+      "values": [
+        "−35%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Guard −35% direct damage (vs standard)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "guard_mult_bp exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.automatic.set_routine",
+      "name": "Set Routine",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "automatic",
+      "scope": "shared",
+      "section": "6.4 Automatic",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "install a finite timed routine that hits selected enemy with a small Physical packet at each global tick; if defeated, retarget lowest-HP enemy.",
+      "seed": [
+        "Set Routine 0.35A damage ×3 ticks"
+      ],
+      "amendments": [
+        "**[v1.1 · D-006]** First activation 100 after installation (D-006)."
+      ],
+      "approved": [
+        {
+          "ref": "R7",
+          "change": "one routine per caster; first activation 100 after install, 3 activations at full-cycle intervals; non-direct; retarget lowest HP %; caster defeat cancels"
+        },
+        {
+          "ref": "Q15",
+          "change": "potency snapshot at installation (effective Attack incl. Strength)"
+        }
+      ],
+      "values": [
+        "0.35A",
+        "×3"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "install routine: 3 activations at full-cycle intervals, first 1 cycle after install; 0.35A non-direct Physical; retarget lowest HP% on defeat",
+        "primitives": [
+          "B9"
+        ],
+        "notes": "spec prose \"each global tick\" superseded by D-006/R7"
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.automatic.multi_tool",
+      "name": "Multi-tool",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "automatic",
+      "scope": "shared",
+      "section": "6.4 Automatic",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "choose a finite repair routine on self (heal at ticks) or offensive routine on enemy; replacing same routine refreshes, never creates unbounded schedules.",
+      "seed": [
+        "Multi-tool 0.55A damage or heal ×3. One routine per caster, replace."
+      ],
+      "approved": [
+        {
+          "ref": "R7",
+          "change": "repair (self) or offensive routine; replaces the caster's routine (replacement is not completion)"
+        },
+        {
+          "ref": "Q15",
+          "change": "potency snapshot at installation"
+        }
+      ],
+      "values": [
+        "0.55A",
+        "×3"
+      ],
+      "crosswalk": {
+        "target": "mode: repair (self) | offense (enemy)",
+        "operations": "routine 0.55A heal self or damage ×3; replaces caster's routine",
+        "primitives": [
+          "B2",
+          "B9"
+        ],
+        "notes": ""
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.automatic.cycle_completion",
+      "name": "Cycle Completion",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": "automatic",
+      "scope": "shared",
+      "section": "6.4 Automatic",
+      "text": "when your routine expires naturally, grant Energy to self.",
+      "seed": [
+        "Cycle Completion +2 Energy on natural expiry"
+      ],
+      "approved": [
+        {
+          "ref": "R7",
+          "change": "only natural completion; not replacement, cleanse, dispel, cancellation or defeat"
+        }
+      ],
+      "values": [
+        "+2"
+      ],
+      "crosswalk": {
+        "target": "reaction: own routine completes naturally",
+        "operations": "+2 Energy",
+        "primitives": [
+          "B9"
+        ],
+        "notes": ""
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.automatic.trait.redundant_drive",
+      "name": "Redundant Drive",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": "automatic",
+      "scope": "primary",
+      "section": "6.4 Automatic",
+      "text": "your own routines get one additional scheduled activation, extending the finite routine lifetime accordingly.",
+      "seed": [
+        "Redundant Drive +1 scheduled tick."
+      ],
+      "approved": [
+        {
+          "ref": "R7",
+          "change": "+1 activation"
+        }
+      ],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own routines +1 activation",
+        "primitives": [
+          "B9"
+        ],
+        "notes": ""
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.fast.quick_strike",
+      "name": "Quick Strike",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "fast",
+      "scope": "shared",
+      "section": "6.4 Fast",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Physical damage and generate Momentum.",
+      "seed": [
+        "Quick Strike 1.2A +1 Momentum"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical; +1 Momentum (attempt-based per R9 classification)",
+        "primitives": [
+          "B5",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.fast.full_throttle",
+      "name": "Full Throttle",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "fast",
+      "scope": "shared",
+      "section": "6.4 Fast",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "spend Momentum to advance self or selected ally; add a base advance even without Momentum.",
+      "seed": [
+        "Full Throttle advance 20 + 10 per Momentum spent (up to 3)."
+      ],
+      "approved": [],
+      "values": [
+        "20",
+        "10",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "self or ally",
+        "operations": "spend ≤3 Momentum; advance 20 + 10/unit",
+        "primitives": [
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.fast.slip_gear",
+      "name": "Slip Gear",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": "fast",
+      "scope": "shared",
+      "section": "6.4 Fast",
+      "text": "when a chosen main action spends Momentum, grant self short Haste.",
+      "seed": [
+        "Slip Gear Haste 100"
+      ],
+      "approved": [],
+      "values": [
+        "100"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner chosen main action spends Momentum (>0)",
+        "operations": "Haste 100 self",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "resource_spend event with action source"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.fast.trait.acceleration",
+      "name": "Acceleration",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": "fast",
+      "scope": "primary",
+      "section": "6.4 Fast",
+      "text": "your effective gauge rate gains a modest bonus while you have Momentum; no automatic status acceleration.",
+      "seed": [
+        "Acceleration +15% rate while Momentum >0."
+      ],
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "+30 % gauge rate while Momentum > 0 (was +15 %)"
+        }
+      ],
+      "values": [
+        "+15%",
+        "0"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+15%→+30% gauge rate while Momentum > 0 (R12)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "rate modifier keyed to resource state; timeline recompute on change"
+      },
+      "readiness": "N",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.precise.calibrated_shot",
+      "name": "Calibrated Shot",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "precise",
+      "scope": "shared",
+      "section": "6.4 Precise",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Physical damage and apply Target mark.",
+      "seed": [
+        "Calibrated Shot 1.2A + Target"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Physical; on hit Target mark",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.precise.pinpoint",
+      "name": "Pinpoint",
+      "kind": "active",
+      "family": "mechanical",
+      "group": "precise",
+      "scope": "shared",
+      "section": "6.4 Precise",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "high-penetration attack on selected enemy; stronger against Target or Hunt marks.",
+      "seed": [
+        "Pinpoint 1.9A with 40% penetration, +25% raw vs marks."
+      ],
+      "approved": [],
+      "values": [
+        "1.9A",
+        "40%",
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack 1.9A, 40% pen, +25% raw vs Target/Hunt marked",
+        "primitives": [
+          "B3"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.precise.calibration",
+      "name": "Calibration",
+      "kind": "passive",
+      "family": "mechanical",
+      "group": "precise",
+      "scope": "shared",
+      "section": "6.4 Precise",
+      "text": "when your direct hit critically strikes a marked enemy, grant self Energy.",
+      "seed": [
+        "Calibration +1 Energy"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner direct crit on marked enemy",
+        "operations": "+1 Energy",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "critical_hit event needs mark snapshot"
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "mechanical.precise.trait.perfect_alignment",
+      "name": "Perfect Alignment",
+      "kind": "trait",
+      "family": "mechanical",
+      "group": "precise",
+      "scope": "primary",
+      "section": "6.4 Precise",
+      "text": "your direct attacks against marked targets have greater critical chance (still bounded).",
+      "seed": [
+        "Perfect Alignment +15 pp crit vs marks."
+      ],
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "+30 percentage points critical chance vs marked targets, bounded (was +15 pp)"
+        }
+      ],
+      "values": [
+        "+15 pp"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+15→+30 pp crit vs marked (R12), bounded by crit cap",
+        "primitives": [
+          "B3",
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B1",
+      "implemented": false
+    },
+    {
+      "id": "electronics.family.trait.circuit_integrity",
+      "name": "Circuit Integrity",
+      "kind": "trait",
+      "family": "electronics",
+      "group": null,
+      "scope": "primary",
+      "section": "6.5 family",
+      "text": "your Charge storage limit is higher and Charge overflow from your own chosen actives yields some Energy as part of the action.",
+      "seed": [
+        "Circuit Integrity +2 cap, +1 Energy per overflow on own chosen active."
+      ],
+      "weakness": {
+        "text": "Candidate: Shock pulses against original Electronics have slightly higher potency; no automatic self-trigger or universal electrical immunity.",
+        "seed": [
+          "Shock potency taken +15%."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "weakness: incoming Shock application potency +30 % (was +15 %); applied once, never again on copies"
+        }
+      ],
+      "values": [
+        "+2",
+        "+1",
+        "+15%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+2 Charge cap; overflow from own chosen actives → +1 Energy per overflow unit (D-022); weakness Shock application +15→+30% (R12)",
+        "primitives": [
+          "B4",
+          "B7"
+        ],
+        "notes": "apply weakness once at application, not again on copies"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.family.current_tap",
+      "name": "Current Tap",
+      "kind": "active",
+      "family": "electronics",
+      "group": null,
+      "scope": "shared",
+      "section": "6.5 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal Electric damage to one enemy and generate Charge.",
+      "seed": [
+        "Current Tap 1.2A +1 Charge"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Electric; +1 Charge",
+        "primitives": [
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.family.power_share",
+      "name": "Power Share",
+      "kind": "active",
+      "family": "electronics",
+      "group": null,
+      "scope": "shared",
+      "section": "6.5 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Transfer Energy to selected ally and grant small Charge to self; transfer cannot exceed available Energy after cost.",
+      "seed": [
+        "Power Share transfer up to 3 Energy after cost, +1 Charge"
+      ],
+      "approved": [],
+      "values": [
+        "3",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "ally",
+        "operations": "transfer up to 3 Energy after cost (room-limited); +1 Charge self",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "energy_transfer emits no energy_gain (High Octane/Hydration attribution)"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.family.discharge",
+      "name": "Discharge",
+      "kind": "active",
+      "family": "electronics",
+      "group": null,
+      "scope": "shared",
+      "section": "6.5 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "Spend Charge to deal Electric damage; stronger with more Charge, and apply Shock with pulse count based on the amount spent. Base attack works with zero Charge.",
+      "seed": [
+        "Discharge 1.5A +0.4A/Charge spent (all), Shock 3 + spent pulses (max 12)."
+      ],
+      "approved": [
+        {
+          "ref": "Q8",
+          "change": "Shock pulses = 3 + gross Charge spent (13 legal); no max 12 in the authored formula; normal play keeps the profile limit until the cap checkpoint (D-084)"
+        }
+      ],
+      "values": [
+        "1.5A",
+        "+0.4A",
+        "3",
+        "12"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "spend ALL Charge; attack 1.5A +0.4A/unit; Shock 3+spent pulses (spec max 12)",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "primary Charged can reach 10 Charge → 13 pulses; silently clipped today (effects.js 157) — Q8"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.family.conductive_return",
+      "name": "Conductive Return",
+      "kind": "passive",
+      "family": "electronics",
+      "group": null,
+      "scope": "shared",
+      "section": "6.5 family",
+      "text": "When your own shield absorbs positive damage, generate Charge (once per absorption event, chain-costed).",
+      "seed": [
+        "Conductive Return +1 Charge"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's own shield absorbs positive damage",
+        "operations": "+1 Charge per absorption event",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "shield_absorb event exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.charged.recharge",
+      "name": "Recharge",
+      "kind": "active",
+      "family": "electronics",
+      "group": "charged",
+      "scope": "shared",
+      "section": "6.5 Charged",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "gain Charge; grant self a small shield.",
+      "seed": [
+        "Recharge +2 Charge, shield 0.35A"
+      ],
+      "approved": [],
+      "values": [
+        "+2",
+        "0.35A"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "+2 Charge; shield 0.35A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.charged.power_dump",
+      "name": "Power Dump",
+      "kind": "active",
+      "family": "electronics",
+      "group": "charged",
+      "scope": "shared",
+      "section": "6.5 Charged",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "consume Charge to deal Electric damage and add Shock pulses; choose a teammate instead to convert Charge into a shield and Energy.",
+      "seed": [
+        "Power Dump spend all Charge: damage 1.4A +0.4A/unit, Shock 3 + units",
+        "ally option shield 0.5A +0.25A/unit, Energy +floor(units/2)."
+      ],
+      "approved": [
+        {
+          "ref": "Q8",
+          "change": "Shock pulses = 3 + gross Charge spent; same cap policy as Discharge (D-084)"
+        },
+        {
+          "ref": "R10",
+          "change": "spends all Charge"
+        }
+      ],
+      "values": [
+        "1.4A",
+        "+0.4A",
+        "3",
+        "0.5A",
+        "+0.25A",
+        "2"
+      ],
+      "crosswalk": {
+        "target": "mode: enemy | teammate",
+        "operations": "spend all Charge; enemy: 1.4A +0.4A/unit, Shock 3+units; ally: shield 0.5A +0.25A/unit, Energy +floor(units/2)",
+        "primitives": [
+          "B2",
+          "B7"
+        ],
+        "notes": "no authored pulse max → up to 13 (Q8)"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.charged.reserve_cell",
+      "name": "Reserve Cell",
+      "kind": "passive",
+      "family": "electronics",
+      "group": "charged",
+      "scope": "shared",
+      "section": "6.5 Charged",
+      "text": "when a teammate’s shield absorbs damage, gain Charge (once per absorption event).",
+      "seed": [
+        "Reserve Cell +1 Charge/absorption by another teammate"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: another teammate's shield absorbs damage",
+        "operations": "+1 Charge",
+        "primitives": [
+          "B12"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.charged.trait.high_capacity",
+      "name": "High Capacity",
+      "kind": "trait",
+      "family": "electronics",
+      "group": "charged",
+      "scope": "primary",
+      "section": "6.5 Charged",
+      "text": "additional Charge limit beyond family trait; your Charge-spending actives retain a small fraction of spent Charge as part of the action.",
+      "seed": [
+        "High Capacity +2 cap, retain floor(spent/3)."
+      ],
+      "approved": [],
+      "values": [
+        "+2",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+2 Charge cap; retain floor(spent/3) as part of the action",
+        "primitives": [
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.conductive.link_circuit",
+      "name": "Link Circuit",
+      "kind": "active",
+      "family": "electronics",
+      "group": "conductive",
+      "scope": "shared",
+      "section": "6.5 Conductive",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [
+        "roles"
+      ],
+      "text": "link two selected living allies or two enemies for a timed duration; allies can include self. One link per caster, replace on recast.",
+      "seed": [
+        "Link Circuit 300 duration"
+      ],
+      "approved": [
+        {
+          "ref": "R8",
+          "change": "two distinct living same-side monsters, 3 cycles, one per caster; endpoint or caster defeat breaks it; no cross-team links"
+        },
+        {
+          "ref": "Q15",
+          "change": "caster defeat removes its link"
+        }
+      ],
+      "values": [
+        "300"
+      ],
+      "crosswalk": {
+        "target": "two distinct living same-side monsters (contextual panel)",
+        "operations": "link for 300 (3 cycles); one link per caster, recast replaces",
+        "primitives": [
+          "B2",
+          "B10"
+        ],
+        "notes": ""
+      },
+      "readiness": "N",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.conductive.chain_signal",
+      "name": "Chain Signal",
+      "kind": "active",
+      "family": "electronics",
+      "group": "conductive",
+      "scope": "shared",
+      "section": "6.5 Conductive",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "deal Electric damage to selected enemy and up to two others; if selected target linked, prioritize partner and copy one Shock pulse packet to it as part of the action.",
+      "seed": [
+        "Chain Signal 1.4A main, 0.7A to up to 2 others",
+        "copy Shock at 75% if linked."
+      ],
+      "approved": [
+        {
+          "ref": "Q2",
+          "change": "copies one existing Shock pulse packet to the linked partner at 75 % as a direct authored component (not a paid Relay); nothing without Shock; exact packet definition OPEN for the checkpoint"
+        }
+      ],
+      "values": [
+        "1.4A",
+        "0.7A",
+        "2",
+        "75%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack 1.4A main; 0.7A to up to 2 others (partner first, then lowest HP%); if linked copy one Shock packet to partner at 75%",
+        "primitives": [
+          "B8",
+          "B10"
+        ],
+        "notes": "\"copy one Shock pulse packet\" with no Shock on target — Q2"
+      },
+      "readiness": "U",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.conductive.relay",
+      "name": "Relay",
+      "kind": "passive",
+      "family": "electronics",
+      "group": "conductive",
+      "scope": "shared",
+      "section": "6.5 Conductive",
+      "text": "when you cause a beneficial effect on one linked ally, copy a weaker version to its partner; when you apply Shock to one linked enemy, copy weaker Shock to partner. Each copy pays capacity; both directions allowed within budget.",
+      "seed": [
+        "Relay copy 50% potency/remaining duration"
+      ],
+      "approved": [
+        {
+          "ref": "R8",
+          "change": "BROADENED: eligible effects from any member of the link owner's team; copy attributed to and paid by the link owner; 50 % potency and remaining duration"
+        },
+        {
+          "ref": "Q1",
+          "change": "only the newly accepted delta, never the accumulated instance; back edges allowed if meaningful and paid"
+        }
+      ],
+      "values": [
+        "50%"
+      ],
+      "crosswalk": {
+        "target": "reaction: eligible effect from any member of link owner's team applied to a linked member (R8 broadened)",
+        "operations": "copy applied payload at 50% potency/remaining duration to partner; owner pays",
+        "primitives": [
+          "B10",
+          "B6"
+        ],
+        "notes": "delta semantics — Q1 (measured)"
+      },
+      "readiness": "N",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.conductive.trait.low_resistance",
+      "name": "Low Resistance",
+      "kind": "trait",
+      "family": "electronics",
+      "group": "conductive",
+      "scope": "primary",
+      "section": "6.5 Conductive",
+      "text": "your linked-effect copies retain more potency.",
+      "seed": [
+        "Low Resistance +25 pp copy potency."
+      ],
+      "approved": [
+        {
+          "ref": "R8",
+          "change": "+25 percentage points potency (Relay 75 %), duration unchanged"
+        },
+        {
+          "ref": "Q2",
+          "change": "also Chain Signal's partner copy: 100 % (capped)"
+        }
+      ],
+      "values": [
+        "+25 pp"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "linked-effect copies +25 pp (Relay 75%)",
+        "primitives": [
+          "B10"
+        ],
+        "notes": "applies to Chain Signal copy? — Q2"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.intelligent.analyze",
+      "name": "Analyze",
+      "kind": "active",
+      "family": "electronics",
+      "group": "intelligent",
+      "scope": "shared",
+      "section": "6.5 Intelligent",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "apply Target mark to one enemy and grant self Precision.",
+      "seed": [
+        "Analyze Target + Precision"
+      ],
+      "approved": [],
+      "values": [],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "Target mark (independent, no accuracy) + Precision self",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.intelligent.predictive_routing",
+      "name": "Predictive Routing",
+      "kind": "active",
+      "family": "electronics",
+      "group": "intelligent",
+      "scope": "shared",
+      "section": "6.5 Intelligent",
+      "tier": "advanced",
+      "access": {
+        "label": "Bonus/Low",
+        "slot": "quick",
+        "cost": "bonus_low"
+      },
+      "choice": [],
+      "text": "choose an ally; its next reaction with base cost above one costs less (minimum one), once before a short global expiry. Also grant a small Energy amount.",
+      "seed": [
+        "Predictive Routing next eligible cost −1 within 100 +1 Energy."
+      ],
+      "approved": [],
+      "values": [
+        "−1",
+        "100",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "ally",
+        "operations": "predictive: next reaction base>1 −1 within 100; +1 Energy",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "predictive kind + discount order exist"
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.intelligent.second_wind_protocol",
+      "name": "Second Wind Protocol",
+      "kind": "passive",
+      "family": "electronics",
+      "group": "intelligent",
+      "scope": "shared",
+      "section": "6.5 Intelligent",
+      "text": "once per root, if alive and your own team has zero capacity, release its snapshotted finite reserve, limited by the absolute team ceiling. Copies do not create new reserves.",
+      "seed": [
+        "Second Wind +3 reserved own team"
+      ],
+      "amendments": [
+        "**[v1.1 · D-018]** Release rule changed: when the remaining budget is insufficient for an otherwise eligible reaction (D-018)."
+      ],
+      "approved": [],
+      "values": [
+        "+3"
+      ],
+      "crosswalk": {
+        "target": "system: once per root at insufficient budget (D-018/031)",
+        "operations": "release +3 reserve, ceiling 32",
+        "primitives": [],
+        "notes": "flag second_wind exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.intelligent.trait.neural_efficiency",
+      "name": "Neural Efficiency",
+      "kind": "trait",
+      "family": "electronics",
+      "group": "intelligent",
+      "scope": "primary",
+      "section": "6.5 Intelligent",
+      "text": "your own reaction packets cost less when their base cost exceeds one; never below one.",
+      "seed": [
+        "Neural Efficiency own reactions −1, min 1."
+      ],
+      "approved": [],
+      "values": [
+        "−1",
+        "1"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own reactions base>1 −1 (min 1)",
+        "primitives": [],
+        "notes": "flag neural exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.sensory.scan",
+      "name": "Scan",
+      "kind": "active",
+      "family": "electronics",
+      "group": "sensory",
+      "scope": "shared",
+      "section": "6.5 Sensory",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "apply Target and Exposure to selected enemy.",
+      "seed": [
+        "Scan Target + Exposure"
+      ],
+      "approved": [],
+      "values": [],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "Target + Exposure (independent)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.sensory.early_warning",
+      "name": "Early Warning",
+      "kind": "active",
+      "family": "electronics",
+      "group": "sensory",
+      "scope": "shared",
+      "section": "6.5 Sensory",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [],
+      "text": "grant selected teammate Barrier and advance its gauge; display projected next enemy turn.",
+      "seed": [
+        "Early Warning Barrier 1 charge + advance 25."
+      ],
+      "approved": [],
+      "values": [
+        "1",
+        "25"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "Barrier 1 charge + advance 25; UI shows projected next enemy turn",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "forecast already in lab"
+      },
+      "readiness": "R",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.sensory.motion_sensor",
+      "name": "Motion Sensor",
+      "kind": "passive",
+      "family": "electronics",
+      "group": "sensory",
+      "scope": "shared",
+      "section": "6.5 Sensory",
+      "text": "when an enemy you marked begins a normal turn, grant self a small shield (one activation per turn).",
+      "seed": [
+        "Motion Sensor shield 0.35A"
+      ],
+      "approved": [],
+      "values": [
+        "0.35A"
+      ],
+      "crosswalk": {
+        "target": "reaction: enemy marked by owner begins normal turn",
+        "operations": "shield 0.35A self, once per turn",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "turn_start event with marks"
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "electronics.sensory.trait.high_resolution",
+      "name": "High Resolution",
+      "kind": "trait",
+      "family": "electronics",
+      "group": "sensory",
+      "scope": "primary",
+      "section": "6.5 Sensory",
+      "text": "your marks last longer and expose enemy effective Speed and remaining gauge in detailed UI; combat benefit is extended marks, not exclusive basic information.",
+      "seed": [
+        "High Resolution marks +100 duration."
+      ],
+      "approved": [],
+      "values": [
+        "+100"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own marks +100 duration (UI detail is not exclusive info)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B6",
+      "implemented": false
+    },
+    {
+      "id": "artifact.family.trait.made_for_a_purpose",
+      "name": "Made for a Purpose",
+      "kind": "trait",
+      "family": "artifact",
+      "group": null,
+      "scope": "primary",
+      "section": "6.6 family",
+      "text": "shields you grant to other teammates absorb slightly more damage; self-only reinforcement belongs to particular groups.",
+      "seed": [
+        "Made for a Purpose +15% shield absorption on others"
+      ],
+      "weakness": {
+        "text": "Candidate: primary Artifact shields suffer a slightly larger absorption-efficiency penalty from Corrosion; unlike Mechanical, no unshielded Attack penalty.",
+        "seed": [
+          "Corrosion shield consumption ×1.35 for primary Artifact."
+        ]
+      },
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "shields granted to OTHER teammates absorb +30 % (was +15 %); grant size unchanged"
+        },
+        {
+          "ref": "Q9",
+          "change": "absorption = consumption ÷ 1.30 (100 shield absorbs 130); exact composition"
+        },
+        {
+          "ref": "R12",
+          "change": "weakness: primary Artifact Corrosion shield consumption ×1.50, replacing the ordinary ×1.25 (was ×1.35)"
+        }
+      ],
+      "values": [
+        "+15%",
+        "×1.35"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "shields granted to other teammates absorb +15→+30% (R12); weakness Corrosion consumption 1.35→1.50 replacing generic 1.25",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "absorption +30% (= consumption ÷1.30) vs grant +30% — Q9"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.family.improvised_strike",
+      "name": "Improvised Strike",
+      "kind": "active",
+      "family": "artifact",
+      "group": null,
+      "scope": "shared",
+      "section": "6.6 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Deal Physical damage to one enemy; add a small component based on your current shield.",
+      "seed": [
+        "Improvised Strike 1.2A +15% current shield"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A",
+        "+15%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack 1.2A + 15% current shield (pre-hit, flat raw)",
+        "primitives": [
+          "B3"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.family.safeguard",
+      "name": "Safeguard",
+      "kind": "active",
+      "family": "artifact",
+      "group": null,
+      "scope": "shared",
+      "section": "6.6 family",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "Grant selected teammate, including self, a shield.",
+      "seed": [
+        "Safeguard shield 0.8A"
+      ],
+      "approved": [],
+      "values": [
+        "0.8A"
+      ],
+      "crosswalk": {
+        "target": "team (incl. self)",
+        "operations": "shield 0.8A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.family.handy_solution",
+      "name": "Handy Solution",
+      "kind": "active",
+      "family": "artifact",
+      "group": null,
+      "scope": "shared",
+      "section": "6.6 family",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/Med",
+        "slot": "main",
+        "cost": "med"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "Choose one: cleanse a teammate and grant Guard, or dispel an enemy’s beneficial timed effect and deal minor Physical damage.",
+      "seed": [
+        "Handy Solution cleanse + Guard or dispel +0.8A damage."
+      ],
+      "approved": [],
+      "values": [
+        "+0.8A"
+      ],
+      "crosswalk": {
+        "target": "mode: teammate | enemy",
+        "operations": "cleanse 1 + Guard, or dispel 1 beneficial timed + 0.8A Physical",
+        "primitives": [
+          "B2"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.family.practical_response",
+      "name": "Practical Response",
+      "kind": "passive",
+      "family": "artifact",
+      "group": null,
+      "scope": "shared",
+      "section": "6.6 family",
+      "text": "When a shield you granted breaks due to damage, grant the former recipient a small amount of Energy.",
+      "seed": [
+        "Practical Response +1 Energy"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: shield granted by owner breaks from damage",
+        "operations": "+1 Energy to former recipient",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "per-grant break with owner exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.loud.make_noise",
+      "name": "Make Noise",
+      "kind": "active",
+      "family": "artifact",
+      "group": "loud",
+      "scope": "shared",
+      "section": "6.6 Loud",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "deal Sonic damage and Taunt selected enemy (next eligible single-target attack prioritizes caster).",
+      "seed": [
+        "Make Noise 1.2A + Taunt"
+      ],
+      "approved": [],
+      "values": [
+        "1.2A"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "attack Sonic; on hit Taunt (1 eligible targeting opportunity)",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "Taunt exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.loud.rally_cry",
+      "name": "Rally Cry",
+      "kind": "active",
+      "family": "artifact",
+      "group": "loud",
+      "scope": "shared",
+      "section": "6.6 Loud",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "roles"
+      ],
+      "text": "grant Strength to all teammates and Taunt up to two enemies.",
+      "seed": [
+        "Rally Cry Strength all, Taunt up to 2."
+      ],
+      "approved": [
+        {
+          "ref": "Q14",
+          "change": "Strength to all teammates; the player Taunts 0, 1 or 2 distinct living enemies; AI default lowest HP %"
+        }
+      ],
+      "values": [
+        "2"
+      ],
+      "crosswalk": {
+        "target": "team all + up to 2 enemies (lowest HP%? or selected)",
+        "operations": "Strength all teammates; Taunt up to 2 enemies (independent, no accuracy)",
+        "primitives": [
+          "B8"
+        ],
+        "notes": "enemy selection for Taunt: player picks vs R13 lowest HP% — Q14"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.loud.attention_seeker",
+      "name": "Attention Seeker",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "loud",
+      "scope": "shared",
+      "section": "6.6 Loud",
+      "text": "when a Taunted enemy directly hits you, generate a small shield.",
+      "seed": [
+        "Attention Seeker shield 0.35A"
+      ],
+      "approved": [
+        {
+          "ref": "Q4",
+          "change": "Taunt attribution captured at choice time, before the charge is consumed"
+        }
+      ],
+      "values": [
+        "0.35A"
+      ],
+      "crosswalk": {
+        "target": "reaction: Taunted enemy directly hits owner",
+        "operations": "shield 0.35A",
+        "primitives": [
+          "B5",
+          "B13"
+        ],
+        "notes": "Taunt consumed before hit (battle.js 268) — Q4"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.loud.trait.center_stage",
+      "name": "Center Stage",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "loud",
+      "scope": "primary",
+      "section": "6.6 Loud",
+      "text": "your Taunt lasts for one additional eligible targeting opportunity; AoE still hits normally.",
+      "seed": [
+        "Center Stage Taunt 2 eligible actions."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "two eligible offensive choices including Quick Actions"
+        }
+      ],
+      "values": [
+        "2"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Taunt 2 eligible actions (incl. Quick)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "taunt charges exist"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.protective.cover",
+      "name": "Cover",
+      "kind": "active",
+      "family": "artifact",
+      "group": "protective",
+      "scope": "shared",
+      "section": "6.6 Protective",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "shield selected ally (not self) and grant Guard.",
+      "seed": [
+        "Cover shield 0.7A + Guard"
+      ],
+      "approved": [],
+      "values": [
+        "0.7A"
+      ],
+      "crosswalk": {
+        "target": "ally (not self)",
+        "operations": "shield 0.7A + Guard",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "\"ally\" mode excludes self?"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.protective.bodyguard",
+      "name": "Bodyguard",
+      "kind": "active",
+      "family": "artifact",
+      "group": "protective",
+      "scope": "shared",
+      "section": "6.6 Protective",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "establish timed interception of one ally’s next eligible direct single-target attack; shield self as part of action.",
+      "seed": [
+        "Bodyguard intercept 1 hit within 200 and self shield 0.7A."
+      ],
+      "amendments": [
+        "**[v1.1 · D-012]** Interception is a free redirect, once per hit (D-012)."
+      ],
+      "approved": [],
+      "values": [
+        "1",
+        "200",
+        "0.7A"
+      ],
+      "crosswalk": {
+        "target": "ally",
+        "operations": "interception of 1 hit within 200; self shield 0.7A",
+        "primitives": [
+          "B1"
+        ],
+        "notes": "interception exists (D-012)"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.protective.safety_net",
+      "name": "Safety Net",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "protective",
+      "scope": "shared",
+      "section": "6.6 Protective",
+      "text": "when a teammate generates overhealing, grant a shield to the healed recipient proportional to the excess; one activation per healing recipient.",
+      "seed": [
+        "Safety Net shield 60% excess healing"
+      ],
+      "approved": [
+        {
+          "ref": "Q5",
+          "change": "any teammate healer INCLUDING the owner; 60 % of excess as a shield on the healed recipient, once per recipient"
+        }
+      ],
+      "values": [
+        "60%"
+      ],
+      "crosswalk": {
+        "target": "reaction: teammate (≠ owner?) generates overheal",
+        "operations": "shield 60% excess to healed recipient, once per recipient",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "self inclusion — Q5"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.protective.trait.true_protector",
+      "name": "True Protector",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "protective",
+      "scope": "primary",
+      "section": "6.6 Protective",
+      "text": "damage you intercept is reduced before your own ordinary mitigation.",
+      "seed": [
+        "True Protector intercepted raw damage ×0.80."
+      ],
+      "approved": [],
+      "values": [
+        "×0.80"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "intercepted raw ×0.80 before own mitigation",
+        "primitives": [
+          "B4",
+          "B13"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.resourceful.quick_fix",
+      "name": "Quick Fix",
+      "kind": "active",
+      "family": "artifact",
+      "group": "resourceful",
+      "scope": "shared",
+      "section": "6.6 Resourceful",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "heal selected teammate slightly and cleanse one harmful effect.",
+      "seed": [
+        "Quick Fix heal 0.45A + cleanse"
+      ],
+      "approved": [],
+      "values": [
+        "0.45A"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "heal 0.45A + cleanse 1",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.resourceful.repurpose",
+      "name": "Repurpose",
+      "kind": "active",
+      "family": "artifact",
+      "group": "resourceful",
+      "scope": "shared",
+      "section": "6.6 Resourceful",
+      "tier": "advanced",
+      "access": {
+        "label": "Bonus/Low",
+        "slot": "quick",
+        "cost": "bonus_low"
+      },
+      "choice": [
+        "resource"
+      ],
+      "text": "spend bonus opportunity; consume some of own optional resource (Charge, Growth, Momentum, Essence or Resonance) to grant Energy to selected ally. If none, grant small Guard instead.",
+      "seed": [
+        "Repurpose up to 3 optional resource to same Energy amount, or Guard 100."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "select the resource when several are available"
+        }
+      ],
+      "values": [
+        "3",
+        "100"
+      ],
+      "crosswalk": {
+        "target": "ally + resource choice",
+        "operations": "consume ≤3 of chosen own optional resource → same Energy to ally; none → Guard 100",
+        "primitives": [
+          "B2",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.resourceful.salvage",
+      "name": "Salvage",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "resourceful",
+      "scope": "shared",
+      "section": "6.6 Resourceful",
+      "text": "when your active removes a harmful or beneficial effect, generate Essence.",
+      "seed": [
+        "Salvage +1 Essence/effect"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner active removes harmful or beneficial effect",
+        "operations": "+1 Essence per effect",
+        "primitives": [
+          "B5"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.resourceful.trait.make_do",
+      "name": "Make Do",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "resourceful",
+      "scope": "primary",
+      "section": "6.6 Resourceful",
+      "text": "your chosen actives that consume optional resources get more value per unit.",
+      "seed": [
+        "Make Do +25% output per unit (round once)."
+      ],
+      "approved": [
+        {
+          "ref": "Q7",
+          "change": "+25 % on the per-unit part only; exact; round once at the final quantity (Repurpose 1/2/3 → 1/3/4 Energy)"
+        }
+      ],
+      "values": [
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+25% output per consumed optional-resource unit, round once",
+        "primitives": [
+          "B7"
+        ],
+        "notes": "discrete outputs — Q7"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.reinforced.plate_up",
+      "name": "Plate Up",
+      "kind": "active",
+      "family": "artifact",
+      "group": "reinforced",
+      "scope": "shared",
+      "section": "6.6 Reinforced",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant self shield and Fortification.",
+      "seed": [
+        "Plate Up shield 0.8A + Fortification"
+      ],
+      "approved": [],
+      "values": [
+        "0.8A"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "shield 0.8A + Fortification",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.reinforced.bulwark_slam",
+      "name": "Bulwark Slam",
+      "kind": "active",
+      "family": "artifact",
+      "group": "reinforced",
+      "scope": "shared",
+      "section": "6.6 Reinforced",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "deal Physical damage scaling with current shield and Defense; consume some shield for bonus damage.",
+      "seed": [
+        "Bulwark Slam 1.0A +0.8D +50% shield spent",
+        "spend up to half current shield."
+      ],
+      "approved": [],
+      "values": [
+        "1.0A",
+        "+0.8D",
+        "+50%"
+      ],
+      "crosswalk": {
+        "target": "enemy",
+        "operations": "spend up to half current own shield; attack 1.0A + 0.8D + 50% of shield spent (flat raw)",
+        "primitives": [
+          "B3"
+        ],
+        "notes": "shield spend op (owner self)"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.reinforced.stress_hardening",
+      "name": "Stress Hardening",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "reinforced",
+      "scope": "shared",
+      "section": "6.6 Reinforced",
+      "text": "when your shield absorbs damage, grant short Fortification to self.",
+      "seed": [
+        "Stress Hardening Fortification 100"
+      ],
+      "approved": [],
+      "values": [
+        "100"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's shield absorbs damage",
+        "operations": "Fortification 100 self",
+        "primitives": [
+          "B12"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.reinforced.trait.structural_integrity",
+      "name": "Structural Integrity",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "reinforced",
+      "scope": "primary",
+      "section": "6.6 Reinforced",
+      "text": "shields on self absorb more damage per point; Corrosion can reduce this efficiency.",
+      "seed": [
+        "Structural Integrity self shield consumption ×0.85."
+      ],
+      "approved": [
+        {
+          "ref": "R12",
+          "change": "own shield consumption ×0.70 (was ×0.85; 100 absorbs ≈142.86)"
+        },
+        {
+          "ref": "Q9",
+          "change": "exact multiplicative composition with Corrosion (primary Artifact Corroded: 1.50 × 0.70 = 1.05)"
+        }
+      ],
+      "values": [
+        "×0.85"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "self shield consumption ×0.85→×0.70 (R12); Corrosion composes",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "compose with Artifact Corrosion 1.50 multiplicatively → 1.05"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.comforting.comfort",
+      "name": "Comfort",
+      "kind": "active",
+      "family": "artifact",
+      "group": "comforting",
+      "scope": "shared",
+      "section": "6.6 Comforting",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "heal selected teammate and grant brief Regeneration.",
+      "seed": [
+        "Comfort heal 0.55A + Regen"
+      ],
+      "approved": [],
+      "values": [
+        "0.55A"
+      ],
+      "crosswalk": {
+        "target": "team",
+        "operations": "heal 0.55A + Regen",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.comforting.safe_haven",
+      "name": "Safe Haven",
+      "kind": "active",
+      "family": "artifact",
+      "group": "comforting",
+      "scope": "shared",
+      "section": "6.6 Comforting",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [],
+      "text": "heal all teammates and cleanse one harmful effect from lowest-HP teammate.",
+      "seed": [
+        "Safe Haven heal all 0.65A + one cleanse."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "heal the team, THEN cleanse the currently lowest HP % living teammate"
+        }
+      ],
+      "values": [
+        "0.65A"
+      ],
+      "crosswalk": {
+        "target": "team all",
+        "operations": "heal all 0.65A, then cleanse 1 from lowest HP% living teammate (post-heal)",
+        "primitives": [
+          "B8"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.comforting.reassurance",
+      "name": "Reassurance",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "comforting",
+      "scope": "shared",
+      "section": "6.6 Comforting",
+      "text": "when a teammate is cleansed by your active, heal them a little more.",
+      "seed": [
+        "Reassurance heal 0.25A"
+      ],
+      "approved": [],
+      "values": [
+        "0.25A"
+      ],
+      "crosswalk": {
+        "target": "reaction: teammate cleansed by owner active",
+        "operations": "heal 0.25A",
+        "primitives": [
+          "B5"
+        ],
+        "notes": "cleanse event with actor"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.comforting.trait.restful_presence",
+      "name": "Restful Presence",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "comforting",
+      "scope": "primary",
+      "section": "6.6 Comforting",
+      "text": "your direct heals restore extra HP to teammates affected by control.",
+      "seed": [
+        "Restful Presence +25% direct heals to controlled allies."
+      ],
+      "approved": [],
+      "values": [
+        "+25%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own direct heals +25% to controlled teammates (Stun/Freeze/Silence/Taunt/Chill? define)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "\"control\" category list"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.containing.collect",
+      "name": "Collect",
+      "kind": "active",
+      "family": "artifact",
+      "group": "containing",
+      "scope": "shared",
+      "section": "6.6 Containing",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant self shield; store a small amount of Essence.",
+      "seed": [
+        "Collect shield 0.6A +1 Essence"
+      ],
+      "approved": [],
+      "values": [
+        "0.6A",
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "self",
+        "operations": "shield 0.6A + 1 Essence",
+        "primitives": [
+          "B1"
+        ],
+        "notes": ""
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.containing.open_the_vault",
+      "name": "Open the Vault",
+      "kind": "active",
+      "family": "artifact",
+      "group": "containing",
+      "scope": "shared",
+      "section": "6.6 Containing",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "spend Essence to choose healing and shielding for teammate or Arcane damage to enemy. Base effect even without Essence.",
+      "seed": [
+        "Open the Vault spend up to 3: heal and shield each 0.35A +0.2A/unit, or damage 1.4A +0.4A/unit."
+      ],
+      "approved": [],
+      "values": [
+        "3",
+        "0.35A",
+        "+0.2A",
+        "1.4A",
+        "+0.4A"
+      ],
+      "crosswalk": {
+        "target": "mode: teammate | enemy",
+        "operations": "spend ≤3 Essence; heal+shield each 0.35A +0.2A/unit, or 1.4A Arcane +0.4A/unit",
+        "primitives": [
+          "B2",
+          "B7"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.containing.storage",
+      "name": "Storage",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "containing",
+      "scope": "shared",
+      "section": "6.6 Containing",
+      "text": "when you generate overhealing or your shield absorbs damage, store Essence proportional to the eligible amount.",
+      "seed": [
+        "Storage +1 Essence/25 excess or absorbed HP, max 3/event"
+      ],
+      "approved": [
+        {
+          "ref": "Q5",
+          "change": "\"own shield\" = a shield ON the owner, whoever granted it; plus overheal the owner generates"
+        }
+      ],
+      "values": [
+        "+1",
+        "25",
+        "3"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner overheal generated OR owner's shield absorbs",
+        "operations": "+1 Essence per 25 (max 3/event)",
+        "primitives": [
+          "B12"
+        ],
+        "notes": "\"own shield\" — Q5b"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.containing.trait.expanded_vessel",
+      "name": "Expanded Vessel",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "containing",
+      "scope": "primary",
+      "section": "6.6 Containing",
+      "text": "higher Essence storage limit; your stored Essence persists when a shield expires (no extra functional effect in P0 because ordinary Essence already persists; see Section 5.3).",
+      "seed": [
+        "Expanded Vessel +2 cap, no shield-expiry loss."
+      ],
+      "approved": [],
+      "values": [
+        "+2"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+2 Essence cap; expiry clause non-operative (§5.3)",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "resource_cap hook exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.symbolic.inscribe",
+      "name": "Inscribe",
+      "kind": "active",
+      "family": "artifact",
+      "group": "symbolic",
+      "scope": "shared",
+      "section": "6.6 Symbolic",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [],
+      "text": "grant selected teammate Empowerment for next direct attack.",
+      "seed": [
+        "Inscribe standard Empowerment"
+      ],
+      "approved": [],
+      "values": [],
+      "crosswalk": {
+        "target": "team",
+        "operations": "Empowerment (standard) owned by caster",
+        "primitives": [
+          "B15"
+        ],
+        "notes": "empowerment needs owner for Legacy/Living Symbol"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.symbolic.rewrite",
+      "name": "Rewrite",
+      "kind": "active",
+      "family": "artifact",
+      "group": "symbolic",
+      "scope": "shared",
+      "section": "6.6 Symbolic",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "roles",
+        "status"
+      ],
+      "text": "choose an allied beneficial timed effect; extend it and copy weaker version to another teammate. If none, grant short Strength to both.",
+      "seed": [
+        "Rewrite extend 100, copy 50% remaining potency/duration to another",
+        "fallback Strength both."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "select an eligible allied buff and a different recipient; Strength to both if none"
+        }
+      ],
+      "values": [
+        "100",
+        "50%"
+      ],
+      "crosswalk": {
+        "target": "ally (buff source) + other teammate + buff choice",
+        "operations": "extend selected buff +100 and copy 50% remaining potency/duration to another; none → Strength both",
+        "primitives": [
+          "B2",
+          "B6"
+        ],
+        "notes": "copy must scale buff bp (verified unscaled)"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.symbolic.legacy",
+      "name": "Legacy",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "symbolic",
+      "scope": "shared",
+      "section": "6.6 Symbolic",
+      "text": "when your Empowerment is consumed by a direct attack, grant small Energy to that attacker.",
+      "seed": [
+        "Legacy +1 Energy"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner's Empowerment consumed by direct attack",
+        "operations": "+1 Energy to that attacker",
+        "primitives": [
+          "B15"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.symbolic.trait.living_symbol",
+      "name": "Living Symbol",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "symbolic",
+      "scope": "primary",
+      "section": "6.6 Symbolic",
+      "text": "your own Empowerment grants greater bonus power to attacks against marked targets.",
+      "seed": [
+        "Living Symbol Empowerment +50% bonus damage vs marks."
+      ],
+      "approved": [],
+      "values": [
+        "+50%"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "own Empowerment +50% bonus vs marked",
+        "primitives": [
+          "B15",
+          "B5"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.playful.trick_shot",
+      "name": "Trick Shot",
+      "kind": "active",
+      "family": "artifact",
+      "group": "playful",
+      "scope": "shared",
+      "section": "6.6 Playful",
+      "tier": "starter",
+      "access": {
+        "label": "Main/Low",
+        "slot": "main",
+        "cost": "low"
+      },
+      "choice": [
+        "mode"
+      ],
+      "text": "choose a reliable Physical hit that cannot miss or a lower base hit with higher critical chance. Preview both options.",
+      "seed": [
+        "Trick Shot reliable 1.3A no miss, or 1.05A with +30 pp crit"
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "the reliable option truly cannot miss; ordinary protection / mitigation still apply"
+        }
+      ],
+      "values": [
+        "1.3A",
+        "1.05A",
+        "+30 pp"
+      ],
+      "crosswalk": {
+        "target": "enemy; mode (reliable | risky), both previewed",
+        "operations": "reliable 1.3A cannot miss (mitigation/protection apply) or 1.05A +30 pp crit",
+        "primitives": [
+          "B2",
+          "B3"
+        ],
+        "notes": "reliable flag missing"
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.playful.wild_card",
+      "name": "Wild Card",
+      "kind": "active",
+      "family": "artifact",
+      "group": "playful",
+      "scope": "shared",
+      "section": "6.6 Playful",
+      "tier": "advanced",
+      "access": {
+        "label": "Main/High",
+        "slot": "main",
+        "cost": "high"
+      },
+      "choice": [
+        "effects",
+        "roles"
+      ],
+      "text": "choose two of three shown effects (damage, shield, heal); target each appropriately. Both chosen effects resolve at predictable baseline potency.",
+      "seed": [
+        "Wild Card choose 2 distinct effects: 1.3A damage, 0.65A shield, 0.65A heal."
+      ],
+      "approved": [
+        {
+          "ref": "R14",
+          "change": "exactly 2 distinct effects; damage 1.3A enemy, shield 0.65A teammate, heal 0.65A teammate; the same teammate may get heal and shield"
+        }
+      ],
+      "values": [
+        "2",
+        "1.3A",
+        "0.65A",
+        "0.65A"
+      ],
+      "crosswalk": {
+        "target": "choose 2 of {damage→enemy, shield→teammate, heal→teammate}, each targeted",
+        "operations": "1.3A damage, 0.65A shield, 0.65A heal; baseline potency",
+        "primitives": [
+          "B2"
+        ],
+        "notes": "multi-role staged choice"
+      },
+      "readiness": "N",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.playful.good_sport",
+      "name": "Good Sport",
+      "kind": "passive",
+      "family": "artifact",
+      "group": "playful",
+      "scope": "shared",
+      "section": "6.6 Playful",
+      "text": "when your chosen action critically hits, grant Energy to self (once per action).",
+      "seed": [
+        "Good Sport +1 Energy on crit"
+      ],
+      "approved": [],
+      "values": [
+        "+1"
+      ],
+      "crosswalk": {
+        "target": "reaction: owner chosen action crits",
+        "operations": "+1 Energy once per action",
+        "primitives": [
+          "B12"
+        ],
+        "notes": ""
+      },
+      "readiness": "E",
+      "batch": "4C-B4",
+      "implemented": false
+    },
+    {
+      "id": "artifact.playful.trait.lucky_break",
+      "name": "Lucky Break",
+      "kind": "trait",
+      "family": "artifact",
+      "group": "playful",
+      "scope": "primary",
+      "section": "6.6 Playful",
+      "text": "your riskier Trick Shot and other chosen direct attacks gain additional critical power when they critically hit; no additional random rolls.",
+      "seed": [
+        "Lucky Break +0.25 crit multiplier for own chosen direct attacks."
+      ],
+      "approved": [],
+      "values": [
+        "+0.25"
+      ],
+      "crosswalk": {
+        "target": "modifier",
+        "operations": "+0.25 crit multiplier on own chosen direct attacks",
+        "primitives": [
+          "B4"
+        ],
+        "notes": "crit_mult_bonus_bp exists"
+      },
+      "readiness": "R",
+      "batch": "4C-B4",
+      "implemented": false
+    }
+  ]
+}

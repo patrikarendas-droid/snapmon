@@ -454,3 +454,32 @@ converted status beyond the final-tick rule (D-062; define with the ability); se
   owner's Android 17 phone (WebView 158); build 35 (engine 0.8.0-4E1) verified the same way: 14/14, digest
   cf0e10283a84850a = Node, 234 ms. Each build needs its own check. Responsiveness and
   sustained performance on the phone: still under owner evaluation.
+
+## 17. Phase 4C infrastructure (4C-A, D-082 … D-084)
+
+Stage log of the shared foundations for the 166 authored definitions. Every step keeps the synthetic `lab.*` fixtures
+and the earlier suites; the 14-case lab digest is kept byte-identical unless a step documents a deliberate change.
+
+### 17.1 A1 — registry metadata, explicit coefficients (engine unchanged at 0.13.0-4E1, digest `ef748e8067aab467`)
+
+- **Registry** (`content/pve/registry/registry-4c.json`, schema `snapmon-pve-registry-1`): the 166 definitions of spec
+  §6 (86 actives, 40 shared passives, 40 primary-only traits; 6 family + 34 group packages) with stable ids
+  `<family>.family.<slug>` / `<family>.<group>.<slug>` (primary traits `….trait.<slug>`; slug = name), kind, scope
+  (shared / primary), tier, access (spec label → `main|quick` + cost tier; Energy and cooldown come from the profile),
+  choice classes (`mode`, `status`, `resource`, `roles`, `effects`; `[]` = ordinary two-tap ability), the VERBATIM
+  authored text, P0 seed fragments (and the family thematic weakness), attached v1.1 amendments, the approved 4C changes
+  per definition (`approved`: R1–R14 / Q1–Q16 references), every numeric seed token (`values`), the review's crosswalk
+  data (target, operations, primitives B1…B15, notes), readiness (R / E / N / U), the 4C-B batch and `implemented`.
+- **Metadata only.** `src/pve/registry.js` validates (schema ≠ implementation coverage), indexes and describes it;
+  `tools/pve/build-registry.js` generates `src/pve/registry-data.js` (WebView copy) and `docs/pve/4C_CROSSWALK.md`.
+  No battle module loads the registry; no registry id is an action or passive; all 166 have `implemented: false` until
+  their 4C-B batch implements and tests them. Descriptions are generated from the entry (name, access with profile
+  Energy / cooldown, verbatim text and seed, approved changes) and end with an explicit "not playable" status.
+- **Explicit coefficients:** an attack hit may carry an authored `coef_pm` (per mille of Attack; 1.4A = 1400) instead of
+  a profile magnitude key; exactly one source per hit (`actions.hitCoefPm`, shared by `resolve`, the attack op and the
+  damage-first AI). Before A1 `resolve` rejected `coef_pm` and the AI scored it 0. Defense-scaled, flat derived and
+  conditional components arrive with A3.
+- **Validation:** `tests/pve-registry.js` — counts and package shapes, unique ids, taxonomy (checked against the
+  approved identity data by the test / tool; the engine never reads identity data, D-026), verbatim text / seed /
+  weakness / amendment checks against SPEC §6 (all 40 P0 rows rebuilt exactly from the fragments), validator mutation
+  tests, generated copies, descriptions, explicit-coefficient damage (93 = 1.4 × 100 × 200 / 300, half up) and AI choice.

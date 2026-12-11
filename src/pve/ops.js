@@ -200,6 +200,8 @@
         default: throw new Error('unknown selector ' + sel);
       }
     }
+    // one attack hit's Attack coefficient: the same rule as actions.hitCoefPm (basic → profile; explicit coef_pm; magnitude key)
+    const hitCoef = h => h.basic ? P.basic_attack.coef_pm : h.coef_pm != null ? h.coef_pm : P.magnitudes_pm[h.magnitude];
     const coefOf = o => { const c = o.coef_pm != null ? o.coef_pm : P.magnitudes_pm[o.magnitude] != null ? P.magnitudes_pm[o.magnitude] : P.lab.magnitudes_pm[o.magnitude]; if (!Number.isSafeInteger(c)) throw new Error('unknown magnitude ' + o.magnitude); return c; };
     const fromEv = (o, env) => Math.floor(((env.ev && env.ev[o.field]) || 0) * (o.bp || 10000) / 10000);
     function runOps(list, env) {
@@ -207,7 +209,7 @@
         const a = env.actor; if (!a.alive && o.op !== 'recoil') return;
         const to = () => select(o.to, env).filter(x => x && x.alive);
         switch (o.op) {
-          case 'attack': attack(a, (env.targets || []).map(id), o.hits.map(h => ({ coefPm: h.coef_pm != null ? h.coef_pm : h.basic ? P.basic_attack.coef_pm : P.magnitudes_pm[h.magnitude], type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
+          case 'attack': attack(a, (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
           // variance (D-064): coefficient damage / recoil / heal roll; amounts taken from a resolved event field never roll
           case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
           case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: 'recoil', vary: true }); break;

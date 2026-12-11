@@ -2,7 +2,8 @@
    • the universal basic action (spec §3/§4.1: free main action, 0.8A Physical, +2 Energy when CHOSEN — D-036);
    • synthetic `lab.*` test actions (4A: costs/cooldowns/Quick Action/multi-hit/AoE; 4B: statuses, protection, controls,
      timeline, resources, called attacks, detonation…). They are engine fixtures built from the op vocabulary
-     (src/pve/ops.js), NOT the family/group ability registry (milestone 4C). Magnitudes are profile keys.
+     (src/pve/ops.js), NOT the family/group ability registry (milestone 4C; metadata in src/pve/registry.js). Magnitudes are
+     profile keys; an attack hit may instead carry an explicit authored coefficient `coef_pm` (4C-A1).
    Definition: { id, name, slot: 'main'|'quick' (Quick Action, D-046; formerly 'bonus'), cost, cooldown (profile tier keys;
                  the Quick tier keeps its legacy key `bonus_low`),
                  target: 'enemy' | 'enemy_all' | 'self' | 'ally' (teammate, not self) | 'team' (incl. self) | 'none',
@@ -64,12 +65,22 @@
   ];
   const REGISTRY = Object.freeze(Object.fromEntries([BASIC, ...LAB].map(d => [d.id, Object.freeze(d)])));
 
+  // the Attack coefficient (per mille) of one attack hit: the basic attack's, an EXPLICIT authored `coef_pm` (4C-A1: real
+  // definitions carry their exact P0 seed, e.g. 1.4A = 1400) or a profile magnitude key (synthetic lab fixtures). Exactly
+  // one source per hit. Shared by resolve(), the attack op (src/pve/ops.js) and the AI scoring (src/pve/sim.js).
+  function hitCoefPm(h, profile) {
+    if (h.basic) return profile.basic_attack.coef_pm;
+    if (h.coef_pm != null) return h.coef_pm;
+    return profile.magnitudes_pm[h.magnitude];
+  }
   function resolve(def, profile) {
     const cost = profile.costs[def.cost], cooldown = profile.cooldowns[def.cooldown];
     if (!Number.isSafeInteger(cost) || !Number.isSafeInteger(cooldown)) throw new Error(`action ${def.id}: unknown cost/cooldown tier`);
     const ops = def.hits ? [{ op: 'attack', hits: def.hits }] : def.ops;
     for (const o of ops) if (o.op === 'attack') for (const h of o.hits) {
-      const c = h.basic ? profile.basic_attack.coef_pm : profile.magnitudes_pm[h.magnitude];
+      if (h.coef_pm != null && (h.magnitude != null || h.basic)) throw new Error(`action ${def.id}: a hit has either an explicit coef_pm or a magnitude / basic, not both`);
+      if (h.coef_pm != null && !(Number.isSafeInteger(h.coef_pm) && h.coef_pm >= 0)) throw new Error(`action ${def.id}: coef_pm must be a non-negative integer (per mille of Attack)`);
+      const c = hitCoefPm(h, profile);
       if (!Number.isSafeInteger(c)) throw new Error(`action ${def.id}: unknown magnitude`);
       const t = h.basic ? profile.basic_attack.damage_type : h.type;
       if (!profile.damage.damage_types.includes(t)) throw new Error(`action ${def.id}: unknown damage type ${t}`);
@@ -79,5 +90,5 @@
       isAttack: !!attackOp, singleOffensive: def.target === 'enemy' && (!!attackOp || ops.some(o => ['damage', 'status', 'detonate'].includes(o.op))),
       hits: attackOp ? attackOp.hits : [] };
   }
-  return { REGISTRY, BASIC_ID: 'basic', resolve };
+  return { REGISTRY, BASIC_ID: 'basic', resolve, hitCoefPm };
 });

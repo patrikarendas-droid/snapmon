@@ -48,7 +48,11 @@ ok(refs.length === 0, `no shipped game file (${shipped.length} in src/ + index.h
 const bw = R('tools/android/build-web.js');
 ok(!/copyDir\([^)]*['"]content['"]/.test(bw) && !/content\/pve/.test(bw), 'APK packaging (build-web.js) does not copy content/ or content/pve');
 { const pveFiles = fs.existsSync(path.join(ROOT, 'src/pve')) ? fs.readdirSync(path.join(ROOT, 'src/pve')) : [];
-  ok(!pveFiles.some(f => /^defs|registry|famil/i.test(f)) && !pveFiles.some(f => /organic|botanical|elemental|mechanical|electronics|artifact/i.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'the 4A engine has no family/group registry and no PvE identity lookup yet (milestones 4C / Phase 6)'); }
+  // 4C-A1 (D-082): the family / group registry exists as METADATA only (src/pve/registry.js + generated registry-data.js);
+  // no battle module loads it, no other engine file names a family, and there is still no PvE identity lookup (Phase 6)
+  const REGF = ['registry.js', 'registry-data.js'], other = pveFiles.filter(f => !REGF.includes(f));
+  ok(!other.some(f => /^defs|registry|famil/i.test(f)) && !other.some(f => /organic|botanical|elemental|mechanical|electronics|artifact/i.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'apart from the 4C registry metadata, no engine file defines families / groups and there is no PvE identity lookup yet (Phase 6)');
+  ok(!other.some(f => /require\(['"]\.\/registry|req\(['"]registry|REGISTRY_4C|PVE\.registry\b/.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'no battle module loads the 4C registry metadata (nothing in it is executable before 4C-B)'); }
 
 console.log(errors.length ? `\n${errors.length} PvE identity check(s) FAILED` : '\nall PvE identity checks passed');
 process.exit(errors.length ? 1 : 0);

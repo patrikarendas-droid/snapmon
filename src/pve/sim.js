@@ -26,12 +26,12 @@
   const POLICIES = {
     // always the basic action on the lowest-HP enemy; never uses a Quick Action
     basic: () => (req, view) => req.slot === 'turn' && req.used.main ? { end: true } : { action: 'basic', targets: lowestHp(req.options.find(o => o.action === 'basic').targets, view) },
-    // the highest total authored coefficient (hits × targets); ties by action id. Same habits as before D-046: a damaging
+    // the highest total authored coefficient (hits × targets; profile magnitude or explicit coef_pm); ties by action id. Same habits as before D-046: a damaging
     // Quick Action is used first when legal, then the best Main Action; after the Main Action a Quick Action that has
     // become legal and is damaging is used, otherwise the turn ends
     'damage-first': (ctx) => (req, view) => {
       const hitsOf = def => def.hits || ((def.ops || []).find(o => o.op === 'attack') || { hits: [] }).hits;
-      const coef = h => h.basic ? ctx.profile.basic_attack.coef_pm : (ctx.profile.magnitudes_pm[h.magnitude] || 0);
+      const coef = h => actions.hitCoefPm(h, ctx.profile) || 0; // explicit authored coef_pm counts like a magnitude (4C-A1); no new tactics
       const score = o => hitsOf(ctx.registry[o.action]).reduce((s, h) => s + coef(h), 0) * (o.targets[0] ? o.targets[0].length : 0);
       const best = list => list.slice().sort((x, y) => score(y) - score(x) || (x.action < y.action ? -1 : 1))[0];
       const legal = req.options.filter(o => o.legal), quick = best(legal.filter(o => o.slot === 'quick')), main = best(legal.filter(o => o.slot === 'main'));
