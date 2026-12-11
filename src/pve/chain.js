@@ -128,7 +128,10 @@
           return 'paused';
         }
         if (!item.owner.alive) { skip(item, 'owner_defeated'); continue; }
-        const ready = item.kind === 'called' ? item.ally && item.ally.alive && item.target && item.target.alive : (!item.def.ready || item.def.ready(item.payload, item.owner, ctx));
+        // a called attack re-checks its ally and victim AT EXECUTION (no substitution, no retarget): both alive; with
+        // excludeControlled (R2, 4C-A7) a Stunned or Frozen ally cannot act (Silence still allows a basic attack)
+        const controlled = item.kind === 'called' && item.excludeControlled && item.ally && (ctx.effects.has(item.ally, 'stun') || ctx.effects.has(item.ally, 'freeze'));
+        const ready = item.kind === 'called' ? item.ally && item.ally.alive && item.target && item.target.alive && !controlled : (!item.def.ready || item.def.ready(item.payload, item.owner, ctx));
         if (!ready) { skip(item, 'no_effect'); continue; } // D-011
         const sk = item.kind === 'reaction' ? scopeKey(item) : null;
         if (sk && scopeUsed(sk)) { skip(item, 'scope_used'); continue; } // 4C-A6: already used in this scope — no cost
@@ -148,7 +151,7 @@
       }
       return 'done';
     }
-    function enqueueCalled(caller, ally, target) { if (!ally) return; queue.push({ kind: 'called', owner: caller, ally, target, ev: null }); }
+    function enqueueCalled(caller, ally, target, env, opts) { if (!ally) return; queue.push({ kind: 'called', owner: caller, ally, target, ev: null, excludeControlled: !!(opts && opts.excludeControlled) }); }
     function enqueueExtraTurn(actor) { queue.push({ kind: 'extra', owner: actor, ev: null }); }
     function rootSummary() { const b = S.root.budget; return { spentA: b.A.spent, spentB: b.B.spent, leftA: b.A.remaining, leftB: b.B.remaining }; }
     return { openBudgets, budgetView, flush, drain, enqueueCalled, enqueueExtraTurn, rootSummary, stats, queueLength: () => queue.length, NON_TRIGGER };

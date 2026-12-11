@@ -17,7 +17,7 @@ p0@0.4.0. **4E-1 / 4E-1V accepted and closed on 2026-12-11 (D-081)** after the B
 14/14, `ef748e8067aab467`); Build 43 (`4a1b514`, `android-dev-b43`) is the combat-development recovery milestone, Build 22
 stays PRIMARY. **Phase 4C authorized 2026-12-11 (D-082…D-084): 4C-A1…A7 (shared infrastructure) and bounded cap
 experiments, then STOP at the owner cap checkpoint**; 4C-B (the 166 real definitions), 4C-C (contextual choice UI) and
-4C-D need the next authorization. Engine **0.18.0-4C** (4C-A6), profile **p0@0.5.0** (R12 traits block, 4C-A3); progress in `docs/pve/ENGINE.md` §17. Registry metadata and crosswalk: `content/pve/registry/`, `docs/pve/4C_CROSSWALK.md`. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
+4C-D need the next authorization. Engine **0.19.0-4C** (4C-A7), profile **p0@0.5.0** (R12 traits block, 4C-A3); progress in `docs/pve/ENGINE.md` §17. Registry metadata and crosswalk: `content/pve/registry/`, `docs/pve/4C_CROSSWALK.md`. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
 dev-tools Settings entry, and excluded from release packages.
 
 | Document | Role |

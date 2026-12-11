@@ -257,7 +257,9 @@
         // event-time evidence (4C-A5): the facts BEFORE impact — primary damage type, the target's marks, the previous landed
         // direct type on the target (Rapid Adjustment), the Taunt in force when the attack was chosen (Q4)
         const evid = Object.assign({ damage_type: h.type, marks: FX().live(t).filter(e => e.kind === 'hunt' || e.kind === 'target').map(e => ({ kind: e.kind, owner: e.owner })) }, tauntedBy ? { taunted_by: tauntedBy } : {});
+        const record = { target: t.id, landed: false, marked: evid.marks.length > 0, raw_milli: 0 }; (env0(opts).hits = env0(opts).hits || []).push(record); // per-hit evidence for later ops (4C-A7)
         if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', Object.assign({ actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }, evid)); return; }
+        record.landed = true;
         const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0) + authored(h.critBonus, c) + addBp(a, 'crit_chance', c));
         a.stats.hits++; if (crit) a.stats.crits++;
         // one roll per successful hit and target (D-064), before Barrier / Shield / HP; mixed type components of the hit share it
@@ -280,6 +282,9 @@
           defense: t.def, defBp: mt.defenseBp, defenseConstant: P.damage.defense_constant, penetrationBp: [(h.penBp || 0) + authored(h.penBonus, c) + addBp(a, 'penetration', c)], minPositive: P.damage.min_positive_damage });
         t.hist.landed = [t.hist.landed[1], h.type]; // history (4C-A3): primary types of the last two landed direct hits on t (Rapid Adjustment)
         const r = applyDamage(a, t, q.amount, Object.assign({ type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp, variance_bp: vBp }, h.consumptionBp ? { consumption_bp: h.consumptionBp } : {}));
+        // the RESOLVED raw of this hit before mitigation: the coefficient part with this hit's variance roll, plus exact parts unrolled
+        // (base for exact derived splash / recoil; Q13 alternatives at the checkpoint)
+        { const ex = exact.reduce((s, x) => s + x.rawMilli, 0); record.raw_milli = Math.floor((q.rawMilli - ex) * vBp / 10000) + ex; record.unrolled_milli = q.rawMilli; } record.alive = t.alive;
         if (opts.onHit && t.alive) runOps(opts.onHit, Object.assign({}, opts.env, { target: t, hitResult: r }));
       });
       return attackId;
@@ -302,7 +307,23 @@
         case 'all_allies': return alliesOf(a, true);
         case 'lowest_ally': return [lowest(alliesOf(a, true))].filter(Boolean);
         case 'first_other_ally': return alliesOf(a, false).slice(0, 1);
-        default: throw new Error('unknown selector ' + sel);
+        // R2: the OTHER living ally with the highest effective Attack (Strength etc. included), stable actor order on ties;
+        // Stunned / Frozen allies are not eligible (Silence is)
+        case 'strongest_ally': { const l = alliesOf(a, false).filter(x => !FX().has(x, 'stun') && !FX().has(x, 'freeze'));
+          return l.sort((x, y) => y.atk * statMods(y).attackBp - x.atk * statMods(x).attackBp || x.order - y.order).slice(0, 1); }
+        default:
+          // R13 (4C-A7): 'additional:N' = up to N OTHER living enemies than env.target, lowest HP % first, stable actor order on ties
+          // (actor order = id order within a side); 'additional_linked:N' puts the target's linked partners (the actor's links
+          // first, then others in caster order) before the HP order (Chain Signal priority)
+          if (/^additional(_linked)?:\d+$/.test(sel)) {
+            const n = +sel.split(':')[1], tid = env.target && env.target.id;
+            let pool = enemiesOf(a).filter(x => x.id !== tid).sort((x, y) => hpPct(x) - hpPct(y) || x.order - y.order);
+            if (sel.startsWith('additional_linked') && tid && ctx.linksOf) { const pref = ctx.linksOf(tid).sort((x, y) => (x.caster === a.id ? 0 : 1) - (y.caster === a.id ? 0 : 1)).map(l => l.partner);
+              const first = []; for (const p of pref) { const x = pool.find(y => y.id === p); if (x && !first.includes(x)) first.push(x); } pool = first.concat(pool.filter(x => !first.includes(x))); }
+            return pool.slice(0, n);
+          }
+          throw new Error('unknown selector ' + sel);
+
       }
     }
     // one attack hit's Attack coefficient: the same rule as actions.hitCoefPm (basic → profile; explicit coef_pm; magnitude key)
@@ -318,12 +339,18 @@
         // staged choice gates (4C-A2): an op runs only in its chosen mode / when its effect was chosen
         if (o.mode && !(env.choice && env.choice.mode === o.mode)) continue;
         if (o.effect && !(env.choice && (env.choice.effects || []).includes(o.effect))) continue;
+        // hit-evidence gate (4C-A7, R9 / Q3): if_hit = { landed: true, marked: true } → only when the action's FIRST hit landed
+        // (Barrier / shield prevention still landed) and its target was marked before that hit; a miss → no linked effect
+        if (o.if_hit) { const h = (env.hits || [])[0]; if (!h || (o.if_hit.landed && !h.landed) || (o.if_hit.marked && !h.marked)) continue; }
         const to = () => select(o.to, env).filter(x => x && x.alive);
         switch (o.op) {
           case 'attack': attack(a, o.to ? to().map(id) : (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp,
             defPm: h.def_pm, perUnit: h.per_unit, flat: h.flat, bonus: h.bonus, penBonus: h.pen_bonus, critBonus: h.crit_bonus, reliable: !!h.reliable, consumptionBp: h.consumption_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
           // variance (D-064): coefficient damage / recoil / heal roll; amounts taken from a resolved event field never roll
-          case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
+          // from_hit: an EXACT share of the action's first hit's resolved raw (no second variance roll, D-064) — splash / recoil
+          // derived from the main packet; Detonation's full formula (Q13) is confirmed at the checkpoint
+          case 'damage': if (o.from_hit) { const h = (env.hits || [])[0]; if (h && h.landed) for (const t of (o.to === 'self' ? [a] : to())) statusDamage(a.id, t, Math.floor(h.raw_milli * o.from_hit / 10000), o.type || 'physical', { source: o.source || 'splash' }); break; }
+            for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
           case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')].concat(multBps(a, 'recoil_mult', { target: a }))), o.type || 'physical', { source: 'recoil', vary: true }); break;
           case 'heal': for (const t of to()) { const r = heal(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o) + perUnitCoef(o, env), a.atk, [10000 + FX().strongest(a, 'strength')]), Object.assign({ source: o.source || env.source || 'chosen', vary: !o.field }, o.bonus ? { bonus: o.bonus } : {}, o.kind ? { kind: o.kind } : {})); if (o.save_as) env[o.save_as] = (env[o.save_as] || 0) + r.actual; } break;
           // D-068 (owner, 2026-12-10): a percentage of MISSING HP is exact — no variance roll, no draw (normal modifiers / cap / rounding)
@@ -356,7 +383,7 @@
           // energy_gain (by = the source) so gain reactions see one event family (4C-A5; Hydration, High Octane); nothing for 0
           case 'energy_transfer': for (const t of to()) { const n = Math.min(o.n, a.energy, ctx.P.energy.max - t.energy); if (n > 0) { a.energy -= n; t.energy += n; t.stats.energyGained += n; ctx.emit('energy_transfer', { actor: a.id, target: t.id, amount: n }); ctx.emit('energy_gain', { actor: t.id, amount: n, energy: t.energy, why: 'transfer', by: a.id }); } } break;
           case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta > 0 && env.source === 'chosen' ? o.delta * multBps(a, 'advance_mult', { target: t }).reduce((x, m) => x * m / 10000, 1) : o.delta, a.id, env.source || null); break; // Weightless: own active advances
-          case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env); break;
+          case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env, { excludeControlled: !!o.exclude_controlled }); break;
           case 'extra_turn': for (const t of to()) ctx.chain.enqueueExtraTurn(t, env); break;
           // routine (R7): routine: 'offense' (on the target) | 'repair' (on the caster); potency snapshotted NOW (Attack incl. Strength, Q15).
           // (field `routine`, not `mode`: `mode` gates an op to a chosen choice mode)
