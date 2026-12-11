@@ -541,9 +541,25 @@ Product direction recorded with D-059 is NOT a decision: most future PvE opponen
 > **[v1.1 · D-081]** Phase 4E-1 / 4E-1V closed (2026-12-11): the interactive and visual laboratories are accepted with the Option C cadence as the current provisional P0 baseline (not release balance); the D-080 Bleed phase-carry choices stay provisional. Next eligible stage: 4C, which needs its own authorization (D-081).
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-11: Phase 4C authorization, owner-approved)
+
+| ID | Decision |
+| --- | --- |
+| D-082 | Phase 4C authorized: 4C-A infrastructure (A1…A7) and cap experiments, then an owner cap checkpoint; R1–R14 = provisional 4C design contract |
+| D-083 | Q1–Q16 adjudicated; the exact Chain Signal packet (Q2) and Detonation sequencing (Q13) are reported at the 4C-A checkpoint |
+| D-084 | Caps: evidence-led; normal P0 limits unchanged until the 4C-A cap checkpoint; explicit overflow; final limits open |
+
+> **[v1.1 · D-082 · D-083 · D-084]** Phase 4C (2026-12-11): 4C-A1…A7 (shared infrastructure) and bounded cap experiments are authorized, then STOP for the owner's cap choice and the authorization of 4C-B / 4C-C (D-082). Q1–Q16 are settled except the items D-083 leaves open; cap values stay as in P0 until the checkpoint (D-084).
+<!-- v1.1 amendment end -->
+
 ## 6. Complete family, group and specialization registry
 
 Every family has 2 starter actives + 1 advanced active + 1 shared passive + 1 primary-exclusive trait. Every group has 1 starter active + 1 advanced active + 1 shared passive + 1 primary-exclusive trait. Total 86 actives, 40 shared passives, 40 primary traits, 30 specialization choices. Advanced is a separately learned ability, not an upgrade to a starter. Main/Low = 2 Energy; Main/Med = 3; Main/High = 5; Bonus/Low = 1. Main action and bonus opportunity are distinct. All numerical coefficients below are P0 seeds; A/D/H notation and shared contracts in Sections 4–5. Names and effects are retained from Draft 2 except clearly marked corrections. Group thematic notes are not assignment rules.
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** **Phase 4C contract (2026-12-11).** This section stays the authored source of names, effects and P0 seeds; where D-082 / D-083 change a rule or a seed, the change wins and is marked after the family's P0 table. Every definition has a stable namespaced id (`<family>.family.<slug>`, `<family>.<group>.<slug>`; primary traits `….trait.<slug>`) recorded with its verbatim text and seed in `content/pve/registry/registry-4c.json` (metadata and crosswalk only until 4C-B implements the behaviour; `docs/pve/4C_CROSSWALK.md`). "Bonus/Low" is the Quick Action (D-046, 1 Energy). Unspecified additional targets default to the lowest HP % eligible others, distinct, stable tie (R13). Hit-delivered effects need a landed hit (Barrier / shield prevention still counts as landed); independent components roll no accuracy (R9). Primary traits and weaknesses come only from the original primary identity; shared actives / passives have full strength in either acquired branch (R11, R12). Copy / transfer / Relay follow an explicit per-kind eligibility matrix; numeric buffs scale magnitude and duration (R4); a transfer that the recipient cannot accept leaves the source unchanged (R5).
+<!-- v1.1 amendment end -->
 
 ## 6.1 Organic
 
@@ -643,6 +659,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 | Food | Snack Break 0.65A; Feast heal 0.45A + 0.15A per consumed harmful stack, up to 3; a nonstacking effect counts as 1.; Digest +1 Energy/effect; Full Belly Fortification 200. |
 | Drink | Refresh +2 Energy and 0.25A heal; Power Sip +1 Energy and Haste 100.; Hydration +100 duration; High Octane +1 Energy to other recipients. |
 | Adaptive | Adapt resistance 20% for 200 or Guard; Reconfigure Strength/Fortification 200.; Rapid Adjustment Guard 100; Plasticity +100 duration, up to 2 types. |
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Organic (4C): primary Organic incoming Bleed application **+30 %** (was +15 %; R12, provisional). Pack Tactics calls one ally's basic attack only after its own hit LANDED on a target that was Hunt- or Target-marked before the hit; the ally is the other eligible living ally with the highest effective Attack (stable tie); Stunned / Frozen allies are not eligible, Silence allows the basic attack; 2 capacity paid by the caller, no retarget (R2, Q3). Feast consumes up to 3 harmful units: damaging statuses first, newest applied first (each Poison stack one unit; Burn / Bleed / Shock one each), then other harmful timed effects; Digest triggers once per removed instance (R3, Q10). Full Belly: one successful Fortification reaction per owner per root on overheal received; Rapid Adjustment compares the primary types of consecutive landed direct hits; Adapt resists the last damage type received or grants Guard, Plasticity keeps two distinct Adapt types (the third replaces the oldest) (R14). Living Response: a reusable lifesteal modifier hook, tested with a fixture-only source until a lifesteal source exists (Q16).
+<!-- v1.1 amendment end -->
 
 #### Specialization coefficients
 
@@ -779,6 +799,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 | Flexible | Bend Evasion 200 + shield 0.35A; Spring Back advance 25.; Resilient Fibers heal 0.25A; Elastic Recovery delays ×0.75. |
 | Rooted | Anchor Guard + shield 0.65A; Root Network shield all 0.5A + gauge lock 200.; Deep Water heal 0.25A/tick; Anchored +25% self shield and Guard reduction while not Hasted. |
 | Nourishing | Nectar 1.0A heal; Life Feast heal all 0.65A (+25% below half HP) +0.1A/Growth spent up to 3.; Overflowing Sap +1 Growth per 25 excess HP (max 3/event); Rich Soil +25% healing to low HP. |
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Botanical (4C): primary Botanical Fire damage taken **+30 %** (was +15 %; R12, provisional). Photosynthesis: at most one successful +1 Growth per owner per global full-cycle window [100k, 100(k+1)) on actual HP restored by the owner's Regeneration to at least one teammate; a no-effect activation neither pays nor closes the window (R6, Q6; supersedes "once per global tick"). Deep Water stays once per full cycle (R6). Full Bloom extends, per living teammate, the eligible beneficial timed effect with the shortest remaining duration (ties: newest; no manual selection) (Q12). Colonize copies only the owner's remaining Poison stacks from the defeat-time snapshot, never an already delivered final tick (R14).
+<!-- v1.1 amendment end -->
 
 #### Specialization coefficients
 
@@ -943,6 +967,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 | Resonant | Pulse 1.2A +1 Resonance; Reverberate 1 + spent Resonance pulses at 0.5A each, up to 3 spent.; Harmonics +1 Resonance/event; Perfect Frequency last pulse +50%. |
 | Arcane | Hex 1.2A + Vulnerability; Transmutation enemy 1.5A, +1 Essence on consume; ally shield 0.9A, +0.3A if consumed.; Residue +1 Essence; Thaumaturgy optional up to 3 Essence for +0.2A/unit. |
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Elemental (4C): primary Hot Frost damage taken **+30 %**, primary Cold Fire damage taken **+30 %** (were +15 %; R12, provisional). Heat Transfer triggers per eligible actual own-Burn HP damage event (R6). Elemental Echo: at most one Vulnerability reaction per chosen Main Action and affected target (Q11). Detonation: status vs Charge chosen when both are present, zero fuel keeps the base; recoil 15 % and splash 40 % (up to 2 lowest-HP % others, non-direct) are derived from the resolved main raw including fuel with no extra variance roll; the exact sequencing against D-064 / D-068 is confirmed at the 4C-A checkpoint (R14, Q13). Surge / Undertow transfers are transactional: nothing accepted leaves the source unchanged, a partial acceptance moves only the accepted newest part; default 75 % potency AND duration, Fluid Motion 100 % (R4, R5).
+<!-- v1.1 amendment end -->
+
 #### Specialization coefficients
 
 | Specialization | Initial tuning |
@@ -1069,6 +1097,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 | Fast | Quick Strike 1.2A +1 Momentum; Full Throttle advance 20 + 10 per Momentum spent (up to 3).; Slip Gear Haste 100; Acceleration +15% rate while Momentum >0. |
 | Precise | Calibrated Shot 1.2A + Target; Pinpoint 1.9A with 40% penetration, +25% raw vs marks.; Calibration +1 Energy; Perfect Alignment +15 pp crit vs marks. |
 
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Mechanical (4C): primary Mechanical Corroded-and-unshielded outgoing damage **×0.70** (was ×0.85); Acceleration **+30 %** gauge rate while Momentum > 0 (was +15 %); Perfect Alignment **+30 percentage points** critical chance against marked targets, still bounded (was +15 pp) (R12, provisional). Set Routine / Multi-tool: one routine per caster (a new installation replaces the old one; replacement is not completion), first activation 100 after installation, then 3 activations at full-cycle intervals (Redundant Drive +1), non-direct packets (no accuracy, crit or direct-hit passive) with potency snapshotted at installation; an offensive routine retargets to the lowest HP % enemy; caster defeat cancels it; only natural completion triggers Cycle Completion (R7, Q15; supersedes "at each global tick"). Stress Response: one reaction per downward 75 / 50 / 25 % crossing, re-crossing after healing allowed; Seismic Strike's branch uses the pre-impact shield state (R14).
+<!-- v1.1 amendment end -->
+
 #### Specialization coefficients
 
 | Specialization | Initial tuning |
@@ -1177,6 +1209,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 | Conductive | Link Circuit 300 duration; Chain Signal 1.4A main, 0.7A to up to 2 others; copy Shock at 75% if linked.; Relay copy 50% potency/remaining duration; Low Resistance +25 pp copy potency. |
 | Intelligent | Analyze Target + Precision; Predictive Routing next eligible cost −1 within 100 +1 Energy.; Second Wind +3 reserved own team; Neural Efficiency own reactions −1, min 1. |
 | Sensory | Scan Target + Exposure; Early Warning Barrier 1 charge + advance 25.; Motion Sensor shield 0.35A; High Resolution marks +100 duration. |
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Electronics (4C): primary Electronics incoming Shock application potency **+30 %** (was +15 %; R12, provisional; applied once, never again on a copied snapshot). Discharge and Power Dump: Shock pulses = 3 + gross Charge spent (13 is legal at the primary Charged cap of 10; supersedes "max 12" in the authored formula); normal play keeps the current profile pulse limit until the cap checkpoint (Q8, D-084). Link Circuit: exactly two distinct living same-side monsters, 3 cycles, one link per caster (recast replaces its own), overlapping links of different casters allowed, no cross-team links; endpoint or caster defeat breaks it (R8, Q15). Relay: eligible effects caused by ANY member of the link owner's team propagate over that owner's link (broadened from "when you cause"), 50 % potency and remaining duration (Low Resistance 75 % potency), copying only the newly accepted delta, never the accumulated status; paid by the link owner (R8, Q1). Chain Signal copies one existing Shock pulse packet to the prioritized linked partner at 75 % (Low Resistance 100 %), nothing when the primary target has no Shock; the exact packet definition is reported at the 4C-A checkpoint (Q2).
+<!-- v1.1 amendment end -->
 
 #### Specialization coefficients
 
@@ -1357,6 +1393,10 @@ Read with the named descriptions immediately above. Magnitudes, target counts an
 
 <!-- v1.1 amendment begin -->
 > **[v1.1 · D-014]** Primary-Artifact Corrosion ×1.35 replaces the generic ×1.25 (D-014).
+<!-- v1.1 amendment end -->
+
+<!-- v1.1 amendment begin -->
+> **[v1.1 · D-082 · D-083]** Artifact (4C): Made for a Purpose = shields the primary Artifact grants to OTHER teammates absorb **+30 %** (consumption ÷ 1.30; was +15 %); primary Artifact Corrosion shield consumption **×1.50**, replacing the ordinary ×1.25 (was ×1.35); Structural Integrity own shield consumption **×0.70** (was ×0.85); grant sizes are unchanged and compositions are exact (R12, Q9, provisional). Center Stage: two eligible offensive choices including Quick Actions; Trick Shot's reliable option cannot miss; Safe Haven heals, then cleanses the lowest HP % living teammate; Repurpose asks for the resource when several are available; Rewrite: a chosen allied buff and a different recipient, Strength fallback; Wild Card: exactly 2 distinct effects, the same teammate may receive the heal and the shield (R14). Attention Seeker uses the Taunt attribution captured when the attack was chosen (Q4). Rally Cry: the player may Taunt zero, one or two distinct living enemies (Q14). Safety Net: any teammate healer including the owner; Storage: a shield ON the owner, whoever granted it, plus overheal the owner generates (Q5). Make Do: +25 % on the per-unit part only, rounded once (Q7).
 <!-- v1.1 amendment end -->
 
 #### Specialization coefficients

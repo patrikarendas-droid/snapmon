@@ -1,5 +1,5 @@
 // PvE specification and decision log (Phase 4.0b): verbatim sources unchanged; SPEC.md v1.1 = spec v1.0 plus ONLY the
-// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-081 once each,
+// marked amendments (stripping them and the title gives v1.0 byte for byte); DECISIONS.md holds D-001…D-084 once each,
 // with the owner's 25 answers verbatim; every amendment cites existing decisions; D-018 (Second Wind) is the changed rule.
 // Usage: node tests/pve-spec.js
 'use strict';
@@ -33,7 +33,7 @@ ok(kept.join('\n') === v10, 'SPEC.md without its amendment blocks (and with the 
 // DECISIONS.md
 const dec = R('docs/pve/DECISIONS.md'), resp = R('docs/pve/sources/SnapMon_Claude_Phase_4_0_Response_v1.2.txt');
 const ids = [...dec.matchAll(/^### (D-\d{3}) · /mg)].map(m => m[1]);
-const want = Array.from({ length: 81 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
+const want = Array.from({ length: 84 }, (_, i) => 'D-' + String(i + 1).padStart(3, '0'));
 ok(JSON.stringify(ids) === JSON.stringify(want), `decision log has ${want[0]}…${want[want.length - 1]} exactly once each, in order`);
 const secC = resp.slice(resp.indexOf('C. ANSWERS TO ALL 25 QUESTIONS'), resp.indexOf('D. TECHNICAL / TEST REQUIREMENTS'));
 const answers = secC.split('\n').map(l => l.trim().match(/^(\d+)\. (.*)$/)).filter(Boolean);
@@ -98,6 +98,17 @@ ok(/### D-031 · [^\n]*\n\n- \*\*Rule:\*\*[^\n]*released capacity stays availabl
   const part = (x, y) => b13.slice(b13.indexOf(x), y ? b13.indexOf(y, b13.indexOf(x)) : b13.length).replace(/\n+$/, '');
   ok([['2. OWNER EVIDENCE AND ACCEPTANCE', '3. CLOSE THE CURRENT MILESTONE'], ['3. CLOSE THE CURRENT MILESTONE', '4. BUILD 43 RECOVERY CHECKPOINT']].every(([x, y]) => dec.includes('```text\n' + part(x, y) + '\n```')), 'the 4E-1 / 4E-1V closure brief (owner evidence, closure scope) appears verbatim in D-081');
   ok(/\[v1\.1 · D-081\]\*\* Phase 4E-1 \/ 4E-1V closed/.test(R('docs/pve/SPEC.md')) && /NOT separately owner-confirmed/.test(dec), 'SPEC.md marks D-081; the D-080 Bleed choices stay marked provisional'); }
+{ const b14 = R('docs/pve/sources/Owner_Phase_4C_Implementation_Authorization_A1-A7_2026-12-11.txt');
+  const part = (x, y) => b14.slice(b14.indexOf(x), b14.indexOf(y, b14.indexOf(x))).replace(/\n+$/, '');
+  const qs = [['APPROVED R1–R14', 'APPROVED Q1–Q16'], ['PURPOSE AND AUTHORIZATION', 'WRITE ACCESS:'], ['STAGED EXECUTION — A1 THROUGH A7 ONLY', 'ACCEPTANCE AND REGRESSION REQUIREMENTS FOR AUTHORIZED A'],
+    ['APPROVED Q1–Q16: ADJUDICATION (11 DEC)', 'CAP POLICY AND INTERMEDIATE GATE'], ['CAP POLICY AND INTERMEDIATE GATE', 'STAGED EXECUTION — A1 THROUGH A7 ONLY']];
+  ok(qs.every(([x, y]) => b14.indexOf(x) >= 0 && dec.includes('```text\n' + part(x, y) + '\n```')), 'the Phase 4C authorization (R1–R14, scope, staged execution, Q1–Q16, cap policy) appears verbatim in D-082…D-084');
+  ok(dec.includes('"All agree, some extra: / Back button I meant not the android') && /### D-084 · [^\n]*exact limits NOT decided/.test(dec) && /Open for the 4C-A checkpoint \(not decided here\)/.test(dec), 'D-082 quotes the owner\'s final message; D-083 lists the open checkpoint items; D-084 leaves the cap values open');
+  // the archived review is Appendix A of the authorization, byte for byte between its delimiters (historical evidence, not normative)
+  const B = '--- BEGIN VERBATIM REPORT ---\n', E = '\n--- END VERBATIM REPORT ---';
+  ok(R('docs/pve/sources/Claude_Phase_4C_Independent_Review_2026-12-11.md') === b14.slice(b14.indexOf(B) + B.length, b14.indexOf(E)) + '\n', 'the archived independent review equals Appendix A of the 4C authorization');
+  const sp = R('docs/pve/SPEC.md');
+  ok(/\[v1\.1 · D-082 · D-083\]\*\* \*\*Phase 4C contract/.test(sp) && ['Organic', 'Botanical', 'Elemental', 'Mechanical', 'Electronics', 'Artifact'].every(f => sp.includes(`[v1.1 · D-082 · D-083]** ${f} (4C):`)), 'SPEC.md marks the 4C contract and one 4C amendment per family'); }
 ok(/### D-026 · Post-capture PvE identity boundary/.test(dec) && /never influence the existing pre-capture hunt/.test(dec), 'post-capture PvE identity boundary recorded (D-026)');
 
 console.log(errors.length ? `\n${errors.length} PvE spec check(s) FAILED` : '\nall PvE spec checks passed');

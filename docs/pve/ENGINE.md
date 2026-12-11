@@ -225,7 +225,8 @@ magnitude, type, charges.
 | owner | Strength, Fortification, Precision, Focus, Evasion, Guard, Haste, Reflect, Resistance (per type), Vulnerability, Exposure, Chill, Hunt, Target | one instance per owner; same owner refreshes; the strongest live instance applies |
 | single | Decay, Corrosion, Freeze, Silence, Barrier, gauge lock, Stun · replace: Taunt, interception, Empowerment, Predictive Routing | one instance; refresh never shortens (Barrier: charges add up to 2) · newest replaces |
 
-- **Durations:** ticks × 100 (Burn / Regen / Shock 300, Poison 400); default 200; short 100; marks 300; Barrier,
+- **Durations:** ticks × `statuses.tick_interval` (Option C, D-079: 6 × 50 = 300 for Burn / Regen / Shock, 8 × 50 = 400
+  for Poison; corrected 2026-12-11 — this line used to say "ticks × 100", the pre-Option-C interval); default 200; short 100; marks 300; Barrier,
   Guard, interception and Empowerment 200; Freeze and Silence 100; Taunt 200; Stun until consumed.
 - **Ticks:** the first tick comes one interval after application; the final tick resolves before the expiry at the
   same timestamp. A refresh or extension that prolongs an effect after its last scheduled tick re-arms ticking
@@ -397,7 +398,7 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 
 ## 14. Profiles, scenarios, tools
 
-- **Profile:** `content/pve/profiles/p0.json` `0.3.0` (statuses, buffs, controls, protection, resources, chain, lab, variance).
+- **Profile:** `content/pve/profiles/p0.json` `p0@0.4.0` (corrected 2026-12-11; this line used to say `0.3.0`) (statuses, buffs, controls, protection, resources, chain, lab, variance).
   Overrides are explicit, change the hash, and are recorded in replays.
 - **Lab events** (scheduler fixtures): `status`, `shield`, `damage`, `ops` (any op list as a given actor), plus the 4A
   hooks.

@@ -15,22 +15,24 @@ halving once per cycle) and the approved future direction for enemy AI and Locke
 implemented; `docs/pve/FUTURE_AI_AND_INTENTIONS.md`). Engine **0.13.0-4E1**, profile
 p0@0.4.0. **4E-1 / 4E-1V accepted and closed on 2026-12-11 (D-081)** after the Build 43 phone test (determinism MATCH
 14/14, `ef748e8067aab467`); Build 43 (`4a1b514`, `android-dev-b43`) is the combat-development recovery milestone, Build 22
-stays PRIMARY. Next eligible: **4C** (family / group registry), not started — it needs its own authorization. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
+stays PRIMARY. **Phase 4C authorized 2026-12-11 (D-082…D-084): 4C-A1…A7 (shared infrastructure) and bounded cap
+experiments, then STOP at the owner cap checkpoint**; 4C-B (the 166 real definitions), 4C-C (contextual choice UI) and
+4C-D need the next authorization. Registry metadata and crosswalk: `content/pve/registry/`, `docs/pve/4C_CROSSWALK.md`. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
 dev-tools Settings entry, and excluded from release packages.
 
 | Document | Role |
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
-| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-081; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-084; owner text verbatim; new decisions are appended, never rewritten |
 | `docs/pve/reports/` | Measurement reports: Option C cadence comparison (`CADENCE_OPTION_C_2026-12-10.md`, raw data in `reports/cadence/`); D-035 tie-order side bias before/after; 4B diagnostics D1–D5; D-053 seeded tie priority (bias, streaks) |
 | `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
 | `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios; `profile-p0.js` (generated copy of the P0 profile for the WebView) |
 | `docs/pve/LAB.md` | Phone Combat Laboratory (4E-1 + 4E-1V): entry, isolation, presets, Technical and Battle View, screen, playback rules, replay/export, determinism check, tests, limitations |
 | `src/combat-lab/` | Phone lab: `model.js` (presets, AI, log text, pacing, chain tracking, export, determinism), `expected.js` (generated Node results), `host.js` (UI), `visual-model.js` (Battle View: costumes, actor descriptors, status visuals, overlay state, cues — pure), `battleview.js` (Battle View rendering) |
-| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.2.0`); every provisional number the engine uses |
+| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.4.0`); every provisional number the engine uses |
 | `docs/pve/FUTURE_AI_AND_INTENTIONS.md` | Living design note: approved future enemy AI architecture (identity / build / personality / intelligence) and Locked-In intentions (D-077, D-078) — direction and open questions, nothing implemented |
 | `docs/pve/OBJECT_ID_INVESTIGATION.md` | Read-only findings on null/non-canonical `m.obj` + recommendations (nothing implemented) |
-| `docs/pve/sources/` | Verbatim sources (spec v1.0, plan v0.1, owner response v1.2, 4.0b / 4A / 4B acceptances and briefs, 4E-1 revisions, 4E-1 corrections / 4E-1V brief) + `SOURCES.json` (SHA-256) |
+| `docs/pve/sources/` | Verbatim sources (spec v1.0, plan v0.1, owner response v1.2, 4.0b / 4A / 4B acceptances and briefs, 4E-1 revisions, 4E-1 corrections / 4E-1V brief, 4E-1 closure, the Phase 4C authorization and the archived independent 4C review) + `SOURCES.json` (SHA-256) |
 | `content/pve/identity/SnapMon_PvE_Identity_Assignments_v1.0.json` | Approved primary family/group of all 2,308 objects (verbatim handoff, never edited) |
 | `content/pve/identity/manifest.json` | Approved expectations: SHA-256, taxonomy, spec §2 distribution, inventory projection |
 

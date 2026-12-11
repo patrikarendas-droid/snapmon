@@ -98,6 +98,20 @@
       "bytes": 20691,
       "description": "Owner-approved closure of 4E-1 / 4E-1V and Build 43 combat-development recovery milestone: owner phone evidence (determinism MATCH 14/14, digest ef748e8067aab467, 209 ms), acceptance of the Option C baseline, Build 43 archive / registration procedure (D-081)",
       "origin": "owner upload in the Claude Code session, 2026-12-11 (session upload 3a152288-SnapMon_Phase_4E1_4E1V_Closure_and_Build43_Recovery_2026-12-11.txt; byte-identical copy). The owner's separate approval sentence for publishing was typed in the same session message: \"I approve publishing build 43 publicly\""
+    },
+    {
+      "file": "Owner_Phase_4C_Implementation_Authorization_A1-A7_2026-12-11.txt",
+      "sha256": "c1cc28aa4731c448672711d57165a402fd60c412c53095954f17e842043bcc3b",
+      "bytes": 131934,
+      "description": "Owner-approved Phase 4C implementation authorization: 4C-A1…A7 infrastructure and cap experiments, then an owner cap checkpoint; the owner's exact final message; R1–R14 design contract and Q1–Q16 adjudication (ChatGPT-consolidated, owner-approved); cap policy; Appendix A = the historical independent review, verbatim (D-082…D-084)",
+      "origin": "owner upload in the Claude Code session, 2026-12-11 (session upload 0ab6320c-SnapMon_Phase_4C_Implementation_Authorization_A1-A7_2026-12-11.txt; byte-identical copy)"
+    },
+    {
+      "file": "Claude_Phase_4C_Independent_Review_2026-12-11.md",
+      "sha256": "0e13e349463a0784967ea9afe53c36ec08efce9215167e27ac240b0ff9b53eb7",
+      "bytes": 84440,
+      "description": "Historical read-only independent review of Phase 4C by Claude Code (11 Dec 2026, before the Q1–Q16 adjudication): evidence, per-definition crosswalk (166), caps experiments, plan. Historical evidence, NOT authorization and NOT a second normative specification; its read-only directions and open questions are superseded by D-082…D-084",
+      "origin": "extracted from Appendix A of Owner_Phase_4C_Implementation_Authorization_A1-A7_2026-12-11.txt: the exact bytes between the lines \"--- BEGIN VERBATIM REPORT ---\" and \"--- END VERBATIM REPORT ---\" plus one final newline; verified byte-identical (SHA-256) to the report file Claude delivered to the owner on 2026-12-11. The scratch experiment scripts it cites are not preserved in the repository"
     }
   ],
   "related": {
