@@ -119,6 +119,26 @@
     return { short, full };
   }
 
+  /* primaryModifiers(profile): the R12 provisional primary-identity values (D-082) as engine modifiers (hooks in
+     src/pve/ops.js), numbers from the profile section `traits` (p0@0.5.0). Identity data lives here, never in engine
+     code. Used by tests now; attached by primary identity in 4C-B / 4D (registry definitions stay implemented: false). */
+  function primaryModifiers(profile) {
+    const P = profile;
+    const T = P.traits;
+    return {
+      'organic.family.weakness': [{ id: 'organic.family.weakness', hook: 'status_potency_in', kinds: ['bleed'], bp: T.organic_bleed_application_bp }],
+      'botanical.family.weakness': [{ id: 'botanical.family.weakness', hook: 'type_taken', type: 'fire', bp: T.botanical_fire_taken_bp }],
+      'elemental.hot.weakness': [{ id: 'elemental.hot.weakness', hook: 'type_taken', type: 'frost', bp: T.hot_frost_taken_bp }],
+      'elemental.cold.weakness': [{ id: 'elemental.cold.weakness', hook: 'type_taken', type: 'fire', bp: T.cold_fire_taken_bp }],
+      'mechanical.family.weakness': [{ id: 'mechanical.family.weakness', hook: 'out_mult', bp: T.mechanical_corroded_unshielded_out_bp, when: { self_corroded: true, self_unshielded: true } }],
+      'electronics.family.weakness': [{ id: 'electronics.family.weakness', hook: 'status_potency_in', kinds: ['shock'], bp: T.electronics_shock_application_bp }],
+      'artifact.family.weakness': [{ id: 'artifact.family.weakness', hook: 'corrosion_consumption', bp: T.artifact_corrosion_consumption_bp }],
+      'mechanical.fast.trait.acceleration': [{ id: 'mechanical.fast.trait.acceleration', hook: 'gauge_rate', bp: T.acceleration_rate_bp, when: { resource_gt: { momentum: 0 } } }],
+      'mechanical.precise.trait.perfect_alignment': [{ id: 'mechanical.precise.trait.perfect_alignment', hook: 'crit_chance', bp: T.perfect_alignment_crit_bp, when: { target_marked: true } }],
+      'artifact.family.trait.made_for_a_purpose': [{ id: 'artifact.family.trait.made_for_a_purpose', hook: 'shield_absorption_given', bp: T.made_for_a_purpose_absorption_bp, when: { to_others: true } }],
+      'artifact.reinforced.trait.structural_integrity': [{ id: 'artifact.reinforced.trait.structural_integrity', hook: 'shield_consumption', bp: T.structural_integrity_consumption_bp }],
+    };
+  }
   function index(reg) { const m = Object.create(null); for (const d of reg.definitions) m[d.id] = d; return m; }
-  return { SCHEMA, ACCESS, CHOICES, READINESS, BATCHES, TOKEN, tokens, slugOf, validate, coverage, describe, index };
+  return { SCHEMA, ACCESS, CHOICES, READINESS, BATCHES, TOKEN, tokens, slugOf, validate, coverage, describe, index, primaryModifiers };
 });

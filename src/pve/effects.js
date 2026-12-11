@@ -115,9 +115,15 @@
     }
 
     /* ---------- potency snapshot (spec §5.2): source A incl. Strength, recipient Exposure for harmful statuses ---------- */
-    function potencyMilli(owner, holder, coefPm, kind) {
+    // + 4C-A3 modifiers on a FRESH application (never on a copied / transferred snapshot, R12): the source's
+    // status_potency_out (Force of Nature: damaging statuses from its chosen actives) and the recipient's status_potency_in
+    // (primary-identity weaknesses on Shock / Bleed application, R12)
+    function potencyMilli(owner, holder, coefPm, kind, via) {
       const bps = [10000 + strongest(owner, 'strength')];
       if (KINDS[kind] && KINDS[kind].harmful) bps.push(10000 + strongest(holder, 'exposure'));
+      const c = { target: holder, via }, out = ctx.ops ? ctx.ops.mods(owner, 'status_potency_out', c).filter(m => !m.kinds || m.kinds.includes(kind)).reduce((x, m) => x + m.bp, 0) : 0;
+      if (out) bps.push(10000 + out);
+      if (ctx.ops) for (const m of ctx.ops.mods(holder, 'status_potency_in', { source: owner.id })) if (!m.kinds || m.kinds.includes(kind)) bps.push(m.bp);
       return dmg.rawMilli(coefPm, owner.atk, bps);
     }
 
@@ -126,10 +132,14 @@
     function apply(holder, kind, opts) {
       if (!KINDS[kind]) throw new Error('unknown effect kind ' + kind);
       if (!holder.alive) return { applied: false, reason: 'defeated' };
-      const K = KINDS[kind], owner = opts.owner ? ctx.byId[opts.owner] : null, dur = opts.duration != null ? opts.duration : defaultDuration(kind);
+      const K = KINDS[kind], owner = opts.owner ? ctx.byId[opts.owner] : null, carried = /^(copy|transfer|convert):/.test(opts.source || '');
+      // duration: authored or default, plus the source's duration modifiers for this kind on a fresh application (Perennial,
+      // Banked Heat via main actions, High Resolution marks); a carried copy / transfer keeps its remaining duration as is
+      const extra = owner && !carried && ctx.ops ? ctx.ops.mods(owner, 'duration', { target: holder, via: opts.via }).filter(m => !m.kinds || m.kinds.includes(kind)).reduce((x, m) => x + m.units, 0) : 0;
+      const dur = (opts.duration != null ? opts.duration : defaultDuration(kind)) + extra;
       const until = S.now + Math.max(1, Math.round(dur * ctx.SUB));
       const base = { actor: opts.owner || null, target: holder.id, status: kind, source: opts.source || null };
-      const pot = () => opts.potency != null ? opts.potency : potencyMilli(owner, holder, opts.coefPm, kind);
+      const pot = () => opts.potency != null ? opts.potency : potencyMilli(owner, holder, opts.coefPm, kind, opts.via);
       if (kind === 'stun') {
         if (find(holder, 'stun').length) { ctx.emit('stun_ignored', { actor: holder.id, reason: 'already_pending' }); return { applied: false, reason: 'already_pending' }; }
         const e = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { expiresAt: null } });

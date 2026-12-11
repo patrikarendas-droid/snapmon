@@ -13,6 +13,45 @@
   else { root.PVE = root.PVE || {}; root.PVE.ops = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, dmg) {
   'use strict';
+  /* ---------- combatant-scoped modifiers (4C-A3, R11): namespaced, reusable, no object-specific code ----------
+     A modifier is { id (namespaced: '<family>.<package>.trait.<slug>', see src/pve/registry.js), hook, bp?, n?, units?, type?,
+     kinds?, resource?, when?: { condition: value, … } }. Hooks and their EXACT place in the pipeline (named order:
+     SOURCE modifiers → RECIPIENT modifiers → PROTECTION):
+       source  — outgoing_raw (additive outgoing bucket, conditional), out_mult (multiplier), crit_chance (+bp), crit_mult (+bp),
+                 penetration (+bp), status_potency_out (+bp on fresh damaging / listed statuses), duration (+units per kind),
+                 heal_done (+bp, conditional on the recipient), advance_mult (×bp on own active advances), recoil_mult (×bp),
+                 shield_absorption_given (×bp absorption of grants to OTHER teammates)
+       recipient — type_taken (×bp for a damage type), status_potency_in (×bp on fresh applications of listed kinds, never
+                 again on copies / transfers), heal_received (×bp, conditional), delay_taken (×bp), guard_mult (×bp of
+                 Guard), intercepted_mult (×bp on hits it intercepts)
+       protection — corrosion_consumption (replaces the ordinary Corrosion consumption), shield_consumption (×bp on shields
+                 held), resource_cap (+n), gauge_rate (+bp rate while `when` holds, e.g. Momentum > 0)
+     Conditions (`when`, all must hold, evaluated at the event: before impact for hits): target_marked, target_hunt,
+     target_target, target_exposed, target_controlled, target_below_half, target_shielded, self_below_half, self_shielded,
+     self_unshielded, self_corroded, self_not_hasted, resource_gt { name: n }, single_hit, type, via ('chosen'), to_others,
+     own_source, source_kind. The old ad-hoc actor `traits` keys (4B) map onto the same hooks unchanged. */
+  const HOOKS = ['outgoing_raw', 'out_mult', 'crit_chance', 'crit_mult', 'penetration', 'status_potency_out', 'duration', 'heal_done', 'advance_mult', 'recoil_mult',
+    'shield_absorption_given', 'type_taken', 'status_potency_in', 'heal_received', 'delay_taken', 'guard_mult', 'intercepted_mult', 'corrosion_consumption', 'shield_consumption', 'resource_cap', 'gauge_rate'];
+  const CONDS = ['target_marked', 'target_hunt', 'target_target', 'target_exposed', 'target_controlled', 'target_below_half', 'target_shielded', 'self_below_half', 'self_shielded', 'self_unshielded',
+    'self_corroded', 'self_not_hasted', 'resource_gt', 'single_hit', 'type', 'via', 'to_others', 'own_source', 'source_kind'];
+  function normalizeModifiers(spec) {
+    const out = [];
+    for (const m of spec.modifiers || []) {
+      if (!m || typeof m.id !== 'string' || !m.id.includes('.') || !HOOKS.includes(m.hook)) throw new Error(`modifier ${m && m.id}: needs a namespaced id and a hook (${HOOKS.join(', ')})`);
+      for (const k of Object.keys(m.when || {})) if (!CONDS.includes(k)) throw new Error(`modifier ${m.id}: unknown condition ${k}`);
+      if (m.bp != null && !Number.isSafeInteger(m.bp)) throw new Error(`modifier ${m.id}: bp must be an integer`);
+      out.push(Object.assign({}, m));
+    }
+    const t = spec.traits || {}; // 4B trait keys → the same hooks (identical behaviour)
+    if (t.corrosion_shield_bp) out.push({ id: 'trait.corrosion_shield_bp', hook: 'corrosion_consumption', bp: t.corrosion_shield_bp });
+    if (t.corrosion_out_bp) out.push({ id: 'trait.corrosion_out_bp', hook: 'out_mult', bp: t.corrosion_out_bp, when: { self_corroded: true, self_unshielded: true } });
+    if (t.guard_mult_bp) out.push({ id: 'trait.guard_mult_bp', hook: 'guard_mult', bp: t.guard_mult_bp });
+    if (t.crit_mult_bonus_bp) out.push({ id: 'trait.crit_mult_bonus_bp', hook: 'crit_mult', bp: t.crit_mult_bonus_bp });
+    if (t.delay_taken_bp) out.push({ id: 'trait.delay_taken_bp', hook: 'delay_taken', bp: t.delay_taken_bp });
+    for (const [type, bp] of Object.entries(t.incoming_type_bp || {})) out.push({ id: 'trait.incoming_type_bp.' + type, hook: 'type_taken', type, bp });
+    for (const [resource, n] of Object.entries(t.resource_cap || {})) out.push({ id: 'trait.resource_cap.' + resource, hook: 'resource_cap', resource, n });
+    return out;
+  }
   function install(ctx) {
     const { P, S, rng } = ctx, FX = () => ctx.effects;
     const id = a => (a && a.id) || a;
@@ -20,6 +59,24 @@
     const alliesOf = (a, self) => ctx.actors.filter(x => x.side === a.side && x.alive && (self || x !== a));
     const hpPct = a => a.hp * 1000000 / a.maxHp;
     const lowest = list => list.slice().sort((x, y) => hpPct(x) - hpPct(y) || x.order - y.order)[0] || null;
+    const CONTROL = ['stun', 'freeze', 'silence', 'taunt'];
+    // conditions of a modifier / an authored bonus, evaluated on the facts of THIS event (c: { self, target, type, singleHit, via, source, kind })
+    function holds(when, c) {
+      for (const [k, v] of Object.entries(when || {})) {
+        const t = c.target, me = c.self;
+        const r = k === 'target_marked' ? !!t && FX().marked(t) : k === 'target_hunt' ? !!t && FX().has(t, 'hunt') : k === 'target_target' ? !!t && FX().has(t, 'target')
+          : k === 'target_exposed' ? !!t && FX().has(t, 'exposure') : k === 'target_controlled' ? !!t && CONTROL.some(x => FX().has(t, x)) : k === 'target_below_half' ? !!t && t.hp * 2 < t.maxHp
+          : k === 'target_shielded' ? !!t && shieldTotal(t) > 0 : k === 'self_below_half' ? me.hp * 2 < me.maxHp : k === 'self_shielded' ? shieldTotal(me) > 0 : k === 'self_unshielded' ? shieldTotal(me) === 0
+          : k === 'self_corroded' ? FX().has(me, 'corrosion') : k === 'self_not_hasted' ? !FX().has(me, 'haste') : k === 'resource_gt' ? Object.entries(v).every(([n, x]) => me.res[n] > x)
+          : k === 'single_hit' ? !!c.singleHit : k === 'type' ? c.type === v : k === 'via' ? c.via === v : k === 'to_others' ? !!t && t !== me : k === 'own_source' ? c.source === me.id : k === 'source_kind' ? c.kind === v : false;
+        if (k === 'resource_gt' || k === 'type' || k === 'via' || k === 'source_kind') { if (!r) return false; } else if (r !== v) return false;
+      }
+      return true;
+    }
+    const mods = (a, hook, c) => (a && a.mods ? a.mods.filter(m => m.hook === hook && holds(m.when, Object.assign({ self: a }, c || {}))) : []);
+    const addBp = (a, hook, c) => mods(a, hook, c).reduce((x, m) => x + m.bp, 0);
+    const multBps = (a, hook, c) => mods(a, hook, c).map(m => m.bp);
+    const authored = (list, c) => (list || []).filter(b => holds(b.when, c)).reduce((x, b) => x + (b.bp || 0), 0); // authored conditional bonuses on a hit / heal
 
     /* ---------- stat modifiers: the ONE source used by attacks and by the lab's effective-stat display (D-052) ---------- */
     function statMods(a) {
@@ -40,14 +97,25 @@
     /* ---------- protection ---------- */
     const shieldTotal = a => a.shields.reduce((s, g) => s + g.points, 0);
     const shieldCap = a => Math.floor(a.maxHp * P.protection.shield_cap_hp_bp / 10000);
-    function consumptionBp(a) { // Corrosion raises shield-point consumption (a primary-identity trait value may replace it, D-014; set via actor traits)
-      return FX().has(a, 'corrosion') ? (a.traits.corrosion_shield_bp || P.buffs.corrosion_shield_mult_bp) : 10000;
+    // shield-point consumption of a holder as exact factors (bp): Corrosion (a primary-identity value REPLACES the ordinary
+    // one, D-014 / R12), then the holder's shield_consumption modifiers (Structural Integrity), then a per-hit factor
+    // (Seismic Strike). The grant's own absorption efficiency divides it (absorb). No ratio is rounded (Q9).
+    function consumptionBps(a, extraBp) {
+      const out = [];
+      if (FX().has(a, 'corrosion')) { const r = mods(a, 'corrosion_consumption'); out.push(r.length ? r[r.length - 1].bp : P.buffs.corrosion_shield_mult_bp); }
+      out.push(...multBps(a, 'shield_consumption'));
+      if (extraBp) out.push(extraBp);
+      return out;
     }
     function shieldGain(ownerId, target, points, info) {
       if (!target.alive || points <= 0) return { actual: 0, overflow: 0 };
       const room = Math.max(0, shieldCap(target) - shieldTotal(target)), actual = Math.min(room, points), overflow = points - actual;
       if (actual > 0) {
-        const g = { gid: 'G' + (++S.shieldSeq), n: S.shieldSeq, owner: ownerId, points: actual, effBp: (info && info.effBp) || 10000, expiresAt: S.now + P.protection.shield_lifetime * ctx.SUB };
+        // absorption efficiency of THIS grant (bp): an explicit fixture value, times the grantor's shield_absorption_given
+        // modifiers for grants to other teammates (Made for a Purpose +30 % = 13000, Q9) — exact, kept per grant
+        const giver = ctx.byId[ownerId], effs = [(info && info.effBp) || 10000].concat(giver ? multBps(giver, 'shield_absorption_given', { target }) : []);
+        const eff = effs.filter(x => x !== 10000), effBp = eff.length === 0 ? 10000 : eff.length === 1 ? eff[0] : eff; // one factor, or the exact list of factors
+        const g = { gid: 'G' + (++S.shieldSeq), n: S.shieldSeq, owner: ownerId, points: actual, effBp, expiresAt: S.now + P.protection.shield_lifetime * ctx.SUB };
         target.shields.push(g);
         ctx.push({ t: g.expiresAt, phase: 1, order: g.n, kind: 'shield_expire', actor: null, holder: target.id, gid: g.gid });
         target.stats.shieldGained += actual;
@@ -61,15 +129,17 @@
       ctx.emit('shield_expire', { actor: g.owner, target: a.id, gid, points: g.points }); // expiry is not a break
     }
     // absorb `amount` damage with the oldest grants first; returns { left, absorbed, grants }
-    function absorb(target, amount, attackerId) {
+    function absorb(target, amount, attackerId, extraConsBp) {
       if (!target.shields.length || amount <= 0) return { left: amount, absorbed: 0 };
-      const cons = consumptionBp(target); let left = amount; const grants = [], broken = [];
+      const cons = consumptionBps(target, extraConsBp); let left = amount; const grants = [], broken = [];
       for (const g of target.shields) {
         if (left <= 0) break;
-        const effCons = Math.max(1, Math.round(cons * 10000 / g.effBp)); // per-grant efficiency (e.g. 11500 → consumption / 1.15)
-        const capacity = Math.floor(g.points * 10000 / effCons);
+        // exact consumption per absorbed point: Π cons / 10000^n ÷ (efficiency / 10000); efficiency may be a list of factors
+        const effs = Array.isArray(g.effBp) ? g.effBp : [g.effBp];
+        let rn = 1n, rd = 1n; for (const c of cons) { rn *= BigInt(c); rd *= 10000n; } for (const e of effs) { rn *= 10000n; rd *= BigInt(e); }
+        const capacity = Number(BigInt(g.points) * rd / rn);
         let block, used;
-        if (left >= capacity) { block = capacity; used = g.points; broken.push(g); } else { block = left; used = core.ceilDiv(block * effCons, 10000); }
+        if (left >= capacity) { block = capacity; used = g.points; broken.push(g); } else { block = left; used = Number((BigInt(block) * rn + rd - 1n) / rd); }
         g.points -= used; left -= block; grants.push({ gid: g.gid, owner: g.owner, absorbed: block, consumed: used });
         if (g.points <= 0 && !broken.includes(g)) broken.push(g); // a partial absorption that uses the last point (efficiency > 100 %) is a break too
       }
@@ -85,6 +155,7 @@
     /* ---------- damage application (after mitigation) ---------- */
     function applyDamage(source, target, amount, f) {
       if (!target.alive) return { actual: 0 };
+      target.hist.taken = f.type; // history (4C-A3): the type of the last damage packet that reached this combatant, Barrier-blocked included (Adapt)
       f = Object.assign({}, f, { marked: FX().marked(target) }); // event-time mark state (e.g. lifesteal on marked targets, even on a killing blow)
       let left = amount;
       if (f.direct) { // Barrier: one charge prevents the whole eligible direct hit (before Shield; no absorb event)
@@ -95,7 +166,7 @@
           return { actual: 0, blocked: true };
         }
       }
-      const ab = absorb(target, left, id(source)); left = ab.left;
+      const ab = absorb(target, left, id(source), f.consumption_bp); left = ab.left; delete f.consumption_bp;
       const actual = Math.min(target.hp, left);
       if (actual > 0) {
         target.hp -= actual; target.stats.damageTaken += actual; if (source && ctx.byId[id(source)]) ctx.byId[id(source)].stats.damageDealt += actual;
@@ -114,13 +185,13 @@
     }
     function typeMults(target, type) {
       const out = []; const r = FX().strongest(target, 'resist', type); if (r) out.push(10000 - r);
-      if (target.traits.incoming_type_bp && target.traits.incoming_type_bp[type]) out.push(target.traits.incoming_type_bp[type]);
+      out.push(...mods(target, 'type_taken').filter(m => m.type === type).map(m => m.bp)); // primary weakness (R12) / 4B trait key
       return out;
     }
     function incomingMults(target, direct) {
       const out = Object.keys(target.incomingMods).sort().map(k => target.incomingMods[k]);
       const v = FX().strongest(target, 'vulnerability'); if (v) out.push(10000 + v);
-      if (direct) { const g = FX().strongest(target, 'guard'); if (g) out.push(Math.max(0, 10000 - Math.round(g * (target.traits.guard_mult_bp || 10000) / 10000))); }
+      if (direct) { const g = FX().strongest(target, 'guard'); if (g) out.push(Math.max(0, 10000 - Math.round(g * multBps(target, 'guard_mult').reduce((x, m) => x * m / 10000, 10000) / 10000))); }
       return out;
     }
     // non-direct packet: DoT tick, pulse, splash, reflection, recoil, detonation
@@ -137,17 +208,21 @@
     function heal(sourceId, target, rawMilli, info) {
       if (!target.alive || rawMilli <= 0) return { actual: 0, excess: 0 };
       const src = ctx.byId[sourceId], doneBp = src ? Object.keys(src.healDoneMods || {}).sort().map(k => src.healDoneMods[k]) : [];
+      const kind = info && info.kind || (info && info.status) || null, cIn = { target, source: sourceId, kind };
+      if (src) { const d = addBp(src, 'heal_done', cIn) + authored(info && info.bonus, Object.assign({ self: src }, cIn)); if (d) doneBp.push(d); } // source (Rich Soil, Restful Presence; authored bonuses)
       const recv = []; const dec = FX().find(target, 'decay')[0]; if (dec) recv.push(dec.bp);
+      recv.push(...multBps(target, 'heal_received', { source: sourceId, kind })); // recipient (Deep Roots: own Regen; Living Response: own lifesteal)
       const vBp = info && info.vary ? varianceBp('heal') : null; // rolled before the cap: overheal accounting uses the rolled amount
       const amount = dmg.healAmount({ rawMilli, varianceBp: vBp || 10000, doneBp, receivedBp: recv }).amount;
       const actual = Math.min(target.maxHp - target.hp, amount), excess = amount - actual;
       target.hp += actual; target.stats.healed += actual; target.stats.overheal += excess; if (src) src.stats.healingDone += actual;
-      const inf = Object.assign({}, info || {}, vBp != null ? { raw_milli: rawMilli, variance_bp: vBp } : {}); delete inf.vary;
+      const inf = Object.assign({}, info || {}, vBp != null ? { raw_milli: rawMilli, variance_bp: vBp } : {}); delete inf.vary; delete inf.bonus;
       if (actual > 0) ctx.emit('heal', Object.assign({ actor: sourceId, target: target.id, amount, actual, excess, hp: target.hp }, inf));
       if (excess > 0) ctx.emit('overheal', Object.assign({ actor: sourceId, target: target.id, excess }, inf)); // explicit even at full HP
       return { actual, excess };
     }
     /* ---------- direct attack (one attack action → one attempt, one packet per successful hit) ---------- */
+    const env0 = opts => (opts && opts.env) || {};
     function attack(a, targets, hits, opts) {
       const attackId = 'K' + (++S.attackSeq);
       a.stats.attacks++;
@@ -156,27 +231,38 @@
       for (const tid of targets) hits.forEach((h, hi) => {
         let t = ctx.byId[tid];
         if (!t.alive) { ctx.emit('effect_skipped', { actor: a.id, target: tid, attack: attackId, hit: hi, reason: 'target_defeated' }); return; }
+        let intercepted = false;
         if (targets.length === 1) { // interception: one eligible direct single-target hit, once per hit, stable order
           const ic = FX().find(t, 'interception').find(e => e.charges > 0 && e.data && ctx.byId[e.data.protector] && ctx.byId[e.data.protector].alive && e.data.protector !== a.id && e.data.protector !== t.id);
-          if (ic) { ic.charges--; ctx.emit('intercept', { actor: ic.data.protector, target: t.id, attacker: a.id, attack: attackId, hit: hi }); if (ic.charges <= 0) FX().remove(ic, 'consume'); t = ctx.byId[ic.data.protector]; }
+          if (ic) { ic.charges--; ctx.emit('intercept', { actor: ic.data.protector, target: t.id, attacker: a.id, attack: attackId, hit: hi }); if (ic.charges <= 0) FX().remove(ic, 'consume'); t = ctx.byId[ic.data.protector]; intercepted = true; }
         }
         const ma = statMods(a), mt = statMods(t), acc = ma.accuracyBp, eva = mt.evasionBp;
-        const chance = dmg.hitChanceBp(acc, eva, P.hit.min_hit_bp, P.hit.max_hit_bp);
+        // the facts of this hit BEFORE impact (marks, shield, HP) for every conditional bonus and modifier (4C-A3)
+        const c = { self: a, target: t, type: h.type, singleHit: targets.length === 1 && hits.length === 1, via: opts.source || 'chosen' };
+        const chance = h.reliable ? 10000 : dmg.hitChanceBp(acc, eva, P.hit.min_hit_bp, P.hit.max_hit_bp); // reliable: cannot miss, no draw (Trick Shot)
         if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', { actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }); return; }
-        const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0));
+        const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0) + authored(h.critBonus, c) + addBp(a, 'crit_chance', c));
         a.stats.hits++; if (crit) a.stats.crits++;
         // one roll per successful hit and target (D-064), before Barrier / Shield / HP; mixed type components of the hit share it
-        const vBp = (h.coefPm > 0 || FX().find(a, 'empowerment').length) ? varianceBp('damage') : 10000;
+        const units = h.perUnit ? Math.min(env0(opts).spent || 0, h.perUnit.max == null ? Infinity : h.perUnit.max) : 0, coefA = (h.coefPm || 0) + (h.perUnit ? h.perUnit.coef_pm * units : 0);
+        const vBp = (coefA > 0 || h.defPm > 0 || FX().find(a, 'empowerment').length) ? varianceBp('damage') : 10000; // exact-only packets never roll
         ctx.emit('hit', { actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance, variance_bp: vBp });
         if (crit) ctx.emit('critical_hit', { actor: a.id, target: t.id, attack: attackId, hit: hi });
-        const comps = [{ coefPm: h.coefPm, stat: h.stat === 'defense' ? a.def : a.atk, statBp: h.stat === 'defense' ? ma.defenseBp : ma.attackBp, typeBp: typeMults(t, h.type) }];
+        const comps = [{ coefPm: coefA, stat: h.stat === 'defense' ? a.def : a.atk, statBp: h.stat === 'defense' ? ma.defenseBp : ma.attackBp, typeBp: typeMults(t, h.type) }];
+        if (h.defPm) comps.push({ coefPm: h.defPm, stat: a.def, statBp: ma.defenseBp, typeBp: typeMults(t, h.type) }); // Defense-scaled component (Impact 0.5D, Seismic Strike 1.0D)
+        // exact derived components (no variance): a share of the attacker's current shield (Improvised Strike) or of a resolved
+        // amount carried in the action's environment (Survival Surge: 50 % of the actual heal), in whole milli (floor)
+        const exact = (h.flat || []).map(x => ({ rawMilli: Math.floor((x.from === 'shield' ? shieldTotal(a) : (env0(opts)[x.from] || 0)) * 1000 * x.bp / 10000), typeBp: typeMults(t, h.type) })).filter(x => x.rawMilli > 0);
         const emp = !empowered && FX().find(a, 'empowerment')[0];
         if (emp) { empowered = true; const et = emp.type || h.type; comps.push({ coefPm: emp.bp, stat: a.atk, statBp: ma.attackBp, typeBp: typeMults(t, et) }); FX().remove(emp, 'consume'); }
-        const outMult = []; if (a.traits.corrosion_out_bp && FX().has(a, 'corrosion') && !a.shields.length) outMult.push(a.traits.corrosion_out_bp);
-        const q = dmg.directPacket({ components: comps, outgoingBp: Object.keys(a.outgoingMods).sort().map(k => a.outgoingMods[k]), outMultBp: outMult,
-          critMultBp: crit ? P.hit.crit_mult_bp + (a.traits.crit_mult_bonus_bp || 0) : 10000, varianceBp: vBp, incomingBp: incomingMults(t, true),
-          defense: t.def, defBp: mt.defenseBp, defenseConstant: P.damage.defense_constant, penetrationBp: [h.penBp || 0], minPositive: P.damage.min_positive_damage });
-        const r = applyDamage(a, t, q.amount, { type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp, variance_bp: vBp });
+        const outMult = multBps(a, 'out_mult', c); // e.g. a primary weakness while Corroded and unshielded (R12)
+        const raw = authored(h.bonus, c) + addBp(a, 'outgoing_raw', c); // authored conditional raw bonuses (+25 % vs marked) and source raw modifiers: additive outgoing bucket
+        const incoming = incomingMults(t, true); if (intercepted) incoming.push(...multBps(t, 'intercepted_mult', c)); // True Protector: before its own mitigation
+        const q = dmg.directPacket({ components: comps, exact, outgoingBp: Object.keys(a.outgoingMods).sort().map(k => a.outgoingMods[k]).concat(raw ? [raw] : []), outMultBp: outMult,
+          critMultBp: crit ? P.hit.crit_mult_bp + addBp(a, 'crit_mult', c) : 10000, varianceBp: vBp, incomingBp: incoming,
+          defense: t.def, defBp: mt.defenseBp, defenseConstant: P.damage.defense_constant, penetrationBp: [(h.penBp || 0) + authored(h.penBonus, c) + addBp(a, 'penetration', c)], minPositive: P.damage.min_positive_damage });
+        t.hist.landed = [t.hist.landed[1], h.type]; // history (4C-A3): primary types of the last two landed direct hits on t (Rapid Adjustment)
+        const r = applyDamage(a, t, q.amount, Object.assign({ type: h.type, direct: true, attack: attackId, hit: hi, crit, source: opts.called ? 'called' : opts.source || 'chosen', raw_milli: q.rawMilli, pen_bp: q.penBp, variance_bp: vBp }, h.consumptionBp ? { consumption_bp: h.consumptionBp } : {}));
         if (opts.onHit && t.alive) runOps(opts.onHit, Object.assign({}, opts.env, { target: t, hitResult: r }));
       });
       return attackId;
@@ -204,6 +290,7 @@
     }
     // one attack hit's Attack coefficient: the same rule as actions.hitCoefPm (basic → profile; explicit coef_pm; magnitude key)
     const hitCoef = h => h.basic ? P.basic_attack.coef_pm : h.coef_pm != null ? h.coef_pm : P.magnitudes_pm[h.magnitude];
+    const perUnitCoef = (o, env) => o.per_unit ? o.per_unit.coef_pm * Math.min(env.spent || 0, o.per_unit.max == null ? Infinity : o.per_unit.max) : 0; // per gross unit spent (R10)
     const coefOf = o => { const c = o.coef_pm != null ? o.coef_pm : P.magnitudes_pm[o.magnitude] != null ? P.magnitudes_pm[o.magnitude] : P.lab.magnitudes_pm[o.magnitude]; if (!Number.isSafeInteger(c)) throw new Error('unknown magnitude ' + o.magnitude); return c; };
     // the effect instances a staged choice selected for status requirement `req` (still live and on the chosen holder)
     const chosenFx = (env, req) => ((env.choice && env.choice.status) || []).filter(x => x.req === req).map(x => FX().byIid(x.iid)).filter(e => e && !e.removed && ctx.byId[e.holder].alive);
@@ -216,16 +303,17 @@
         if (o.effect && !(env.choice && (env.choice.effects || []).includes(o.effect))) continue;
         const to = () => select(o.to, env).filter(x => x && x.alive);
         switch (o.op) {
-          case 'attack': attack(a, o.to ? to().map(id) : (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
+          case 'attack': attack(a, o.to ? to().map(id) : (env.targets || []).map(id), o.hits.map(h => ({ coefPm: hitCoef(h), type: h.basic ? P.basic_attack.damage_type : h.type, stat: h.stat, penBp: h.pen_bp, critBonusBp: h.crit_bonus_bp,
+            defPm: h.def_pm, perUnit: h.per_unit, flat: h.flat, bonus: h.bonus, penBonus: h.pen_bonus, critBonus: h.crit_bonus, reliable: !!h.reliable, consumptionBp: h.consumption_bp })), { action: env.action, called: env.called, source: env.source, onHit: o.on_hit, env }); break;
           // variance (D-064): coefficient damage / recoil / heal roll; amounts taken from a resolved event field never roll
           case 'damage': for (const t of to()) statusDamage(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: o.source || 'splash', vary: !o.field }); break;
-          case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), o.type || 'physical', { source: 'recoil', vary: true }); break;
-          case 'heal': for (const t of to()) heal(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]), { source: o.source || env.source || 'chosen', vary: !o.field }); break;
+          case 'recoil': statusDamage(a.id, a, dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')].concat(multBps(a, 'recoil_mult', { target: a }))), o.type || 'physical', { source: 'recoil', vary: true }); break;
+          case 'heal': for (const t of to()) { const r = heal(a.id, t, o.field ? fromEv(o, env) * 1000 : dmg.rawMilli(coefOf(o) + perUnitCoef(o, env), a.atk, [10000 + FX().strongest(a, 'strength')]), Object.assign({ source: o.source || env.source || 'chosen', vary: !o.field }, o.bonus ? { bonus: o.bonus } : {}, o.kind ? { kind: o.kind } : {})); if (o.save_as) env[o.save_as] = (env[o.save_as] || 0) + r.actual; } break;
           // D-068 (owner, 2026-12-10): a percentage of MISSING HP is exact — no variance roll, no draw (normal modifiers / cap / rounding)
-          case 'heal_missing': for (const t of to()) heal(a.id, t, Math.floor((t.maxHp - t.hp) * o.bp / 10000) * 1000, { source: env.source || 'chosen' }); break;
-          case 'shield': for (const t of to()) shieldGain(a.id, t, o.field ? fromEv(o, env) : Math.round(dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]) / 1000), { source: env.source }); break;
+          case 'heal_missing': for (const t of to()) { const r = heal(a.id, t, Math.floor((t.maxHp - t.hp) * o.bp / 10000) * 1000, { source: env.source || 'chosen' }); if (o.save_as) env[o.save_as] = (env[o.save_as] || 0) + r.actual; } break; // save_as: the ACTUAL heal for a later exact component (Survival Surge)
+          case 'shield': for (const t of to()) shieldGain(a.id, t, o.field ? fromEv(o, env) : Math.round(dmg.rawMilli(coefOf(o) + perUnitCoef(o, env), a.atk, [10000 + FX().strongest(a, 'strength')]) / 1000), { source: env.source }); break;
           case 'barrier': for (const t of to()) FX().apply(t, 'barrier', { owner: a.id, source: env.action, charges: o.charges || 1 }); break;
-          case 'status': for (const t of to()) FX().apply(t, o.kind, { owner: a.id, source: env.action || env.source, coefPm: o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : (P.statuses[o.kind] && P.statuses[o.kind].coef_pm), stacks: o.stacks, duration: o.duration, bp: o.bp, type: o.type, charges: o.charges, pulses: o.pulses, data: o.kind === 'interception' ? { protector: a.id } : o.kind === 'taunt' ? { taunter: a.id } : o.data }); break;
+          case 'status': for (const t of to()) FX().apply(t, o.kind, { owner: a.id, source: env.action || env.source, coefPm: o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : (P.statuses[o.kind] && P.statuses[o.kind].coef_pm), stacks: o.stacks, duration: o.duration, bp: o.bp, type: o.type, charges: o.charges, pulses: o.pulses, via: env.source || null, data: o.kind === 'interception' ? { protector: a.id } : o.kind === 'taunt' ? { taunter: a.id } : o.data }); break;
           case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1); break;
           case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1); break;
           case 'extend': for (const t of to()) for (const e of FX().find(t, o.kind)) FX().extend(e, o.units || P.statuses.extend_duration); break;
@@ -247,7 +335,7 @@
           case 'spend': if (o.chosen) { const r = env.choice && env.choice.resource; env.spent = r ? spendResource(a, r.name, r.n) : 0; break; } env.spent = spendResource(a, o.name, o.up_to); break;
           case 'energy': for (const t of to()) ctx.gainEnergy(t, o.from_spent ? env.spent || 0 : o.gain, o.why || 'effect'); break;
           case 'energy_transfer': for (const t of to()) { const n = Math.min(o.n, a.energy, ctx.P.energy.max - t.energy); if (n > 0) { a.energy -= n; t.energy += n; ctx.emit('energy_transfer', { actor: a.id, target: t.id, amount: n }); } } break;
-          case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta, a.id); break;
+          case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta > 0 && env.source === 'chosen' ? o.delta * multBps(a, 'advance_mult', { target: t }).reduce((x, m) => x * m / 10000, 1) : o.delta, a.id); break; // Weightless: own active advances
           case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env); break;
           case 'extra_turn': for (const t of to()) ctx.chain.enqueueExtraTurn(t, env); break;
           default: throw new Error('unknown op ' + o.op);
@@ -255,24 +343,32 @@
       }
     }
     /* ---------- resources (spec §4.4: 0..cap, overflow lost, events for positive change only) ---------- */
-    const resCap = (a, name) => P.resources.cap + ((a.traits.resource_cap || {})[name] || 0);
+    const resCap = (a, name) => P.resources.cap + mods(a, 'resource_cap').filter(m => m.resource === name).reduce((x, m) => x + m.n, 0);
+    // resource-keyed gauge rate (Acceleration +30 % while Momentum > 0, R12): re-evaluated whenever the actor's resources
+    // change; a rate_change event only when the modifier switches (combatants without such modifiers are untouched)
+    function refreshResourceRate(a) {
+      for (const m of a.mods.filter(x => x.hook === 'gauge_rate')) {
+        const on = holds(m.when, { self: a }), key = 'mod:' + m.id, cur = a.rateMods[key];
+        if (on && cur !== m.bp) ctx.hooks.setRateMod(a.id, key, m.bp); else if (!on && cur != null) ctx.hooks.setRateMod(a.id, key, null);
+      }
+    }
     function gainResource(a, name, n, by) {
       if (!P.resources.names.includes(name)) throw new Error('unknown resource ' + name);
       const got = Math.max(0, Math.min(resCap(a, name) - a.res[name], n)); a.stats.resourceOverflow += n - got;
-      if (got > 0) { a.res[name] += got; ctx.emit('resource_gain', { actor: by || a.id, target: a.id, resource: name, amount: got, overflow: n - got, value: a.res[name] }); }
+      if (got > 0) { a.res[name] += got; ctx.emit('resource_gain', { actor: by || a.id, target: a.id, resource: name, amount: got, overflow: n - got, value: a.res[name] }); refreshResourceRate(a); }
       return got;
     }
     function spendResource(a, name, upTo) {
       const n = Math.min(a.res[name], upTo == null ? P.resources.default_spend : upTo === 'all' ? a.res[name] : upTo);
-      if (n > 0) { a.res[name] -= n; ctx.emit('resource_spend', { actor: a.id, target: a.id, resource: name, amount: n, value: a.res[name] }); }
+      if (n > 0) { a.res[name] -= n; ctx.emit('resource_spend', { actor: a.id, target: a.id, resource: name, amount: n, value: a.res[name] }); refreshResourceRate(a); }
       return n;
     }
     function transferResource(from, to, name, n) {
       const moved = Math.max(0, Math.min(n, from.res[name], resCap(to, name) - to.res[name]));
-      if (moved > 0) { from.res[name] -= moved; to.res[name] += moved; ctx.emit('resource_transfer', { actor: from.id, target: to.id, resource: name, amount: moved }); }
+      if (moved > 0) { from.res[name] -= moved; to.res[name] += moved; ctx.emit('resource_transfer', { actor: from.id, target: to.id, resource: name, amount: moved }); refreshResourceRate(from); refreshResourceRate(to); }
       return moved;
     }
-    return { statMods, attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
+    return { holds, mods, addBp, multBps, refreshResourceRate, statMods, attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
   }
-  return { install };
+  return { install, normalizeModifiers, HOOKS, CONDS };
 });

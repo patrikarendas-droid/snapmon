@@ -51,7 +51,10 @@ ok(!/copyDir\([^)]*['"]content['"]/.test(bw) && !/content\/pve/.test(bw), 'APK p
   // 4C-A1 (D-082): the family / group registry exists as METADATA only (src/pve/registry.js + generated registry-data.js);
   // no battle module loads it, no other engine file names a family, and there is still no PvE identity lookup (Phase 6)
   const REGF = ['registry.js', 'registry-data.js'], other = pveFiles.filter(f => !REGF.includes(f));
-  ok(!other.some(f => /^defs|registry|famil/i.test(f)) && !other.some(f => /organic|botanical|elemental|mechanical|electronics|artifact/i.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'apart from the 4C registry metadata, no engine file defines families / groups and there is no PvE identity lookup yet (Phase 6)');
+  // profile-p0.js is the generated NUMERIC copy of content/pve/profiles/p0.json (tests/combat-lab.js checks it byte for byte);
+  // since p0@0.5.0 its R12 trait values are keyed by identity name (data, not an identity lookup) — code files stay checked
+  const code = other.filter(f => f !== 'profile-p0.js');
+  ok(!other.some(f => /^defs|registry|famil/i.test(f)) && !code.some(f => /organic|botanical|elemental|mechanical|electronics|artifact/i.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'apart from the 4C registry metadata, no engine file defines families / groups and there is no PvE identity lookup yet (Phase 6)');
   ok(!other.some(f => /require\(['"]\.\/registry|req\(['"]registry|REGISTRY_4C|PVE\.registry\b/.test(fs.readFileSync(path.join(ROOT, 'src/pve', f), 'utf8'))), 'no battle module loads the 4C registry metadata (nothing in it is executable before 4C-B)'); }
 
 console.log(errors.length ? `\n${errors.length} PvE identity check(s) FAILED` : '\nall PvE identity checks passed');

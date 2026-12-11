@@ -40,6 +40,8 @@
     const errs = [];
     if (!p || typeof p.id !== 'string' || typeof p.version !== 'string') errs.push('id/version missing');
     for (const k of INT_PATHS) { const v = get(p, k); if (!Number.isSafeInteger(v)) errs.push(`${k} must be an integer (got ${v})`); }
+    // the primary-identity trait values (p0@0.5.0, R12): every entry an integer (names are identity data, mapped in src/pve/registry.js)
+    if (p.traits != null) { if (typeof p.traits !== 'object' || Array.isArray(p.traits)) errs.push('traits must be an object'); else for (const [k, v] of Object.entries(p.traits)) if (!Number.isSafeInteger(v)) errs.push(`traits.${k} must be an integer (got ${v})`); }
     if (!errs.length) {
       if (p.stats.speed < 1 || p.stats.hp < 1) errs.push('stats.speed and stats.hp must be ≥ 1');
       if (p.energy.start < 0 || p.energy.start > p.energy.max) errs.push('energy.start must be within [0, max]');

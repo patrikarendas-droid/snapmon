@@ -41,17 +41,30 @@
    * Direct-hit packet. q: { components:[{coefPm, stat, statBp?, typeBp?:[]}], outgoingBp?:[], outMultBp?:[], critMultBp?,
    *   incomingBp?:[], defense, defBp?, defenseConstant, penetrationBp?:[], minPositive? }
    */
+  // q.exact (4C-A3): EXACT derived raw components [{ rawMilli, typeBp?:[] }] — amounts taken from resolved events or stored
+  // budgets (Survival Surge's 50 % of the actual heal, Improvised Strike's 15 % of the current shield, a consumed status
+  // budget). They join the same packet and take every multiplier EXCEPT the variance roll (D-064: never a second roll on
+  // a resolved / derived amount); the coefficient components roll once as before. With no exact components the formula is
+  // unchanged.
   function directPacket(q) {
     const c = componentsSum(q.components);
     const out = (q.outgoingBp || []).reduce((s, x) => s + x, 0);
     const pen = Math.min(10000, Math.max(0, (q.penetrationBp || []).reduce((s, x) => s + x, 0)));
     const K = B(q.defenseConstant), defBp = B(q.defBp == null ? 10000 : q.defBp);
-    let num = c.num * B(Math.max(0, 10000 + out)) * prod(q.outMultBp, 1n) * B(q.critMultBp || 10000) * B(q.varianceBp || 10000) * prod(q.incomingBp, 1n) * K * 100000000n;
-    let den = c.den * 10000n * pow((q.outMultBp || []).length) * 10000n * 10000n * pow((q.incomingBp || []).length) * (K * 100000000n + B(q.defense) * defBp * B(10000 - pen));
+    // raw = fresh × variance + exact, as one exact fraction (exact parts on the same denominator, one unit of variance = 10000)
+    let rawNum = c.num * B(q.varianceBp || 10000), rawDen = c.den * 10000n;
+    for (const x of q.exact || []) {
+      const t = (x.typeBp || []).length, xn = B(x.rawMilli) * prod(x.typeBp, 1n), xd = 1000n * pow(t);
+      rawNum = rawNum * xd + xn * rawDen; rawDen = rawDen * xd;
+    }
+    let num = rawNum * B(Math.max(0, 10000 + out)) * prod(q.outMultBp, 1n) * B(q.critMultBp || 10000) * prod(q.incomingBp, 1n) * K * 100000000n;
+    let den = rawDen * 10000n * pow((q.outMultBp || []).length) * 10000n * pow((q.incomingBp || []).length) * (K * 100000000n + B(q.defense) * defBp * B(10000 - pen));
     let amount = Number(roundHalfUp(num, den));
-    const positive = c.num > 0n && 10000 + out > 0 && (q.outMultBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0);
+    const exactPos = (q.exact || []).some(x => x.rawMilli > 0);
+    const positive = (c.num > 0n || exactPos) && 10000 + out > 0 && (q.outMultBp || []).every(m => m > 0) && (q.incomingBp || []).every(m => m > 0);
     if (positive && amount < (q.minPositive || 0)) amount = q.minPositive;
-    return { amount, rawMilli: Number(c.num * 1000n / c.den), penBp: pen };
+    const exactMilli = (q.exact || []).reduce((s, x) => s + x.rawMilli, 0);
+    return { amount, rawMilli: Number(c.num * 1000n / c.den) + exactMilli, penBp: pen };
   }
   // status / non-direct packet from a raw amount in 1/1000 damage units
   function statusPacket(q) {

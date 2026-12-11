@@ -22,7 +22,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.14.0-4C';
+  const ENGINE_VERSION = '0.15.0-4C';
   // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority); -3 = 0.8.0 … 0.13.0
   // (decisions { action, targets }); -4 = 0.14.0 (4C-A2: a decision may carry a staged choice { action, choice })
   const REPLAY_FORMAT = 'snapmon-pve-replay-4';
@@ -171,7 +171,7 @@
       actors.push({ id: side + (i + 1), side, order: actors.length, name: spec.name || side + (i + 1),
         maxHp: st.hp, hp: spec.hp != null ? spec.hp : st.hp, atk: st.attack, def: st.defense, spd: st.speed,
         energy: spec.energy != null ? spec.energy : P.energy.start, alive: true,
-        actions: acts.map(a => actions.resolve(REG[a], P)), passiveDefs: pdefs, flags, traits: Object.assign({}, spec.traits || {}),
+        actions: acts.map(a => actions.resolve(REG[a], P)), passiveDefs: pdefs, flags, traits: Object.assign({}, spec.traits || {}), mods: opsMod.normalizeModifiers(spec), hist: { taken: null, landed: [null, null] },
         gauge: 0, gaugeAt: 0, rateMods: {}, frozen: false, labPaused: false, frozenFx: false, pausedUntil: null, ver: 0,
         incomingMods: {}, outgoingMods: {}, healDoneMods: {}, evasionBp: P.hit.evasion_bp, accuracyBp: P.hit.accuracy_bp, critChanceBp: P.hit.crit_chance_bp,
         cooldowns: {}, effects: [], shields: [], res: Object.fromEntries(P.resources.names.map(n => [n, (spec.resources || {})[n] || 0])), ctrl: {},
@@ -275,7 +275,7 @@
       shiftGauge(id, deltaGauge, by) {
         const a = byId[id]; if (!a.alive) return;
         if (deltaGauge < 0 && ctx.effects.has(a, 'gauge_lock')) { emit('gauge_shift_blocked', { actor: by || null, target: id, reason: 'gauge_lock' }); return; }
-        if (deltaGauge < 0 && a.traits.delay_taken_bp) deltaGauge = deltaGauge * a.traits.delay_taken_bp / 10000;
+        if (deltaGauge < 0) for (const bp of ctx.ops.multBps(a, 'delay_taken')) deltaGauge = deltaGauge * bp / 10000; // Elastic Recovery / 4B trait key
         integrate(a); const before = a.gauge; a.gauge = Math.max(0, Math.min(THRESHOLD, a.gauge + Math.round(deltaGauge * GAUGE_SCALE))); schedule(a);
         emit('gauge_shift', { actor: by || null, target: id, before, after: a.gauge });
       },
@@ -598,6 +598,7 @@
 
     // initial schedule: everyone starts at gauge 0; global recovery at t = interval; lab events (scheduler-hook fixtures)
     for (const a of actors) schedule(a);
+    for (const a of actors) if (a.mods.some(m => m.hook === 'gauge_rate')) ctx.ops.refreshResourceRate(a); // resource-keyed rate at start (4C-A3)
     push({ t: P.time.recovery_interval * SUB, phase: PHASE.TIMER, order: -1, kind: 'recovery' });
     (scenario.labEvents || []).forEach((e, i) => {
       const at = Math.round(e.at * SUB);

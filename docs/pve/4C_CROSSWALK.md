@@ -10,7 +10,7 @@ implements and tests it (`implemented`).
 **Readiness:** R 48 · E 102 · N 14 · U 2 (R = existing ops suffice · E = extension of an
 existing primitive · N = new mechanic · U = open design item for the 4C-A checkpoint: `elemental.volatile.detonation`, `electronics.conductive.chain_signal`).
 **Primitives** B1…B15 refer to §3 of the archived review (`docs/pve/sources/Claude_Phase_4C_Independent_Review_2026-12-11.md`).
-Access shows the P0 Energy cost and cooldown (`p0@0.4.0`). Test ids: `T4C:<id>:pos|noop|boundary` (written with 4C-B).
+Access shows the P0 Energy cost and cooldown (`p0@0.5.0`). Test ids: `T4C:<id>:pos|noop|boundary` (written with 4C-B).
 Specializations (30, Phase 4D, deferred references only): Predatory, Metabolic, Symbiotic, Relentless, Instinctive, Regenerative, Rotten, Symbiotic Growth, Proliferating, Flourishing, Catalytic, Persistent, Convergent, Unbound, Alchemical, Juggernaut, Self-repairing, Industrial, Overclocked, Engineered, Capacitive, Networked, Optimized, Unstable, Diagnostic, Guardian, Resonant Relic, Ingenious, Collector, Fortunate.
 
 ## Organic

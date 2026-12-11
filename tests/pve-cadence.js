@@ -30,8 +30,8 @@ const times = list => list.map(at);
 
 /* ---------- 1. the profile: half-cycle ticks, doubled counts, unchanged durations and unrelated timings ---------- */
 { const P = E.profile.resolve(P0), ST = P.profile.statuses, D = E.effects.defaults(P.profile);
-  ok(P0.version === '0.4.0' && ST.tick_interval === 50 && ST.burn.ticks === 6 && ST.poison.ticks === 8 && ST.shock.ticks === 6 && ST.regen.ticks === 6 && ST.convert_ticks === 6 && ST.bleed.halve_every === 2,
-    'P0 0.4.0: tick interval 50 (half a cycle); Burn 6, Poison 8, Shock 6, Regeneration 6 ticks; conversion 6 ticks; Bleed halves every 2nd activation');
+  ok(P0.version === '0.5.0' && JSON.stringify(JSON.parse(fs.readFileSync(path.join(__dirname, '../content/pve/profiles/archive/p0-0.4.0.json'), 'utf8')).statuses) === JSON.stringify(P0.statuses) && ST.tick_interval === 50 && ST.burn.ticks === 6 && ST.poison.ticks === 8 && ST.shock.ticks === 6 && ST.regen.ticks === 6 && ST.convert_ticks === 6 && ST.bleed.halve_every === 2,
+    'P0 0.5.0 (statuses identical to the archived 0.4.0): tick interval 50 (half a cycle); Burn 6, Poison 8, Shock 6, Regeneration 6 ticks; conversion 6 ticks; Bleed halves every 2nd activation');
   eq(['burn', 'poison', 'shock', 'regen'].map(D.duration), [300, 400, 300, 300], 'ordinary durations unchanged: Burn / Shock / Regeneration 3 cycles, Poison 4 cycles');
   ok(ST.burn.coef_pm === 250 && ST.poison.coef_pm === 100 && ST.shock.coef_pm === 80 && ST.shock.pulses === 3 && ST.shock.max_pulses === 12 && ST.regen.coef_pm === 250 && ST.bleed.coef_pm === 350 && ST.poison.max_stacks === 20 && ST.bleed.max_pool_hp_bp === 30000,
     'authored potency per tick / pulse, pulse count and cap, stack cap and Bleed cap unchanged (no automatic balance compensation)');

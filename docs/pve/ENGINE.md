@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-11: **engine 0.14.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.4.0.** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.15.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -398,7 +398,7 @@ Fields can never overwrite `seq`, `t`, `type` or `root`; the engine throws if th
 
 ## 14. Profiles, scenarios, tools
 
-- **Profile:** `content/pve/profiles/p0.json` `p0@0.4.0` (corrected 2026-12-11; this line used to say `0.3.0`) (statuses, buffs, controls, protection, resources, chain, lab, variance).
+- **Profile:** `content/pve/profiles/p0.json` `p0@0.5.0` since 4C-A3 (`p0@0.4.0` archived in `content/pve/profiles/archive/`; this line said `0.3.0` before 2026-12-11) (statuses, traits, buffs, controls, protection, resources, chain, lab, variance).
   Overrides are explicit, change the hash, and are recorded in replays.
 - **Lab events** (scheduler fixtures): `status`, `shield`, `damage`, `ops` (any op list as a given actor), plus the 4A
   hooks.
@@ -511,3 +511,39 @@ and the earlier suites; the 14-case lab digest is kept byte-identical unless a s
   `tests/pve-baseline.js` proves no fixture behaviour changed: mapping `battle_start` identity to 0.13.0-4E1 / p0@0.4.0
   and stripping `action_used.choice` (absent in the presets) reproduces all 14 frozen baseline fingerprints and
   `ef748e8067aab467`. Every later post-baseline field is listed there and here.
+
+### 17.3 A3 — components, modifier hooks, R12 profile values (engine 0.15.0-4C, profile p0@0.5.0; digest `101f1cdeda3190e1`)
+
+- **Hit components** (attack op hit fields): `coef_pm` (Attack) · `def_pm` (Defense, Fortification as its stat bonus;
+  Impact 0.5D, Seismic Strike 1.0D) · `per_unit: { coef_pm, max }` (per gross unit of the action's preceding `spend`,
+  R10) · `flat: [{ from: 'shield' | <env field>, bp }]` = EXACT derived raw (Improvised Strike 15 % of the current
+  shield, Survival Surge 50 % of the actual heal via a heal op's `save_as`) · `bonus: [{ when, bp }]` conditional raw
+  (additive outgoing bucket; Pounce +25 % vs marked) · `pen_bonus`, `crit_bonus` (conditional) · `reliable` (cannot miss:
+  chance 10000, no accuracy draw; mitigation and protection unchanged) · `consumption_bp` (per-hit shield consumption,
+  Seismic Strike ×1.25). Conditions are evaluated on the facts BEFORE impact.
+- **Variance with exact parts (D-064):** `damage.directPacket` takes `exact` components; the packet is
+  (Σ coefficient components × variance + Σ exact components) × every other multiplier, rounded once. Exact derived
+  amounts never get a roll; an exact-only packet draws nothing. Hand-checked (`tests/pve-modifiers.js`: v = 10759 →
+  (120 × v / 10000 + 9) × 2 / 3 = 92.07 → 92, while rolling the 9 too would give 93). Detonation's own sequencing (Q13)
+  stays a checkpoint item.
+- **Modifier layer** (`ops.normalizeModifiers`, actor spec `modifiers`): namespaced ids, 21 hooks, named order SOURCE →
+  RECIPIENT → PROTECTION, conditions on the event (list in `src/pve/ops.js`). The 4B actor `traits` keys map onto the
+  same hooks with identical behaviour. Engine code never names a family: the identity → modifier mapping lives in
+  `src/pve/registry.js` `primaryModifiers(profile)`.
+- **R12 values in the profile** (`p0@0.5.0`, block `traits`): Organic Bleed application ×1.30, Botanical Fire taken ×1.30,
+  Hot Frost / Cold Fire taken ×1.30, Mechanical Corroded-and-unshielded outgoing ×0.70, Electronics Shock application
+  ×1.30 (fresh applications only, never on a copied snapshot), Artifact Corrosion consumption ×1.50 REPLACING ×1.25,
+  Acceleration +30 % rate while Momentum > 0, Perfect Alignment +30 pp crit vs marked, Made for a Purpose ×1.30
+  absorption of grants to OTHER teammates, Structural Integrity own-shield consumption ×0.70. No other number changed:
+  the profile equals the archived `content/pve/profiles/archive/p0-0.4.0.json` (hash 636a2181d1c7e4d3) plus the block,
+  version and status note (tested). Normal cap seeds unchanged (D-084).
+- **Exact shield ratios (Q9):** consumption per absorbed point = Π consumption factors ÷ Π grant absorption factors, in
+  BigInt, no premature rounding: 100 points absorb 130 (Made for a Purpose), 142 (Structural Integrity ×0.70), 95
+  (Artifact Corroded ×1.50 × 0.70 = 1.05), 66 (×1.50), 80 (ordinary ×1.25); a Made-for-a-Purpose grant on a Corroded
+  non-Artifact holder uses ceil(100 × 1.25 / 1.30) = 97 points for 100 damage. Grants keep their own factors.
+- **Resource-keyed rate:** `gauge_rate` modifiers are re-evaluated on every resource change (rate_change only when one
+  switches); **history** (`actor.hist`): `taken` = type of the last damage packet received (Barrier-blocked included;
+  Adapt) and `landed` = the primary types of the last two landed direct hits (Rapid Adjustment). Event-time evidence on
+  the events themselves is A5.
+- **Fingerprints:** engine 0.15.0-4C and profile p0@0.5.0 change `battle_start` only; the legacy projection still
+  reproduces `ef748e8067aab467` (`tests/pve-baseline.js`); new lab digest `101f1cdeda3190e1`.

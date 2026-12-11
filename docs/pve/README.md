@@ -17,7 +17,7 @@ p0@0.4.0. **4E-1 / 4E-1V accepted and closed on 2026-12-11 (D-081)** after the B
 14/14, `ef748e8067aab467`); Build 43 (`4a1b514`, `android-dev-b43`) is the combat-development recovery milestone, Build 22
 stays PRIMARY. **Phase 4C authorized 2026-12-11 (D-082…D-084): 4C-A1…A7 (shared infrastructure) and bounded cap
 experiments, then STOP at the owner cap checkpoint**; 4C-B (the 166 real definitions), 4C-C (contextual choice UI) and
-4C-D need the next authorization. Engine **0.14.0-4C** since 4C-A2 (staged choices, replay-4; progress in `docs/pve/ENGINE.md` §17). Registry metadata and crosswalk: `content/pve/registry/`, `docs/pve/4C_CROSSWALK.md`. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
+4C-D need the next authorization. Engine **0.15.0-4C**, profile **p0@0.5.0** (R12 traits block) since 4C-A3; progress in `docs/pve/ENGINE.md` §17. Registry metadata and crosswalk: `content/pve/registry/`, `docs/pve/4C_CROSSWALK.md`. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
 dev-tools Settings entry, and excluded from release packages.
 
 | Document | Role |
@@ -31,7 +31,7 @@ dev-tools Settings entry, and excluded from release packages.
 | `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios; `profile-p0.js` (generated copy of the P0 profile for the WebView) |
 | `docs/pve/LAB.md` | Phone Combat Laboratory (4E-1 + 4E-1V): entry, isolation, presets, Technical and Battle View, screen, playback rules, replay/export, determinism check, tests, limitations |
 | `src/combat-lab/` | Phone lab: `model.js` (presets, AI, log text, pacing, chain tracking, export, determinism), `expected.js` (generated Node results), `host.js` (UI), `visual-model.js` (Battle View: costumes, actor descriptors, status visuals, overlay state, cues — pure), `battleview.js` (Battle View rendering) |
-| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.4.0`); every provisional number the engine uses |
+| `content/pve/profiles/p0.json` | Versioned P0 numeric profile (`p0@0.5.0` since 4C-A3 = 0.4.0 + the R12 `traits` block; 0.4.0 archived in `archive/`); every provisional number the engine uses |
 | `docs/pve/FUTURE_AI_AND_INTENTIONS.md` | Living design note: approved future enemy AI architecture (identity / build / personality / intelligence) and Locked-In intentions (D-077, D-078) — direction and open questions, nothing implemented |
 | `docs/pve/OBJECT_ID_INVESTIGATION.md` | Read-only findings on null/non-canonical `m.obj` + recommendations (nothing implemented) |
 | `docs/pve/sources/` | Verbatim sources (spec v1.0, plan v0.1, owner response v1.2, 4.0b / 4A / 4B acceptances and briefs, 4E-1 revisions, 4E-1 corrections / 4E-1V brief, 4E-1 closure, the Phase 4C authorization and the archived independent 4C review) + `SOURCES.json` (SHA-256) |
