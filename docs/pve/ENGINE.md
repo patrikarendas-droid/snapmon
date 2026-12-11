@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-11: **engine 0.16.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.17.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -586,3 +586,24 @@ and the earlier suites; the 14-case lab digest is kept byte-identical unless a s
 - **Fingerprints:** legacy projection still `ef748e8067aab467` (new fields `changed`, `clipped_pulses`, `max_pulses`,
   transfer `initiator` / `accepted` / `kept`, remove `initiator` / `by` are listed in `tests/pve-baseline.js`; none occurs in
   the presets except as documented); new lab digest `8ecc3c940ee10344`.
+
+### 17.5 A5 — event-time provenance (engine 0.17.0-4C; digest `4299bc751b467e3d`)
+
+Reactions are matched after their packet resolves (flush), so the facts they test must be ON the event, captured when it
+happened; the reaction's `ready` re-validates the CURRENT state at execution (an owner defeated meanwhile is skipped).
+New fields (all listed in `tests/pve-baseline.js`; the legacy projection still gives `ef748e8067aab467`):
+- `hit` / `avoided`: `damage_type` (primary authored type), `marks` [{kind, owner}] of the actually hit target BEFORE
+  impact (also on a killing blow; after interception = the protector's), `prev_type` (the previous landed direct type on
+  the target, hit only; Rapid Adjustment), `taunted_by` (below).
+- `attack_initiated` / `hit` / `avoided` `taunted_by` (Q4): the taunter whose Taunt was in force when the action was CHOSEN,
+  captured before the charge is consumed (`taunt_consumed` precedes the hits); with Center Stage both forced attacks
+  carry it.
+- `damage.crossed`: HP thresholds 75 / 50 / 25 % crossed DOWNWARD by this packet (before > t, after ≤ t); one packet may
+  cross several; healing back above allows re-crossing (Stress Response).
+- `defeat.poison`: per owner, the remaining Poison stacks (potency, functional end) before the effects are cleared;
+  already delivered ticks excluded (Colonize, R14).
+- `status_remove.by` / `.action` for cleanse / dispel (and `by` for Feast consumption): who removed it with which active.
+- `energy_transfer` is followed by the recipient's ACTUAL gain as one `energy_gain { why: 'transfer', by }`; `energy_gain.by`
+  names another actor whose ability caused a gain. Gain reactions listen to `energy_gain` only (one family, no double
+  trigger); nothing is reported for zero (a full recipient gets nothing, no overflow as gain).
+- `gauge_shift.via` (chosen / reaction / …) and `action_resolved.slot` (main / quick).

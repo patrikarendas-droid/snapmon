@@ -481,12 +481,13 @@
 
     /* ---------- operations (spec §4.3, §4.5) ---------- */
     const harmful = e => KINDS[e.kind].harmful, beneficial = e => !KINDS[e.kind].harmful;
-    function cleanse(holder, n, selector) { // oldest harmful first unless selected; Poison removes the full pool
-      const out = []; for (const e of live(holder).filter(e => harmful(e) && KINDS[e.kind].cls !== 'mark' && (!selector || selector(e))).sort((a, b) => a.n - b.n).slice(0, n || 1)) { remove(e, 'cleanse'); out.push(snap(e)); }
+    // attr (4C-A5): { by: the removing actor, action: its active } on the removal event (Reassurance, Salvage, Arcane Residue)
+    function cleanse(holder, n, selector, attr) { // oldest harmful first unless selected; Poison removes the full pool
+      const out = []; for (const e of live(holder).filter(e => harmful(e) && KINDS[e.kind].cls !== 'mark' && (!selector || selector(e))).sort((a, b) => a.n - b.n).slice(0, n || 1)) { remove(e, 'cleanse', attr); out.push(snap(e)); }
       return out;
     }
-    function dispel(holder, n, selector) {
-      const out = []; for (const e of live(holder).filter(e => beneficial(e) && (!selector || selector(e))).sort((a, b) => a.n - b.n).slice(0, n || 1)) { remove(e, 'dispel'); out.push(snap(e)); }
+    function dispel(holder, n, selector, attr) {
+      const out = []; for (const e of live(holder).filter(e => beneficial(e) && (!selector || selector(e))).sort((a, b) => a.n - b.n).slice(0, n || 1)) { remove(e, 'dispel', attr); out.push(snap(e)); }
       return out;
     }
     function consume(e, reason) { const s = Object.assign(snap(e), { budget: budget(e) }); remove(e, reason || 'consume'); return s; }
@@ -653,7 +654,7 @@
       if (list.length) ctx.emit('effects_cleared', { actor: holder.id, reason: 'defeat', effects: list });
       for (const k of ['haste', 'chill']) if (list.some(x => x.kind === k)) ctx.recomputeRate(holder);
     }
-    return { ELIGIBILITY, eligible, CATEGORY, scaleMagnitude, consumeHarmful, KINDS, DAMAGING, functional, extendable, packetsLeft, inspect, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
+    return { stackEnd: effEnd, ELIGIBILITY, eligible, CATEGORY, scaleMagnitude, consumeHarmful, KINDS, DAMAGING, functional, extendable, packetsLeft, inspect, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
   }
   return { install, KINDS, defaults, ELIGIBILITY, eligible };
 });

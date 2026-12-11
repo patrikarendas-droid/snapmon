@@ -22,7 +22,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.16.0-4C';
+  const ENGINE_VERSION = '0.17.0-4C';
   // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority); -3 = 0.8.0 … 0.13.0
   // (decisions { action, targets }); -4 = 0.14.0 (4C-A2: a decision may carry a staged choice { action, choice })
   const REPLAY_FORMAT = 'snapmon-pve-replay-4';
@@ -256,10 +256,12 @@
       if (f && !a.frozenFx) { integrate(a); a.frozenFx = true; a.frozen = true; schedule(a); emit('gauge_paused', { actor: a.id, until: f.expiresAt }); }
       else if (!f && a.frozenFx) { a.frozenFx = false; a.frozen = a.labPaused; a.gaugeAt = S.now; schedule(a); emit('gauge_resumed', { actor: a.id }); }
     }
-    function gainEnergy(a, amount, why) {
+    // by (4C-A5): the actor whose ability caused the gain when it is not the recipient (Hydration, High Octane evidence)
+    function gainEnergy(a, amount, why, by) {
       const room = P.energy.max - a.energy, got = Math.max(0, Math.min(room, amount));
       a.stats.energyOverflow += amount - got;
-      if (got > 0) { a.energy += got; a.stats.energyGained += got; emit('energy_gain', { actor: a.id, amount: got, energy: a.energy, why }); } // no event for zero gain
+      if (got > 0) { a.energy += got; a.stats.energyGained += got; emit('energy_gain', Object.assign({ actor: a.id, amount: got, energy: a.energy, why }, by && by !== a.id ? { by } : {})); } // no event for zero gain
+      return got;
     }
     const trackControlStart = e => { const a = byId[e.holder]; a.ctrl[e.iid] = { kind: e.kind, from: S.now }; };
     const trackControlEnd = e => { const a = byId[e.holder], c = a.ctrl[e.iid]; if (!c) return; a.stats.controlTime[c.kind] = (a.stats.controlTime[c.kind] || 0) + (S.now - c.from); delete a.ctrl[e.iid]; };
@@ -272,12 +274,12 @@
       unpause(id) { const a = byId[id]; a.labPaused = false; a.pausedUntil = null; a.frozen = a.frozenFx; a.gaugeAt = S.now; schedule(a); emit('gauge_resumed', { actor: id }); },
       stun(id) { ctx.effects.apply(byId[id], 'stun', { owner: null, source: 'lab' }); },
       // Advance (+) / Delay (−) in gauge units, clamped to [0, threshold]; no banked turns; gauge lock blocks delays
-      shiftGauge(id, deltaGauge, by) {
+      shiftGauge(id, deltaGauge, by, via) {
         const a = byId[id]; if (!a.alive) return;
         if (deltaGauge < 0 && ctx.effects.has(a, 'gauge_lock')) { emit('gauge_shift_blocked', { actor: by || null, target: id, reason: 'gauge_lock' }); return; }
         if (deltaGauge < 0) for (const bp of ctx.ops.multBps(a, 'delay_taken')) deltaGauge = deltaGauge * bp / 10000; // Elastic Recovery / 4B trait key
         integrate(a); const before = a.gauge; a.gauge = Math.max(0, Math.min(THRESHOLD, a.gauge + Math.round(deltaGauge * GAUGE_SCALE))); schedule(a);
-        emit('gauge_shift', { actor: by || null, target: id, before, after: a.gauge });
+        emit('gauge_shift', Object.assign({ actor: by || null, target: id, before, after: a.gauge }, via ? { via } : {})); // via (4C-A5): chosen / reaction / … (Slipstream evidence)
       },
       setIncomingMod(id, key, bp) { const a = byId[id]; if (bp == null) delete a.incomingMods[key]; else a.incomingMods[key] = bp; emit('modifier_change', { actor: id, dir: 'incoming', key, bp: bp == null ? null : bp }); },
       setOutgoingMod(id, key, bp) { const a = byId[id]; if (bp == null) delete a.outgoingMods[key]; else a.outgoingMods[key] = bp; emit('modifier_change', { actor: id, dir: 'outgoing', key, bp: bp == null ? null : bp }); },
@@ -394,12 +396,13 @@
       if (act.cost > 0) { a.energy -= act.cost; a.stats.energySpent += act.cost; emit('energy_spend', { actor: a.id, amount: act.cost, energy: a.energy }); }
       if (act.cooldown > 0) a.cooldowns[act.id] = S.now + act.cooldown * SUB;
       const tt = act.singleOffensive && tauntOf(a), offTarget = act.choice ? ((choice.roles || {})[act.offensiveRole] || [])[0] : targets[0];
+      const tauntAt = tauntOf(a), tauntedBy = tauntAt ? tauntAt.data.taunter : null; // Q4: the Taunt in force WHEN CHOSEN (evidence for Attention Seeker), before consumption
       if (tt && offTarget === tt.data.taunter) { tt.charges--; emit('taunt_consumed', { actor: a.id, taunter: tt.data.taunter, charges: tt.charges }); if (tt.charges <= 0) ctx.effects.remove(tt, 'consume'); }
       const before = S.attackSeq;
-      ctx.ops.runOps(act.ops, Object.assign({ actor: a, target: targets.length ? byId[targets[0]] : null, targets, action: act.id, source: extra ? 'extra' : 'chosen' }, act.choice ? { choice } : {}));
+      ctx.ops.runOps(act.ops, Object.assign({ actor: a, target: targets.length ? byId[targets[0]] : null, targets, action: act.id, source: extra ? 'extra' : 'chosen', slot }, act.choice ? { choice } : {}, tauntedBy ? { tauntedBy } : {}));
       // D-036: a manually chosen basic attack grants its Energy after the attempt resolves (hit, miss or crit)
       if (act.basic && P.energy.basic_attack_gain > 0 && a.alive) gainEnergy(a, P.energy.basic_attack_gain, 'basic_attack');
-      emit('action_resolved', { actor: a.id, action: act.id, attack_id: S.attackSeq > before ? 'K' + (before + 1) : null });
+      emit('action_resolved', { actor: a.id, action: act.id, attack_id: S.attackSeq > before ? 'K' + (before + 1) : null, slot }); // slot (4C-A5): a chosen Main vs Quick Action (evidence for chosen-main-attack triggers)
     }
 
     /* ---------- turn flow ---------- */

@@ -167,19 +167,30 @@
         }
       }
       const ab = absorb(target, left, id(source), f.consumption_bp); left = ab.left; delete f.consumption_bp;
-      const actual = Math.min(target.hp, left);
+      const actual = Math.min(target.hp, left), hpBefore = target.hp;
       if (actual > 0) {
         target.hp -= actual; target.stats.damageTaken += actual; if (source && ctx.byId[id(source)]) ctx.byId[id(source)].stats.damageDealt += actual;
         ctx.emit('damage', Object.assign({ actor: id(source) || null, target: target.id }, f.attack ? { attack: f.attack, hit: f.hit } : {}, {
           damage_type: f.type, direct: !!f.direct, source: f.source, marked: f.marked }, f.status ? { status: f.status, iid: f.iid } : {}, f.raw_milli != null ? { raw_milli: f.raw_milli } : {}, f.pen_bp != null ? { pen_bp: f.pen_bp } : {},
-          { amount, absorbed: ab.absorbed, actual, overkill: left - actual, hp: target.hp }, f.crit != null ? { crit: f.crit } : {}, f.pulse != null ? { pulse: f.pulse } : {}, f.variance_bp != null ? { variance_bp: f.variance_bp } : {}));
+          { amount, absorbed: ab.absorbed, actual, overkill: left - actual, hp: target.hp }, f.crit != null ? { crit: f.crit } : {}, f.pulse != null ? { pulse: f.pulse } : {}, f.variance_bp != null ? { variance_bp: f.variance_bp } : {},
+          crossings(target, hpBefore)));
       }
       if (target.hp === 0 && target.alive) defeat(target, id(source), f.attack);
       return { actual, absorbed: ab.absorbed };
     }
+    // HP thresholds crossed DOWNWARD by one damage packet (4C-A5; Stress Response: 75 / 50 / 25 %): before > t, after ≤ t
+    const THRESHOLDS = [7500, 5000, 2500];
+    function crossings(t, before) {
+      const c = THRESHOLDS.filter(x => before * 10000 > x * t.maxHp && t.hp * 10000 <= x * t.maxHp).map(x => x / 100);
+      return c.length ? { crossed: c } : {};
+    }
     function defeat(t, by, attack) {
       t.alive = false; t.ver++; t.readyAt = null;
-      ctx.emit('defeat', Object.assign({ actor: t.id, by: by || null }, attack ? { attack } : {}, { marks: FX().live(t).filter(e => e.kind === 'hunt' || e.kind === 'target').map(e => ({ kind: e.kind, owner: e.owner })) }));
+      // per-owner Poison snapshot BEFORE the effects are cleared (Colonize evidence, R14): each owner's remaining stacks with
+      // their potency and functional end (the last tick they would still have dealt; already delivered ticks excluded)
+      const p = FX().find(t, 'poison')[0], poison = p ? (() => { const by = []; for (const st of p.stacks) { const end = FX().stackEnd(p, st); if (end < S.now || (end === S.now && p.nextTickAt > S.now)) continue;
+        let g = by.find(x => x.owner === st.owner); if (!g) by.push(g = { owner: st.owner, stacks: [] }); g.stacks.push({ potency: st.potency, ends: end }); } return by.length ? { poison: by } : {}; })() : {};
+      ctx.emit('defeat', Object.assign({ actor: t.id, by: by || null }, attack ? { attack } : {}, { marks: FX().live(t).filter(e => e.kind === 'hunt' || e.kind === 'target').map(e => ({ kind: e.kind, owner: e.owner })) }, poison));
       FX().clearOnDefeat(t);
       if (t.shields.length) { t.shields = []; }
     }
@@ -226,7 +237,8 @@
     function attack(a, targets, hits, opts) {
       const attackId = 'K' + (++S.attackSeq);
       a.stats.attacks++;
-      ctx.emit('attack_initiated', { actor: a.id, action: opts.action || null, attack: attackId, called: !!opts.called }); // D-032
+      const tauntedBy = env0(opts).tauntedBy || null;
+      ctx.emit('attack_initiated', Object.assign({ actor: a.id, action: opts.action || null, attack: attackId, called: !!opts.called }, tauntedBy ? { taunted_by: tauntedBy } : {})); // D-032; taunted_by = Q4 evidence
       let empowered = false;
       for (const tid of targets) hits.forEach((h, hi) => {
         let t = ctx.byId[tid];
@@ -240,13 +252,16 @@
         // the facts of this hit BEFORE impact (marks, shield, HP) for every conditional bonus and modifier (4C-A3)
         const c = { self: a, target: t, type: h.type, singleHit: targets.length === 1 && hits.length === 1, via: opts.source || 'chosen' };
         const chance = h.reliable ? 10000 : dmg.hitChanceBp(acc, eva, P.hit.min_hit_bp, P.hit.max_hit_bp); // reliable: cannot miss, no draw (Trick Shot)
-        if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', { actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }); return; }
+        // event-time evidence (4C-A5): the facts BEFORE impact — primary damage type, the target's marks, the previous landed
+        // direct type on the target (Rapid Adjustment), the Taunt in force when the attack was chosen (Q4)
+        const evid = Object.assign({ damage_type: h.type, marks: FX().live(t).filter(e => e.kind === 'hunt' || e.kind === 'target').map(e => ({ kind: e.kind, owner: e.owner })) }, tauntedBy ? { taunted_by: tauntedBy } : {});
+        if (!rng.chanceBp('combat', chance)) { a.stats.misses++; ctx.emit('avoided', Object.assign({ actor: a.id, target: t.id, attack: attackId, hit: hi, chance_bp: chance }, evid)); return; }
         const crit = rng.chanceBp('combat', ma.critBp + (h.critBonusBp || 0) + authored(h.critBonus, c) + addBp(a, 'crit_chance', c));
         a.stats.hits++; if (crit) a.stats.crits++;
         // one roll per successful hit and target (D-064), before Barrier / Shield / HP; mixed type components of the hit share it
         const units = h.perUnit ? Math.min(env0(opts).spent || 0, h.perUnit.max == null ? Infinity : h.perUnit.max) : 0, coefA = (h.coefPm || 0) + (h.perUnit ? h.perUnit.coef_pm * units : 0);
         const vBp = (coefA > 0 || h.defPm > 0 || FX().find(a, 'empowerment').length) ? varianceBp('damage') : 10000; // exact-only packets never roll
-        ctx.emit('hit', { actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance, variance_bp: vBp });
+        ctx.emit('hit', Object.assign({ actor: a.id, target: t.id, attack: attackId, hit: hi, crit, called: !!opts.called, chance_bp: chance, variance_bp: vBp }, evid, { prev_type: t.hist.landed[1] }));
         if (crit) ctx.emit('critical_hit', { actor: a.id, target: t.id, attack: attackId, hit: hi });
         const comps = [{ coefPm: coefA, stat: h.stat === 'defense' ? a.def : a.atk, statBp: h.stat === 'defense' ? ma.defenseBp : ma.attackBp, typeBp: typeMults(t, h.type) }];
         if (h.defPm) comps.push({ coefPm: h.defPm, stat: a.def, statBp: ma.defenseBp, typeBp: typeMults(t, h.type) }); // Defense-scaled component (Impact 0.5D, Seismic Strike 1.0D)
@@ -314,8 +329,8 @@
           case 'shield': for (const t of to()) shieldGain(a.id, t, o.field ? fromEv(o, env) : Math.round(dmg.rawMilli(coefOf(o) + perUnitCoef(o, env), a.atk, [10000 + FX().strongest(a, 'strength')]) / 1000), { source: env.source }); break;
           case 'barrier': for (const t of to()) FX().apply(t, 'barrier', { owner: a.id, source: env.action, charges: o.charges || 1 }); break;
           case 'status': for (const t of to()) FX().apply(t, o.kind, { owner: a.id, source: env.action || env.source, coefPm: o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : (P.statuses[o.kind] && P.statuses[o.kind].coef_pm), stacks: o.stacks, duration: o.duration, bp: o.bp, type: o.type, charges: o.charges, pulses: o.pulses, via: env.source || null, data: o.kind === 'interception' ? { protector: a.id } : o.kind === 'taunt' ? { taunter: a.id } : o.data }); break;
-          case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null); break; // category (4C-A4): decay / corrosion / control / damaging / timed
-          case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null); break;
+          case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null, { by: a.id, action: env.action || null }); break; // category (4C-A4): decay / corrosion / control / damaging / timed
+          case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null, { by: a.id, action: env.action || null }); break;
           case 'consume_harmful': for (const t of to()) { const r = FX().consumeHarmful(t, o.n || 3, a.id); env.consumed = (env.consumed || 0) + r.units; env.consumedInstances = (env.consumedInstances || 0) + r.instances.length; } break; // Feast (R3 / Q10)
           case 'extend': for (const t of to()) for (const e of FX().find(t, o.kind)) FX().extend(e, o.units || P.statuses.extend_duration); break;
           case 'copy': if (o.chosen) { for (const e of chosenFx(env, o.chosen)) { const src = ctx.byId[e.holder]; const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
@@ -334,9 +349,11 @@
           case 'convert': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (e) FX().convert(e, o.into, { owner: a.id, ratioBp: o.ratio_bp }); } break;
           case 'resource': for (const t of to()) gainResource(t, o.name, o.gain, a.id); break;
           case 'spend': if (o.chosen) { const r = env.choice && env.choice.resource; env.spent = r ? spendResource(a, r.name, r.n) : 0; break; } env.spent = spendResource(a, o.name, o.up_to); break;
-          case 'energy': for (const t of to()) ctx.gainEnergy(t, o.from_spent ? env.spent || 0 : o.gain, o.why || 'effect'); break;
-          case 'energy_transfer': for (const t of to()) { const n = Math.min(o.n, a.energy, ctx.P.energy.max - t.energy); if (n > 0) { a.energy -= n; t.energy += n; ctx.emit('energy_transfer', { actor: a.id, target: t.id, amount: n }); } } break;
-          case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta > 0 && env.source === 'chosen' ? o.delta * multBps(a, 'advance_mult', { target: t }).reduce((x, m) => x * m / 10000, 1) : o.delta, a.id); break; // Weightless: own active advances
+          case 'energy': for (const t of to()) ctx.gainEnergy(t, o.from_spent ? env.spent || 0 : o.gain, o.why || 'effect', a.id); break;
+          // a transfer moves only what the source has after costs and the recipient can hold; the recipient's ACTUAL gain is also an
+          // energy_gain (by = the source) so gain reactions see one event family (4C-A5; Hydration, High Octane); nothing for 0
+          case 'energy_transfer': for (const t of to()) { const n = Math.min(o.n, a.energy, ctx.P.energy.max - t.energy); if (n > 0) { a.energy -= n; t.energy += n; t.stats.energyGained += n; ctx.emit('energy_transfer', { actor: a.id, target: t.id, amount: n }); ctx.emit('energy_gain', { actor: t.id, amount: n, energy: t.energy, why: 'transfer', by: a.id }); } } break;
+          case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta > 0 && env.source === 'chosen' ? o.delta * multBps(a, 'advance_mult', { target: t }).reduce((x, m) => x * m / 10000, 1) : o.delta, a.id, env.source || null); break; // Weightless: own active advances
           case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env); break;
           case 'extra_turn': for (const t of to()) ctx.chain.enqueueExtraTurn(t, env); break;
           default: throw new Error('unknown op ' + o.op);

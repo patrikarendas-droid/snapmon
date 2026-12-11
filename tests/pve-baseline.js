@@ -26,7 +26,15 @@ const POST_BASELINE = {
   status_stack: { changed: '4C-A4: changed false (Bleed: nothing added)' }, // NOT dropped: Poison events always carried it; Bleed's new dropped (only when > 0) never occurs in the presets
   status_apply: { clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' }, // dropped: see status_stack
   status_transfer: { initiator: '4C-A4: the actor causing the transfer', accepted: '4C-A4: accepted part', kept: '4C-A4: part kept by the source' },
-  status_remove: { initiator: '4C-A4: transfer initiator', by: '4C-A4: consuming actor (Feast)' },
+  status_remove: { initiator: '4C-A4: transfer initiator', by: '4C-A4/A5: consuming / cleansing / dispelling actor', action: '4C-A5: the active that cleansed / dispelled' },
+  hit: { damage_type: '4C-A5: primary damage type (before impact)', marks: '4C-A5: target marks before impact', prev_type: '4C-A5: previous landed direct type on the target', taunted_by: '4C-A5: Taunt in force when chosen (Q4)' },
+  avoided: { damage_type: '4C-A5', marks: '4C-A5', taunted_by: '4C-A5' },
+  attack_initiated: { taunted_by: '4C-A5: Taunt in force when chosen (Q4)' },
+  action_resolved: { slot: '4C-A5: main / quick' },
+  damage: { crossed: '4C-A5: HP thresholds crossed downward (75 / 50 / 25 %)' },
+  defeat: { poison: '4C-A5: per-owner remaining Poison before clearing (Colonize)' },
+  gauge_shift: { via: '4C-A5: chosen / reaction / … source of the shift' },
+  energy_gain: { by: '4C-A5: the actor whose ability caused another actor\'s gain' },
 };
 
 function project(ev) {
