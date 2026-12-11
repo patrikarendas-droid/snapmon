@@ -531,6 +531,16 @@ Product direction recorded with D-059 is NOT a decision: most future PvE opponen
 
 <!-- v1.1 amendment end -->
 
+<!-- v1.1 amendment begin -->
+#### 5.5 (continued, 2026-12-11: milestone closure, owner-approved)
+
+| ID | Decision |
+| --- | --- |
+| D-081 | 4E-1 / 4E-1V accepted and closed; Option C baseline accepted; Build 43 combat-development recovery milestone |
+
+> **[v1.1 · D-081]** Phase 4E-1 / 4E-1V closed (2026-12-11): the interactive and visual laboratories are accepted with the Option C cadence as the current provisional P0 baseline (not release balance); the D-080 Bleed phase-carry choices stay provisional. Next eligible stage: 4C, which needs its own authorization (D-081).
+<!-- v1.1 amendment end -->
+
 ## 6. Complete family, group and specialization registry
 
 Every family has 2 starter actives + 1 advanced active + 1 shared passive + 1 primary-exclusive trait. Every group has 1 starter active + 1 advanced active + 1 shared passive + 1 primary-exclusive trait. Total 86 actives, 40 shared passives, 40 primary traits, 30 specialization choices. Advanced is a separately learned ability, not an upgrade to a starter. Main/Low = 2 Energy; Main/Med = 3; Main/High = 5; Bonus/Low = 1. Main action and bonus opportunity are distinct. All numerical coefficients below are P0 seeds; A/D/H notation and shared contracts in Sections 4–5. Names and effects are retained from Draft 2 except clearly marked corrections. Group thematic notes are not assignment rules.

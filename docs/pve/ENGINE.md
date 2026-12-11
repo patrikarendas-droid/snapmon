@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-10: **engine 0.13.0-4E1, profile p0@0.4.0; Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state), waiting for the owner's 4E-1 / 4E-1V gate.** (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.13.0-4E1, profile p0@0.4.0 — the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081).** Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);

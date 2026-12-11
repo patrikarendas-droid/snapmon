@@ -13,13 +13,15 @@ Combat Cycles, potency tiers, cooldown bar, pinned turn strip, permanent UI prin
 Build 42 phone test (D-076); then the Option C periodic-effect experiment D-079 / D-080 (ticks every half-cycle, Bleed
 halving once per cycle) and the approved future direction for enemy AI and Locked-In intentions (D-077 / D-078, not
 implemented; `docs/pve/FUTURE_AI_AND_INTENTIONS.md`). Engine **0.13.0-4E1**, profile
-p0@0.4.0. Waiting for the owner's approval of the revised 4E-1 / 4E-1V; 4C not started. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
+p0@0.4.0. **4E-1 / 4E-1V accepted and closed on 2026-12-11 (D-081)** after the Build 43 phone test (determinism MATCH
+14/14, `ef748e8067aab467`); Build 43 (`4a1b514`, `android-dev-b43`) is the combat-development recovery milestone, Build 22
+stays PRIMARY. Next eligible: **4C** (family / group registry), not started — it needs its own authorization. The engine (`src/pve/`) and the phone lab (`src/combat-lab/`) are developer-only, lazily loaded only by the
 dev-tools Settings entry, and excluded from release packages.
 
 | Document | Role |
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
-| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-080; owner text verbatim; new decisions are appended, never rewritten |
+| `docs/pve/DECISIONS.md` | Dated decision log D-001…D-081; owner text verbatim; new decisions are appended, never rewritten |
 | `docs/pve/reports/` | Measurement reports: Option C cadence comparison (`CADENCE_OPTION_C_2026-12-10.md`, raw data in `reports/cadence/`); D-035 tie-order side bias before/after; 4B diagnostics D1–D5; D-053 seeded tie priority (bias, streaks) |
 | `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
 | `src/pve/` | Engine: core, profile, damage, effects, ops, chain, passives (`lab.p.*` fixtures), actions (basic + `lab.*`), battle, sim, scenarios; `profile-p0.js` (generated copy of the P0 profile for the WebView) |
@@ -38,7 +40,7 @@ Checks (fast suite, `tools/android/run-tests.sh`):
   Differences are reported for owner review; nothing is ever remapped.
 - `node tests/pve-identity.js` — the validator on real data plus 13 mutation tests; isolation (no shipped game file reads
   the data; the APK packaging does not copy `content/`).
-- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-080; owner text verbatim.
+- `node tests/pve-spec.js` — sources unchanged; SPEC.md minus amendments = v1.0 byte for byte; D-001…D-081; owner text verbatim.
 - `node tools/pve/object-id-probe.js` — reproduces the evidence of the object-id investigation (read-only).
 - `node tests/pve-engine.js` — 4A engine: hand-computed timing, damage, Energy, ordering, decisions, outcomes, replay,
   asymmetric rosters, guards, isolation and packaging (tie order, forecast parity and more; see the file header).

@@ -1,6 +1,6 @@
 # Combat Laboratory on the phone (Phase 4E-1)
 
-Status 2026-12-10: implemented on `feature/android-combat-lab` (engine `0.13.0-4E1`, profile p0@0.4.0), revised after each of the owner's
+Status 2026-12-11: **4E-1 / 4E-1V accepted and closed (D-081)**; implemented on `feature/android-combat-lab` (engine `0.13.0-4E1`, profile p0@0.4.0), revised after each of the owner's
 phone tests: Quick Action + flexible Main/Quick order (D-046, build 31 test), the consolidated revision D-047–D-056
 (build 34 test: mandatory End Turn, turn separation, slower playback, effective stats, seeded tie priority, grouped
 timeline, hold-to-read windows) and, after the build 35 test, the 4E-1 corrections (D-057 functional status principle,
@@ -12,7 +12,9 @@ impacts 700 ms apart), and after a partial build-39 playtest the combat UI refin
 D-069–D-075: target first / prepare / execute, concise tooltips, exact inspection, Combat Help, Combat Cycles, potency
 tiers, cooldown bar, pinned turn strip; see "Build 39 interaction" below) — accepted after the owner's Build 42 phone
 test (D-076) — and the Option C periodic-effect experiment (D-079 / D-080: ticks every half-cycle, Bleed halving once per
-cycle; see "Option C cadence" below). Waiting for the owner gate. **Developer-only,
+cycle; see "Option C cadence" below). Accepted on 2026-12-11 after the Build 43 phone test (D-081); both views stay
+available for future work. Build 43 is the combat-development recovery milestone (`android-dev-b43`; Build 22 stays
+PRIMARY; `docs/RECOVERY.md`). (Until then: "Waiting for the owner gate.") **Developer-only,
 experimental, memory-only.**
 
 ## Entry and isolation
@@ -249,7 +251,7 @@ dock, End Turn, timeline, Chain Capacity panel, log, inspection sheet and hold-t
 | 38 (versionCode 1038) | 0.10.0-4E1 | 2026-12-09: partial playtest only — "feels good so far"; Double's hits felt simultaneous (→ V02); variance requested. No Build 38 determinism result (CI emulator: `20b5241acd44e5e6` = Node). | not checked on the phone |
 | 39 (versionCode 1039) | 0.11.0-4E1 | 2026-12-10: partial playtest only — "all works", the damage popups feel good; UI refinements requested (→ V03–V11). No Build 39 determinism result (CI emulator: `b9a1ce6e4b5b9247` = Node). | not checked on the phone |
 | 42 (versionCode 1042) | 0.12.0-4E1 | 2026-12-10: the owner reports the full checklist passed ("phone test passes with all itmes checked!": determinism, targeting / inspection, charging, tooltips, cooldown, turn order, Help, reaction chains, hunting / progress). No phone digest or timing transcribed (expected `f6be4af36bc18d08`). | owner-reported pass |
-| next build (Option C cadence) | 0.13.0-4E1 | NOT yet phone-verified. Expected determinism digest `ef748e8067aab467` (Node). Every fingerprint changes (cadence, Bleed rhythm, profile 0.4.0, engine version). | `ef748e8067aab467` expected |
+| 43 (versionCode 1043) | 0.13.0-4E1 | 2026-12-11: owner-reported — "dots feel much better now", "All seems to work"; Determinism check MATCH 14/14, profile hash 636a2181d1c7e4d3, 209 ms (Android 17, WebView 158.0.8127.92). The 209 ms is the check's time, not per-action latency. Accepted (D-081); combat-development recovery milestone `android-dev-b43`. | `ef748e8067aab467` = Node |
 | (superseded expectation) Build 39 refinement | 0.12.0-4E1 | NOT yet phone-verified. Expected determinism digest `f6be4af36bc18d08` (Node). Only the engine version inside every fingerprint changed (no fixture uses `heal_missing`; with the old version string the digest is still `b9a1ce6e4b5b9247`). | `f6be4af36bc18d08` expected |
 | (superseded expectation) Build 38 refinement | 0.11.0-4E1 | NOT yet phone-verified. Expected determinism digest `b9a1ce6e4b5b9247` (Node). All 14 winners unchanged; event counts and lengths change in 8 of 14 battles because damage now varies (±15 %). At variance 0 the new engine reproduces build 38 exactly in all 14 (outcome, end time, per-actor HP and damage dealt). | `b9a1ce6e4b5b9247` expected |
 | (superseded expectation) Build 36 quickfix | 0.10.0-4E1 | NOT yet phone-verified. Expected determinism digest `20b5241acd44e5e6` (Node). All 14 outcomes are unchanged; 11 of 14 fingerprints change because of D-061 (expiry inside the final tick root — five battles have 2–16 fewer events because separate expiry roots are gone), plus the engine version that is part of every fingerprint. | `20b5241acd44e5e6` expected |

@@ -1710,3 +1710,69 @@ Bleed special case (as discussed with owner): unlike Burn it has a whole-unit wo
 
 Bleed engineering interpretation to review and disclose (not a separately owner-approved exact carry rule): reapplication adds to existing pool without restarting its half-cycle phase; new fresh effect starts its two-tick pair. Copy/transfer to empty destination should carry source's remaining phase so already delivered first half is not silently regained, while applying existing potency/owner/cadence scaling; destination with existing Bleed retains destination phase/clock and adds scaled wound pool, as ordinary additive pool rule, without claiming exact budget conservation under merge. Existing carry semantics use pool units, not a finite schedule; don't invent a separate per-owner phase system, alter cap or introduce conversion-into-Bleed. Check whether these provisional interpretations are compatible with existing D-039/D-049/D-061 and author intent. If a consequential conflict or new ambiguous behavior arises, surface it for review rather than silently deciding; isolate/report blocker if necessary. Test reapplication between halves, copying/transferring between halves, merging at differing phases, cap, tiny pool, multiple owners, final expiry, consumption and inspection. Explicitly document phase behavior and any changes vs old rules. Bleed has no ordinary fixed expiry; do not force generic duration extension onto it.
 ```
+
+## 2026-12-11 — Phase 4E-1 / 4E-1V closed; Build 43 combat-development recovery milestone (owner-approved)
+
+Source: `sources/Owner_Phase_4E1_4E1V_Closure_and_Build43_Recovery_2026-12-11.txt` (verbatim). The owner's separate public-publication sentence, typed in the same
+session message (2026-12-11): "I approve publishing build 43 publicly".
+
+### D-081 · 4E-1 interactive lab and 4E-1V visual lab accepted and closed; the Option C baseline accepted; Build 43 = combat-development recovery milestone [owner acceptance]
+
+- **Owner evidence (2026-12-11, owner-reported):** Build 43 on the phone — "dots feel much better now", "All seems to
+  work"; determinism MATCH 14/14 · engine 0.13.0-4E1 · profile hash 636a2181d1c7e4d3 · digest `ef748e8067aab467` =
+  Node · 209 ms (Android 17, WebView 158.0.8127.92). This equals the Build 43 baseline (code `4a1b514`, CI run 48574459732,
+  versionCode 1043). The 209 ms is the phone determinism-check time, not per-action latency or a sustained benchmark.
+  No individual checklist items, timings, screenshots or endurance testing are claimed beyond these words; the Build 42
+  checklist (D-076) stays historical evidence without a digest.
+- **Accepted (milestone gate closure, not a production release):** the revised 4E-1 interactive lab and 4E-1V visual
+  lab with both views retained, including the Option C experiment (D-079 / D-080). Current accepted P0 baseline
+  (provisional, NOT release balance): half-cycle ticks (50 units), ordinary durations preserved, potency per tick /
+  pulse unchanged, doubled ordinary output, six-tick budget-preserving conversion, phase-aware Bleed, the existing UI
+  and engine contracts; one Combat Cycle stays 100 units; no other clock rule changed.
+- **Retained as provisional implementation choices (NOT separately owner-confirmed):** the three D-080 Bleed
+  interpretations — no phase reset on reapplication; the phase carried onto an empty recipient by copy / transfer; an
+  existing recipient keeps its phase on a merge (with the known merge-budget trade-off). The owner accepted the overall
+  refinement and wanted closure; ChatGPT recommended keeping them provisionally. Open for future review; no code change.
+- **Unchanged:** D-077 / D-078 (enemy AI personalities, intelligence-based difficulty, Locked-In intentions) stay
+  approved product direction, not implemented (`docs/pve/FUTURE_AI_AND_INTENTIONS.md`). Remaining registry coverage,
+  stress, full balance and integration tests remain future work; all deferred questions and dependencies stay.
+- **Next eligible stage:** Phase 4C, the family / group registry (86 actives, 40 shared passives, 40 primary traits);
+  then 4D (inheritance, rarity / loadouts, 30 specializations), 4E-2, 4F. **4C is not started**; it needs its own
+  authorization in a separate, newly oriented session.
+- **Recovery (owner-agreed, "agreed, remake the prompt"; publication approved with the exact sentence above):** Build 22
+  (`0681beb`, `android-dev-b22`) stays the PRIMARY game recovery point and the emulator drill source. Build 43 is a
+  separate combat-development recovery checkpoint preserving the phone-verified synthetic combat foundation before 4C:
+  commit `4a1b5147f6d167718bab09c845be3723db1f842f`, versionCode 1043, APK `snapmon-dev-0.6.0-dev.43-4a1b514.apk` SHA-256 `445f567926cddb0c4a9b5beb9fe9130ed6b36cf88e0b2f06ee54193cd1ec3d58`
+  (72,747,249 bytes); milestone verify run 48733221054, publish run 48733314629 → annotated tag `android-dev-b43` (→ the
+  full original commit) and pre-release https://github.com/patrikarendas-droid/snapmon/releases/tag/android-dev-b43 (not "latest"). Registered in
+  `tools/android/recovery-points.json` (drill unchanged) and covered by `tests/save-compat.js`.
+- **Owner evidence and instruction (verbatim, Owner_Phase_4E1_4E1V_Closure_and_Build43_Recovery_2026-12-11.txt):**
+
+```text
+2. OWNER EVIDENCE AND ACCEPTANCE — PRESERVE EXACTLY
+The owner reported on 11 December 2026:
+
+"Okay dots feel much better now I think we got it. All seems to work, determinism:
+
+SnapMon Combat Lab determinism: MATCH 14/14 · engine 0.13.0-4E1 · profile 636a2181d1c7e4d3 · digest ef748e8067aab467 (Node ef748e8067aab467) · 209 ms · Mozilla/5.0 (Linux; Android 17; 2602BPC18G Build/CP2A.260605.016; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36"
+
+The owner's subsequent instruction: "Okay tell me what to give claude to close this stage, then we will carry on with abilities in another claude session".
+
+The owner then asked: "shouldn't we make this build a recovery point too? or not yet". ChatGPT recommended keeping Build 22 as primary game recovery, establishing Build 43 as the combat-development recovery milestone, tagging android-dev-b43, archiving the original APK/checksum and registering it in recovery docs and compatibility tests. The owner replied: "agreed, remake the prompt". Record this as explicit agreement to the additional recovery checkpoint, not as the literal public-publish approval phrase required by the existing workflow.
+
+Record Build 43 as owner-phone-verified and accepted for the current milestone. Match the exact observed result to the Build 43 baseline. The 209 ms is the phone determinism check time, not per-action latency or a sustained performance benchmark. Owner reports the DoT feel is improved and everything appears to work; do not invent individually confirmed checklist items, timing measurements, screenshots, full coverage or extended endurance testing. Build 42's full owner-reported checklist acceptance (D-076) remains historical evidence and does not gain a fabricated digest. Earlier CI/emulator measurements remain separate from this phone result.
+
+Build 43 baseline: code commit 4a1b514, engine 0.13.0-4E1, profile p0@0.4.0 / hash 636a2181d1c7e4d3, debug APK versionCode 1043, CI run 48574459732 (green), artifact 16419759555, https://github.com/patrikarendas-droid/snapmon/actions/runs/48574459732/artifacts/16419759555. Confirm relevant evidence from repo/CI as applicable. Preserve the actual APK-producing SHA separately from any new documentation-only HEAD.
+```
+
+- **Closure scope (verbatim, Owner_Phase_4E1_4E1V_Closure_and_Build43_Recovery_2026-12-11.txt):**
+
+```text
+3. CLOSE THE CURRENT MILESTONE WITHOUT REOPENING DESIGN
+- Accept the revised 4E-1 interactive lab and 4E-1V visual lab, including the Option C experiment D-079/D-080. Half-cycle ticks (50 units), preserved ordinary durations, unchanged potency per tick/pulse, doubled ordinary output, six-tick budget-preserving conversions, phase-aware Bleed and the existing UI/engine contracts are the current accepted P0 baseline. P0 remains provisional, not release balance. Combat Cycle remains 100 units; no change to unrelated clock rules.
+- Retain the three implemented Bleed interpretations from D-080 as provisional implementation choices for the accepted baseline: no phase reset on reapplication; phase carried onto an empty recipient by copy/transfer; existing recipient retains its phase on merge. The owner accepted the overall refinement and wants closure; the three individual edge-case policies were not separately explicitly confirmed in the owner's words. ChatGPT recommends retaining them provisionally, including the known merge-budget tradeoff. Do not describe that recommendation as an explicit separate owner decision or a final balance rule. Preserve that distinction for future review; no further code or test cycle is requested.
+- Record 4E-1 / 4E-1V as completed/accepted, with the laboratory still available and both views retained for future work. This is a milestone gate closure, not a production release or acceptance of all possible future interactions. Remaining registry coverage, stress, full balance and integration tests remain future tasks.
+- D-077/D-078 future enemy AI personalities, intelligence-based difficulty and Locked-In intentions remain approved product direction; do not implement or finalize algorithms now. Retain docs/pve/FUTURE_AI_AND_INTENTIONS.md and its open questions.
+- Next eligible stage is Phase 4C, the family/group registry (86 actives, 40 shared passives, 40 primary traits). 4D handles inheritance, rarity/loadouts and 30 specializations; 4E-2 and 4F follow. Phase 4C is NOT started or authorized for implementation by this prompt. A separate Claude session will receive its own task/approval after orientation. Do not produce a detailed 4C plan here. Keep all existing deferred questions and dependencies; no premature Alchemical normalization, Resonant Relic mapping, legacy object integration, future AI or village work.
+- Build 22 (0681beb, android-dev-b22) remains PRIMARY game recovery and the unchanged regular emulator recovery drill source. Build 43 is a separately approved combat-development recovery checkpoint: it preserves the completed, phone-verified synthetic combat foundation before 4C. Neither checkpoint replaces the other. The release-packaging exclusion of the PvE engine and dev labs remains unchanged. Save format 3, stable signing and existing package identity remain untouched.
+```
