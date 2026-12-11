@@ -8,7 +8,7 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
 
 ## Current state
 
-*Updated 2026-12-11 (4E-1 / 4E-1V closed; Build 43 combat-development milestone). This journal lives only on the authority branch `project-context`.*
+*Updated 2026-12-11 (4C-A1…A7 implemented; stopped at the owner cap checkpoint). This journal lives only on the authority branch `project-context`.*
 
 - **Platform:** Android game (owner decision 2026-11-24); the website is the developer catalogue only (browser game
   retired 2026-11-25; live website v0.6.0, production `5d9e1af`).
@@ -18,23 +18,31 @@ testing, technical decisions) is in `docs/project/`. Detailed specifications liv
   newest game code; everything later is docs or developer-only labs excluded from release packages.
 - **Village Laboratory — PAUSED (not abandoned)** on `feature/android-village-lab` @ `aaec121` (A/B/C renderers; owner
   phone check 2026-11-30, leaning C). Open: art direction, village design. NOT a recovery point.
-- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `ff71a25` (docs / registry head; Build 43
-  binary from `4a1b514`). Spec `docs/pve/SPEC.md` v1.1, decisions `docs/pve/DECISIONS.md` D-001…D-081 (owner text verbatim
-  in `docs/pve/sources/`). **Engine 0.13.0-4E1, profile `p0@0.4.0`** = the accepted provisional P0 baseline (not
-  balance); `src/pve/` + `src/combat-lab/` dev-only, excluded from release packages. Synthetic `lab.*` fixtures only.
+- **Active: PvE Combat Laboratory (Phase 4)** on `feature/android-combat-lab` @ `b224437` (Build 43 binary from
+  `4a1b514`). Spec `docs/pve/SPEC.md` v1.1 + marked 4C amendments, decisions `docs/pve/DECISIONS.md` D-001…D-084 (owner
+  text verbatim in `docs/pve/sources/`). **Engine 0.19.0-4C, profile `p0@0.5.0`** (4C-A primitives; the 14 lab fixtures
+  still project to the accepted baseline `ef748e8067aab467`, current digest `99bbed48c7a29b83`); `src/pve/` +
+  `src/combat-lab/` dev-only, excluded from release packages. Synthetic `lab.*` fixtures only.
 - **Done:** 4.0a/4.0b/4A/4B (2026-12-08); **4E-1 / 4E-1V accepted and closed 2026-12-11 (D-081)** — Technical + Battle
   View, revisions D-046–D-080 incl. the Option C cadence (half-cycle ticks, six-tick conversion, phase-aware Bleed).
   D-080's three Bleed phase-carry choices stay provisional. D-077 / D-078 (enemy AI, Locked-In intentions): approved
   direction, not implemented (`docs/pve/FUTURE_AI_AND_INTENTIONS.md`).
 - **Phone evidence:** Build 43 determinism MATCH 14/14 = Node (`ef748e8067aab467`, 209 ms, owner-reported 2026-12-11);
   Build 42 checklist passed (owner-reported, D-076); builds 34/35 matched earlier.
-- **Latest CI:** CI run 44 (`48734055934`, `ff71a25`, the docs / registry commit) green: tests, debug APK build 44 (versionCode 1044, a bookkeeping build — NOT Build 43, not for installing), emulator determinism `ef748e8067aab467` = Node, recovery drill from Build 22.
+- **4C-A (2026-12-11):** A1 registry metadata + crosswalk (166 definitions, 0 implemented), A2 choice schema, A3 modifier
+  layer, A4 status store / eligibility, A5 provenance, A6 routines / links / Relay delta, A7 targets / splash / called
+  attacks; cap sweeps + evidence (`docs/pve/reports/CAPS_4C_A_2026-12-11.md`); checkpoint record
+  `docs/pve/reports/CHECKPOINT_4C_A_2026-12-11.md`. Cap seeds unchanged (Poison 20, Bleed 3 × HP, Shock 12).
+- **Latest CI:** run 53 (`48837081380`, `574f6ad`) green: tests incl. the new V01 fault-injection test, debug APK
+  (bookkeeping build, not for installing), emulator determinism 14/14 `99bbed48c7a29b83` = Node, V01 passed. `b224437`
+  is docs only (no run, path filter).
 - **Deferred:** Alchemical conversion (4D), stronger Taunt, Resonant Relic review (4D), legacy object IDs (Phase 6),
   registry items, stress and balance (4C–4F), enemy AI / intentions, future PvE opponents / art / structure. Full list:
   `docs/pve/README.md`.
-- **Next:** Phase **4C** (family / group registry: 86 actives, 40 shared passives, 40 primary traits) → 4D → 4E-2 → 4F,
-  each with an owner gate. **4C is not started**; a separate, newly oriented session needs its own authorization.
-- **Needs approval:** starting 4C; recovery-point promotion of any lab build; any change to other branches (incl. the
+- **Next:** owner cap checkpoint (cap values, Q2 Chain Signal packet, Q13 detonation sequencing, provisional eligibility
+  rows, V01 interpretation), then **4C-B / 4C-C** (the 166 real definitions, contextual choice UI) → 4C-D → 4D → 4E-2 →
+  4F, each with an owner gate. 4C-B/C/D are NOT authorized yet.
+- **Needs approval:** cap choices and 4C-B / 4C-C; recovery-point promotion of any lab build; any change to other branches (incl. the
   default branch's `CLAUDE.md` and `pages.yml`); any merge, release, tag, deployment.
 
 ## Log
@@ -271,6 +279,25 @@ status, open issues, next step. Entries up to 2026-11-30 are in `docs/history/JO
   (11 older versions, pass); `docs/RECOVERY.md` + `docs/milestones/BUILD-43-COMBAT-MILESTONE.md`. Local: fast logic
   suite exit 0. CI run 44 (`48734055934`, `ff71a25`) green: fast suite incl. save-compat with Build 43, debug APK build 44 (bookkeeping build, not Build 43, not to be installed), emulator determinism `ef748e8067aab467` = Node, update 1044 → 1045, recovery drill still from Build 22 (`0681beb`). No gameplay / engine / UI / profile change, no other tag or release, no Pages,
   no merge. Next: Phase 4C after separate authorization.
+
+- **2026-12-11 — Phase 4C-A1…A7 implemented; stopped at the owner cap checkpoint** — What / why: owner authorization
+  (A1–A7 + bounded cap experiments, `docs/pve/sources/Owner_Phase_4C_Implementation_Authorization_A1-A7_2026-12-11.txt`)
+  on `feature/android-combat-lab`, sequential pushes with full CI per step. Commits: `3d07930` (sources, D-082–D-084,
+  SPEC amendments), `079d3ac` A1, `4fe0d90` A2, `49fb39c` A3, `106899f` A4, `0c94ec4` A5, `fc91a7e` A6, `343bc44` A7,
+  `4fb3681` cap sweeps + report, `d0341ea` crosswalk table, `574f6ad` V01 emulator-check correction, `b224437`
+  checkpoint record. Engine 0.19.0-4C, profile p0@0.5.0 (p0@0.4.0 archived), replay format 4; digest `99bbed48c7a29b83`;
+  the legacy projection reproduces `ef748e8067aab467` at every step. Registry 166 definitions, 0 implemented. CI: runs
+  45 (`48763297172`, tests green, APK build Maven 429), 46 `48767017363`, 47 `48779392292` green; 48 `48785606180`
+  attempt 1 emulator V01 failed, owner-approved single retry green; 49 `48795725301` green; 50 `48802506058` attempt 1
+  APK build Maven 429, owner-approved single retry green; 51 `48813297617` green; 52 `48821252945` emulator V01 failed
+  again (commit changes no lab code); 53 `48837081380` (`574f6ad`, includes `d0341ea`) green. V01: investigated per
+  owner instruction; the lifecycle is exactly 2,000 ms on its own clock; the old emulator check counted the time from
+  cue creation to the first rendered frame (emulator latency). Corrected check per stable id on wall + animation clocks
+  with unchanged thresholds and a first-frame anchor; fault-injection test proves it fails wrong duration, late start,
+  late fade and missing removal. No game timing changed. Tests run locally: fast logic suite (exit 0, incl.
+  save-compat), e2e-combat-lab, -visual, -ui, e2e-combat-log, e2e-v01-lifecycle; the rest of the browser suite and the
+  emulator only in CI. Phone: none (not phone-verified). Open / next: owner cap values, Q2, Q13, provisional eligibility
+  rows, V01 interpretation; authorization of 4C-B / 4C-C.
 
 ## History volumes
 

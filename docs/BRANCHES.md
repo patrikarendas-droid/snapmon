@@ -7,14 +7,14 @@
 
 | | |
 |---|---|
-| **Active workstream** | PvE Combat Laboratory — Phases **4E-1 / 4E-1V closed and accepted 2026-12-11** (D-081; engine 0.13.0-4E1, profile p0@0.4.0 = provisional P0 baseline, dev-only); next eligible: **4C** (not started) |
+| **Active workstream** | PvE Combat Laboratory — Phase **4C-A1…A7 implemented 2026-12-11** (D-082–D-084; engine 0.19.0-4C, profile p0@0.5.0, dev-only; 0 of 166 registry definitions implemented); **stopped at the owner cap checkpoint** |
 | **Target branch** | `feature/android-combat-lab` (created 2026-12-08 from `feature/android-village-lab` @ `aaec121`) |
 | **Documentation authority** | `project-context` (journal, branch directory, project reference, history, doc tools) |
 | **Paused (not abandoned)** | Village Laboratory — `feature/android-village-lab` @ `aaec121` |
 | **Game code baseline** | build 22 code (`0681beb`); everything after it is docs or dev-only labs (Village Lab, PvE engine `src/pve/`, phone Combat Lab `src/combat-lab/`) |
 | **Primary recovery point** | build 22 · tag `android-dev-b22` · commit `0681beb` · versionCode 1022 (owner-verified 2026-11-27); CI drill source |
 | **Combat-development milestone** | build 43 · tag `android-dev-b43` · commit `4a1b514` · versionCode 1043 (owner-verified 2026-12-11); NOT primary, not the drill |
-| **Next gate** | Phase **4C** (family/group registry) — needs its own authorization in a separate, newly oriented session |
+| **Next gate** | Owner cap decision (Poison / Bleed / Shock), Q2, Q13, provisional eligibility rows, V01 interpretation, and authorization of 4C-B / 4C-C (`docs/pve/reports/CHECKPOINT_4C_A_2026-12-11.md` on the target branch) |
 
 ## Branch directory
 
