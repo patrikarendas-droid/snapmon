@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-11: **engine 0.15.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.16.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -547,3 +547,42 @@ and the earlier suites; the 14-case lab digest is kept byte-identical unless a s
   the events themselves is A5.
 - **Fingerprints:** engine 0.15.0-4C and profile p0@0.5.0 change `battle_start` only; the legacy projection still
   reproduces `ef748e8067aab467` (`tests/pve-baseline.js`); new lab digest `101f1cdeda3190e1`.
+
+### 17.4 A4 — effect-store fixes (engine 0.16.0-4C; digest `8ecc3c940ee10344`)
+
+- **Eligibility matrix (R4)** `effects.ELIGIBILITY` / `eligible(kind, op)` for copy / transfer / Relay, one explicit row
+  per kind. Approved rows as R4. PROVISIONAL (flagged for the checkpoint): Chill copy + transfer, no Relay (a harmful timed
+  numeric debuff); Silence, Resistance, Reflection, Gauge lock, Empowerment, Predictive Routing: none (control / owner
+  specific / single-use charges — conservative). A refused copy / transfer is reported (`not_copyable`,
+  `status_transfer_rejected: not_transferable`); cleanse / dispel / consume / extend rules are unchanged. Choice specs
+  may filter effect instances by operation (`op: 'copy' | 'transfer'`).
+- **Magnitude scaling (R4):** a copy / transfer scales a numeric effect's magnitude with its potency factor: additive bp
+  directly (Strength 2500 → 1250 at 50 %; Chill keeps its sign), multiplier bp by their distance from ×1.00 (Decay ×0.70
+  → ×0.85, Corrosion ×1.25 → ×1.125).
+- **Transactional transfer (R5):** the recipient's acceptance is computed first; only the accepted part leaves the
+  source. Poison: the newest stacks the recipient has room for (and that reach one of its ticks, D-061); Bleed: the
+  largest number k of source units whose scaled units fit the recipient's pool room (shares split by largest remainder;
+  e.g. room 30 at 75 %: k = 41, 30 arrive, 59 stay); whole-instance kinds only when they change the recipient
+  (`no_change` otherwise). Order: recipient first, then the source. `status_transfer` reports `initiator` (the actor
+  causing it), `accepted`, `kept`; a partial source keeps its record and emits `status_partial_remove`.
+- **Partial consumption (R3 / Q10, Feast):** op `consume_harmful { n }`: damaging statuses first, newest applied first
+  (Poison per stack, newest stack first; Burn / Bleed / Shock one unit each), then other harmful timed effects; marks
+  excluded; each removed instance is reported once (`status_remove reason consume, by`), a partial Poison emits
+  `status_partial_remove`; `env.consumed` / `env.consumedInstances` feed per-unit coefficients and Digest-style counts.
+- **Real change detection:** `apply` returns `changed`; a refresh / stack event of a reapplication that changes nothing
+  carries `changed: false` (D-010 / D-011 no-op skip can now be judged on the actual state).
+- **Explicit overflow (D-084):** Bleed beyond the pool cap reports `dropped`; a Shock pulse request above the profile's
+  `max_pulses` reports `clipped_pulses` / `max_pulses` (normal P0 caps unchanged; a test-only override keeps 13 pulses).
+- **Normalized finite storage:** finite contributions are merged per owner per tick position (Shock: per pulse) when
+  stored — lossless (ticks aggregate per owner, D-065); repeated copies can no longer multiply the stored list. (Whole-
+  instance copies still add budget; Relay will copy deltas only, A6.)
+- **Poison cohort index:** the per-stack list stays the lossless record; an index keeps ordinary / carried cohort totals;
+  an application costs O(added + cohorts); expiry items: exactly one valid item per current cohort end time, kept while the
+  time stays valid (identical firing to before; no accumulation of stale items). Prune uses a Set.
+- **Categories:** cleanse / dispel `category`: decay, corrosion, control (Stun, Freeze, Silence, Taunt, Chill), damaging,
+  timed.
+- **Changed expectation (deliberate, R5):** `tests/pve-effects.js` "cap 20: room 2" — before, all four stacks left the
+  source and two were lost (`dropped: 2`); now only the two accepted move and the source keeps the other two.
+- **Fingerprints:** legacy projection still `ef748e8067aab467` (new fields `changed`, `clipped_pulses`, `max_pulses`,
+  transfer `initiator` / `accepted` / `kept`, remove `initiator` / `by` are listed in `tests/pve-baseline.js`; none occurs in
+  the presets except as documented); new lab digest `8ecc3c940ee10344`.

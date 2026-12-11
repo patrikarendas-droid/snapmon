@@ -438,7 +438,11 @@ const ext = (t, units) => opsAt(t, 'A3', 'B1', [{ op: 'extend', kind: 'burn', un
   const L4 = [1, 2, 3, 4].map(k => ({ owner: 'B3', potency: 10000 * k }));
   const { ev } = lab([st(0, 'B2', 'poison', 'A3', { potency: 1000, stacks: 18 }), st(10, 'A1', 'poison', 'B3', { stackList: L4 }), opsAt(20, 'A1', 'B2', [{ op: 'transfer', kind: 'poison', from: 'self', to: 'target', ratio_bp: 10000 }])]);
   const s2 = ev.find(e => e.type === 'status_stack' && e.target === 'B2' && at(e) === 20);
-  ok(s2.added === 2 && s2.dropped === 2 && JSON.stringify(s2.potencies) === '[30000,40000]' && s2.stacks === 20, 'cap 20: room 2 → the two newest transferred stacks (30, 40 raw) join; owners kept (B3)'); }
+  // 4C-A4 (R5, D-082): the transfer is TRANSACTIONAL — before, all four left A1 and the two the recipient could not take were
+  // lost (status_stack dropped 2); now only the two accepted move and the two older stacks (10, 20) stay on A1
+  ok(s2.added === 2 && s2.dropped === 0 && JSON.stringify(s2.potencies) === '[30000,40000]' && s2.stacks === 20, 'cap 20: room 2 → the two newest transferred stacks (30, 40 raw) join; owners kept (B3)');
+  const tr = ev.find(e => e.type === 'status_transfer'), pr = ev.find(e => e.type === 'status_partial_remove' && e.target === 'A1');
+  ok(tr && tr.accepted.stacks === 2 && tr.kept.stacks === 2 && tr.initiator === 'A1' && pr && pr.removed === 2 && pr.stacks === 2 && JSON.stringify(pr.cohorts.map(c => c.raw)) === '[30000]', 'R5: the source keeps the two rejected stacks (10 + 20 raw); the transfer reports accepted 2 / kept 2 and its initiator'); }
 
 
 /* ---------- controls and timeline effects; control uptime (D3) ---------- */

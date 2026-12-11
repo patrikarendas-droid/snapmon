@@ -158,7 +158,7 @@ eq(absorbRun([], 'A2', 100, 150000, true), [100, 97, 0], 'Made for a Purpose on 
 for (const [m, msg] of [[{ id: 'x', hook: 'type_taken' }, 'a non-namespaced id'], [{ id: 'a.b', hook: 'teleport' }, 'an unknown hook'], [{ id: 'a.b', hook: 'crit_chance', when: { moon_full: true } }, 'an unknown condition'], [{ id: 'a.b', hook: 'crit_chance', bp: 1.5 }, 'a fractional bp']]) {
   let t = false; try { E.ops.normalizeModifiers({ modifiers: [m] }); } catch (e) { t = true; } ok(t, 'modifiers: rejects ' + msg);
 }
-ok(E.battle.ENGINE_VERSION === '0.15.0-4C', 'engine 0.15.0-4C (4C-A3)');
+ok(/^0\.1[5-9]\.\d+-4C$/.test(E.battle.ENGINE_VERSION), 'engine 0.15.0-4C or later 4C-A step');
 
 console.log(errors.length ? `\n${errors.length} modifier check(s) FAILED` : '\nall modifier checks passed');
 process.exit(errors.length ? 1 : 0);

@@ -314,16 +314,17 @@
           case 'shield': for (const t of to()) shieldGain(a.id, t, o.field ? fromEv(o, env) : Math.round(dmg.rawMilli(coefOf(o) + perUnitCoef(o, env), a.atk, [10000 + FX().strongest(a, 'strength')]) / 1000), { source: env.source }); break;
           case 'barrier': for (const t of to()) FX().apply(t, 'barrier', { owner: a.id, source: env.action, charges: o.charges || 1 }); break;
           case 'status': for (const t of to()) FX().apply(t, o.kind, { owner: a.id, source: env.action || env.source, coefPm: o.coef_pm != null ? o.coef_pm : o.magnitude ? P.magnitudes_pm[o.magnitude] : (P.statuses[o.kind] && P.statuses[o.kind].coef_pm), stacks: o.stacks, duration: o.duration, bp: o.bp, type: o.type, charges: o.charges, pulses: o.pulses, via: env.source || null, data: o.kind === 'interception' ? { protector: a.id } : o.kind === 'taunt' ? { taunter: a.id } : o.data }); break;
-          case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1); break;
-          case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1); break;
+          case 'cleanse': for (const t of to()) FX().cleanse(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null); break; // category (4C-A4): decay / corrosion / control / damaging / timed
+          case 'dispel': for (const t of to()) FX().dispel(t, o.n || 1, o.category ? FX().CATEGORY[o.category] : null); break;
+          case 'consume_harmful': for (const t of to()) { const r = FX().consumeHarmful(t, o.n || 3, a.id); env.consumed = (env.consumed || 0) + r.units; env.consumedInstances = (env.consumedInstances || 0) + r.instances.length; } break; // Feast (R3 / Q10)
           case 'extend': for (const t of to()) for (const e of FX().find(t, o.kind)) FX().extend(e, o.units || P.statuses.extend_duration); break;
           case 'copy': if (o.chosen) { for (const e of chosenFx(env, o.chosen)) { const src = ctx.byId[e.holder]; const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
               for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); } break; }
             { const src = select(o.from || 'target', env)[0]; if (!src) break; const e = FX().find(src, o.kind)[0]; if (!e) break;
             const dests = select(o.to || 'all_enemies', env).filter(x => x.alive && x !== src).slice(0, o.count || P.statuses.spread_targets);
             for (const d of dests) FX().copy(e, d, a.id, { potencyBp: o.potency_bp, durationBp: o.duration_bp, stacksBp: o.stacks_bp }); break; }
-          case 'transfer': if (o.chosen) { const dst = select(o.to || 'target', env)[0]; if (dst) for (const e of chosenFx(env, o.chosen)) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
-            { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp }); break; }
+          case 'transfer': if (o.chosen) { const dst = select(o.to || 'target', env)[0]; if (dst) for (const e of chosenFx(env, o.chosen)) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp, initiator: a.id }); break; }
+            { const src = select(o.from || 'self', env)[0], dst = select(o.to || 'target', env)[0]; if (!src || !dst) break; const e = FX().find(src, o.kind)[0]; if (e) FX().transfer(e, dst, { ratioBp: o.ratio_bp, potencyBp: o.potency_bp, durationBp: o.duration_bp, initiator: a.id }); break; }
           case 'detonate': for (const t of to()) { const e = FX().find(t, o.kind)[0]; if (!e) continue;
             if (!FX().functional(e)) { FX().declineExhausted(e, null); continue; } // D-057: an exhausted effect is removed, never detonated
             if (FX().budget(e) <= 0) { ctx.emit('effect_skipped', { actor: a.id, target: t.id, status: e.kind, iid: e.iid, reason: 'no_budget' }); continue; } // nothing to release: no consumption

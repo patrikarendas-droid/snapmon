@@ -22,6 +22,11 @@ const BASELINE = { engine: '0.13.0-4E1', profile: 'p0@0.4.0', profile_hash: '636
 // be documented in docs/pve/ENGINE.md §17; a field listed here is ADDITIVE evidence, never a behaviour change.
 const POST_BASELINE = {
   action_used: { choice: '4C-A2: the staged choice of a choice action (absent for ordinary actions)' },
+  status_refresh: { changed: '4C-A4: changed false on a reapplication that changes nothing (absent when it changes)', clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' },
+  status_stack: { changed: '4C-A4: changed false (Bleed: nothing added)' }, // NOT dropped: Poison events always carried it; Bleed's new dropped (only when > 0) never occurs in the presets
+  status_apply: { clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' }, // dropped: see status_stack
+  status_transfer: { initiator: '4C-A4: the actor causing the transfer', accepted: '4C-A4: accepted part', kept: '4C-A4: part kept by the source' },
+  status_remove: { initiator: '4C-A4: transfer initiator', by: '4C-A4: consuming actor (Feast)' },
 };
 
 function project(ev) {

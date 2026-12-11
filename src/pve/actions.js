@@ -135,7 +135,7 @@
     }
     for (const r of roles) for (const o of r.not_same) if (!ids.has(o) || o === r.id) throw new Error(`${at}: role ${r.id} not_same names an unknown role`);
     const status = (c.status || []).map(q => ({ id: q.id, from: q.from, per: q.per || 'any', harmful: q.harmful == null ? null : !!q.harmful, timed: q.timed !== false,
-      kinds: q.kinds ? q.kinds.slice() : null, min: q.min == null ? 1 : q.min, max: q.max == null ? 1 : q.max, mode: q.mode || null }));
+      kinds: q.kinds ? q.kinds.slice() : null, op: q.op || null, min: q.min == null ? 1 : q.min, max: q.max == null ? 1 : q.max, mode: q.mode || null })); // op: copy | transfer → only eligible kinds (R4, 4C-A4)
     for (const q of status) {
       if (!q.id || !ids.has(q.from)) throw new Error(`${at}: status ${q.id} needs a known role in from`);
       if (!['each', 'any'].includes(q.per) || !isInt(q.min, 0) || !isInt(q.max, 1) || q.min > q.max) throw new Error(`${at}: status ${q.id}: per each | any, 0 ≤ min ≤ max`);
@@ -168,10 +168,10 @@
       [{ op: 'status', kind: 'strength', to: 'all_allies' }, { op: 'status', kind: 'taunt', to: 'role:taunted' }]),
     C('fx.undertow', 'Fixture undertow (Undertow shape): move one chosen harmful effect from each of 1–2 teammates to the enemy', 'main', 'high',
       { roles: [{ id: 'victim', side: 'enemy', offensive: true }, { id: 'sources', side: 'ally', min: 1, max: 2 }],
-        status: [{ id: 'moved', from: 'sources', per: 'each', harmful: true, min: 1, max: 1 }], primary: 'victim' },
+        status: [{ id: 'moved', from: 'sources', per: 'each', harmful: true, op: 'transfer', min: 1, max: 1 }], primary: 'victim' },
       [{ op: 'transfer', chosen: 'moved', to: 'role:victim' }, { op: 'attack', hits: [{ magnitude: 'ordinary', type: 'physical' }], to: 'role:victim' }]),
     C('fx.overgrow', 'Fixture overgrow (Overgrowth shape): copy one chosen harmful effect of the target to other enemies', 'main', 'high',
-      { roles: [{ id: 'target', side: 'enemy', offensive: true }], status: [{ id: 'picked', from: 'target', per: 'any', harmful: true, min: 1, max: 1 }] },
+      { roles: [{ id: 'target', side: 'enemy', offensive: true }], status: [{ id: 'picked', from: 'target', per: 'any', harmful: true, op: 'copy', min: 1, max: 1 }] },
       [{ op: 'copy', chosen: 'picked', to: 'all_enemies', potency_bp: 7500 }]),
     C('fx.repurpose', 'Fixture repurpose (Repurpose shape, Quick): spend 1–3 of a chosen own resource → that much Energy to a teammate', 'quick', 'bonus_low',
       { roles: [{ id: 'recipient', side: 'ally' }], resource: { names: ['charge', 'growth', 'momentum', 'essence', 'resonance'], choose_name: true, min: 1, max: 3 } },

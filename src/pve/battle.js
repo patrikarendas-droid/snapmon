@@ -22,7 +22,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.15.0-4C';
+  const ENGINE_VERSION = '0.16.0-4C';
   // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority); -3 = 0.8.0 … 0.13.0
   // (decisions { action, targets }); -4 = 0.14.0 (4C-A2: a decision may carry a staged choice { action, choice })
   const REPLAY_FORMAT = 'snapmon-pve-replay-4';
@@ -239,7 +239,7 @@
       switch (it.kind) {
         case 'turn': case 'unpause': { const a = byId[it.actor]; return a.alive && it.ver === a.ver; }
         case 'effect_tick': { const e = effIndex.get(it.iid); return !!e && !e.removed && e.tickAt === it.t && byId[e.holder].alive; }
-        case 'effect_expire': { const e = effIndex.get(it.iid); return !!e && !e.removed && e.expVer === it.ver; }
+        case 'effect_expire': { const e = effIndex.get(it.iid); if (!e || e.removed) return false; return it.cohort ? !!e.pushed && e.pushed.get(it.t) === it : e.expVer === it.ver; } // Poison: one item per current cohort time (4C-A4)
         case 'shield_expire': { const a = byId[it.holder]; return a.alive && a.shields.some(g => g.gid === it.gid); }
         default: return true; // recovery, timers (lab timers handle defeated actors themselves)
       }
@@ -339,7 +339,7 @@
       const sideOf = { enemy: x => x.side !== a.side, ally: x => x.side === a.side && x !== a, team: x => x.side === a.side, self: x => x === a, any: () => true };
       const roles = C.roles.map(r => { let el = live.filter(sideOf[r.side]).map(x => x.id); if (tt && r.offensive && r.max === 1) el = el.filter(x => x === tt.data.taunter); return Object.assign({}, r, { eligible: el }); });
       const status = C.status.map(q => { const cand = {}; for (const h of (roles.find(r => r.id === q.from) || { eligible: [] }).eligible) {
-        const l = ctx.effects.live(byId[h]).filter(e => (q.harmful == null || ctx.effects.KINDS[e.kind].harmful === q.harmful) && (!q.timed || e.expiresAt != null) && (!q.kinds || q.kinds.includes(e.kind)))
+        const l = ctx.effects.live(byId[h]).filter(e => (q.harmful == null || ctx.effects.KINDS[e.kind].harmful === q.harmful) && (!q.timed || e.expiresAt != null) && (!q.kinds || q.kinds.includes(e.kind)) && (!q.op || ctx.effects.eligible(e.kind, q.op)))
           .sort((x, y) => y.n - x.n).map(e => e.iid); // newest first
         if (l.length) cand[h] = l; } return Object.assign({}, q, { candidates: cand }); });
       const resource = C.resource ? Object.assign({}, C.resource, { available: Object.fromEntries(C.resource.names.map(n => [n, a.res[n]])) }) : null;
