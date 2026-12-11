@@ -30,7 +30,7 @@
      target_target, target_exposed, target_controlled, target_below_half, target_shielded, self_below_half, self_shielded,
      self_unshielded, self_corroded, self_not_hasted, resource_gt { name: n }, single_hit, type, via ('chosen'), to_others,
      own_source, source_kind. The old ad-hoc actor `traits` keys (4B) map onto the same hooks unchanged. */
-  const HOOKS = ['outgoing_raw', 'out_mult', 'crit_chance', 'crit_mult', 'penetration', 'status_potency_out', 'duration', 'heal_done', 'advance_mult', 'recoil_mult',
+  const HOOKS = ['routine_activations', 'outgoing_raw', 'out_mult', 'crit_chance', 'crit_mult', 'penetration', 'status_potency_out', 'duration', 'heal_done', 'advance_mult', 'recoil_mult',
     'shield_absorption_given', 'type_taken', 'status_potency_in', 'heal_received', 'delay_taken', 'guard_mult', 'intercepted_mult', 'corrosion_consumption', 'shield_consumption', 'resource_cap', 'gauge_rate'];
   const CONDS = ['target_marked', 'target_hunt', 'target_target', 'target_exposed', 'target_controlled', 'target_below_half', 'target_shielded', 'self_below_half', 'self_shielded', 'self_unshielded',
     'self_corroded', 'self_not_hasted', 'resource_gt', 'single_hit', 'type', 'via', 'to_others', 'own_source', 'source_kind'];
@@ -75,6 +75,7 @@
     }
     const mods = (a, hook, c) => (a && a.mods ? a.mods.filter(m => m.hook === hook && holds(m.when, Object.assign({ self: a }, c || {}))) : []);
     const addBp = (a, hook, c) => mods(a, hook, c).reduce((x, m) => x + m.bp, 0);
+    const addN = (a, hook, c) => mods(a, hook, c).reduce((x, m) => x + (m.n || 0), 0);
     const multBps = (a, hook, c) => mods(a, hook, c).map(m => m.bp);
     const authored = (list, c) => (list || []).filter(b => holds(b.when, c)).reduce((x, b) => x + (b.bp || 0), 0); // authored conditional bonuses on a hit / heal
 
@@ -192,6 +193,7 @@
         let g = by.find(x => x.owner === st.owner); if (!g) by.push(g = { owner: st.owner, stacks: [] }); g.stacks.push({ potency: st.potency, ends: end }); } return by.length ? { poison: by } : {}; })() : {};
       ctx.emit('defeat', Object.assign({ actor: t.id, by: by || null }, attack ? { attack } : {}, { marks: FX().live(t).filter(e => e.kind === 'hunt' || e.kind === 'target').map(e => ({ kind: e.kind, owner: e.owner })) }, poison));
       FX().clearOnDefeat(t);
+      if (ctx.onDefeat) ctx.onDefeat(t); // routines / links (4C-A6)
       if (t.shields.length) { t.shields = []; }
     }
     function typeMults(target, type) {
@@ -356,6 +358,11 @@
           case 'gauge': for (const t of to()) ctx.hooks.shiftGauge(t.id, o.delta > 0 && env.source === 'chosen' ? o.delta * multBps(a, 'advance_mult', { target: t }).reduce((x, m) => x * m / 10000, 1) : o.delta, a.id, env.source || null); break; // Weightless: own active advances
           case 'call_basic': ctx.chain.enqueueCalled(a, select(o.ally || 'first_other_ally', env)[0], env.target || select('lowest_enemy', env)[0], env); break;
           case 'extra_turn': for (const t of to()) ctx.chain.enqueueExtraTurn(t, env); break;
+          // routine (R7): routine: 'offense' (on the target) | 'repair' (on the caster); potency snapshotted NOW (Attack incl. Strength, Q15).
+          // (field `routine`, not `mode`: `mode` gates an op to a chosen choice mode)
+          case 'routine': { const t = o.routine === 'repair' ? a : to()[0]; if (!t) break; ctx.installRoutine(a, { mode: o.routine || 'offense', target: t.id, type: o.type, activations: o.activations, raw: dmg.rawMilli(coefOf(o), a.atk, [10000 + FX().strongest(a, 'strength')]) }); break; }
+          // link (R8): exactly two distinct living monsters of one side (normally from a staged choice role)
+          case 'link': { const pair = to(); if (pair.length === 2 && pair[0] !== pair[1] && pair[0].side === pair[1].side) ctx.installLink(a, pair[0], pair[1], o.duration || 300); break; }
           default: throw new Error('unknown op ' + o.op);
         }
       }
@@ -386,7 +393,7 @@
       if (moved > 0) { from.res[name] -= moved; to.res[name] += moved; ctx.emit('resource_transfer', { actor: from.id, target: to.id, resource: name, amount: moved }); refreshResourceRate(from); refreshResourceRate(to); }
       return moved;
     }
-    return { holds, mods, addBp, multBps, refreshResourceRate, statMods, attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
+    return { holds, mods, addBp, addN, multBps, refreshResourceRate, statMods, attack, statusDamage, heal, shieldGain, shieldExpire, absorb, applyDamage, defeat, runOps, select, gainResource, spendResource, transferResource, shieldTotal, shieldCap, lowest, enemiesOf, alliesOf };
   }
   return { install, normalizeModifiers, HOOKS, CONDS };
 });

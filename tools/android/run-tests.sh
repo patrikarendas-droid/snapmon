@@ -49,6 +49,7 @@ if [ "$part" = logic ] || [ "$part" = all ]; then
   node tests/pve-modifiers.js       # PvE 4C-A3: hit components (D / per-unit / exact flat / conditional / reliable), modifier hooks, R12 profile values, exact shield ratios (Q9), resource-keyed rate, history (hand-computed)
   node tests/pve-store.js           # PvE 4C-A4: eligibility matrix (R4), scaled copies, transactional transfer (R5), Feast partial consume (Q10), change detection, explicit overflow, normalized finite storage, linear Poison bookkeeping, cleanse categories
   node tests/pve-provenance.js      # PvE 4C-A5: event-time evidence on hits (type, marks, previous type, Taunt at choice Q4), HP crossings, defeat Poison snapshot, removal / Energy / gauge attribution, stale execution
+  node tests/pve-routines.js        # PvE 4C-A6: routines (snapshot, schedule, replace, cancel, retarget, repair), links, Relay delta bound (Q1), no-op echo, reaction scopes (Q6 / Q11), full-cycle hook
   node tests/pve-baseline.js        # PvE 4C behavioural baseline: legacy projection of the 14 lab cases = the frozen 0.13.0-4E1 fingerprints (ef748e8067aab467)
   node tests/pve-spec.js            # PvE spec v1.1 = v1.0 + marked amendments only; decision log D-001…D-084 with verbatim owner text
   node tests/pve-engine.js          # PvE engine (4A foundation + D-035 tie order): time/gauge, damage, Energy, decisions, replay, outcomes; hand-computed expectations; isolation

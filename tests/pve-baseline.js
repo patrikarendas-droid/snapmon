@@ -22,9 +22,9 @@ const BASELINE = { engine: '0.13.0-4E1', profile: 'p0@0.4.0', profile_hash: '636
 // be documented in docs/pve/ENGINE.md §17; a field listed here is ADDITIVE evidence, never a behaviour change.
 const POST_BASELINE = {
   action_used: { choice: '4C-A2: the staged choice of a choice action (absent for ordinary actions)' },
-  status_refresh: { changed: '4C-A4: changed false on a reapplication that changes nothing (absent when it changes)', clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' },
-  status_stack: { changed: '4C-A4: changed false (Bleed: nothing added)' }, // NOT dropped: Poison events always carried it; Bleed's new dropped (only when > 0) never occurs in the presets
-  status_apply: { clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' }, // dropped: see status_stack
+  status_refresh: { delta: '4C-A6: the accepted delta (Relay copies only this, Q1)', changed: '4C-A4: changed false on a reapplication that changes nothing (absent when it changes)', clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' },
+  status_stack: { delta: '4C-A6: accepted delta', changed: '4C-A4: changed false (Bleed: nothing added)' }, // NOT dropped: Poison events always carried it; Bleed's new dropped (only when > 0) never occurs in the presets
+  status_apply: { delta: '4C-A6: accepted delta', clipped_pulses: '4C-A4: explicit Shock pulse clip', max_pulses: '4C-A4: the profile limit that clipped' }, // dropped: see status_stack
   status_transfer: { initiator: '4C-A4: the actor causing the transfer', accepted: '4C-A4: accepted part', kept: '4C-A4: part kept by the source' },
   status_remove: { initiator: '4C-A4: transfer initiator', by: '4C-A4/A5: consuming / cleansing / dispelling actor', action: '4C-A5: the active that cleansed / dispelled' },
   hit: { damage_type: '4C-A5: primary damage type (before impact)', marks: '4C-A5: target marks before impact', prev_type: '4C-A5: previous landed direct type on the target', taunted_by: '4C-A5: Taunt in force when chosen (Q4)' },

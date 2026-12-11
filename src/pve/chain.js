@@ -26,6 +26,21 @@
     const { P, S } = ctx, C = P.chain;
     const stats = { paid: { A: 0, B: 0 }, enqueued: 0, executed: 0, skipped: {}, releases: 0, maxQueue: 0, maxFanout: 0, maxPaidPerRoot: { A: 0, B: 0 }, extraTurns: 0, called: 0 };
     let queue = [];
+    /* reaction scopes (4C-A6): a definition may say `once: { per: 'root' | 'action' | 'hit' | 'window', key?(payload, owner) }` —
+       at most one PAID execution per (definition, owner, scope[, key]): root = the root (also one per normal turn's
+       turn-start root, one per chosen action root), action = the root of the chosen action (e.g. once per action and target: key = target),
+       hit = attack + hit, window = the global full cycle [100k, 100(k+1)) (Photosynthesis, Q6). A used scope skips the
+       reaction with NO cost (like D-011); a no-op (ready false) or unpaid reaction does not use it. */
+    const windowUsed = new Set();
+    function scopeKey(item) {
+      const s = item.def && item.def.once; if (!s) return null;
+      const k = s.key ? '|' + s.key(item.payload, item.owner, ctx) : '', base = item.def.id + '|' + item.owner.id;
+      if (s.per === 'window') return 'W|' + base + '|' + Math.floor(S.now / (100 * ctx.SUB)) + k;
+      if (s.per === 'hit') return 'H|' + base + '|' + (item.ev && item.ev.attack) + ':' + (item.ev && item.ev.hit) + k;
+      return 'R|' + base + '|' + S.root.id + k; // root / action (a chosen action is its own root)
+    }
+    const scopeUsed = key => key && (key.startsWith('W|') ? windowUsed.has(key) : !!(S.root.scopes && S.root.scopes.has(key)));
+    function useScope(key) { if (!key) return; if (key.startsWith('W|')) windowUsed.add(key); else { if (!S.root.scopes) S.root.scopes = new Set(); S.root.scopes.add(key); } }
 
     function openBudgets(root) {
       const ceiling = C.ceiling, budget = { ceiling };
@@ -115,6 +130,8 @@
         if (!item.owner.alive) { skip(item, 'owner_defeated'); continue; }
         const ready = item.kind === 'called' ? item.ally && item.ally.alive && item.target && item.target.alive : (!item.def.ready || item.def.ready(item.payload, item.owner, ctx));
         if (!ready) { skip(item, 'no_effect'); continue; } // D-011
+        const sk = item.kind === 'reaction' ? scopeKey(item) : null;
+        if (sk && scopeUsed(sk)) { skip(item, 'scope_used'); continue; } // 4C-A6: already used in this scope — no cost
         const c = costOf(item);
         if (!pay(item, c)) { skip(item, 'capacity', { cost: c.net, remaining: S.root.budget[item.owner.side].remaining }); continue; }
         stats.executed++;
@@ -124,6 +141,7 @@
           ctx.ops.attack(item.ally, [item.target.id], [{ coefPm: P.basic_attack.coef_pm, type: P.basic_attack.damage_type }], { called: true, source: 'called', action: 'basic' });
         } else {
           ctx.emit('reaction', { actor: item.owner.id, def: item.def.id, trigger: item.ev.seq, cost: c.net, base: c.base, discounts: c.steps, remaining: S.root.budget[item.owner.side].remaining });
+          useScope(sk);
           item.def.run(item.payload, item.owner, ctx);
         }
         flush();

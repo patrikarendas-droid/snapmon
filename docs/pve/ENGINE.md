@@ -1,6 +1,6 @@
 # PvE engine — technical reference (Phase 4A foundation + 4B effects, statuses, Chain Capacity)
 
-Status 2026-12-11: **engine 0.17.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
+Status 2026-12-11: **engine 0.18.0-4C (Phase 4C-A in progress, D-082; §17), profile p0@0.5.0 (R12 traits block).** Before 4C: engine 0.13.0-4E1 = the accepted provisional P0 baseline; 4E-1 / 4E-1V closed (D-081). Option C cadence (D-079: periodic effects every 50 units with doubled tick counts; D-080: Bleed halves after every second activation, phase state; its phase-carry choices stay provisional). (2026-12-10 wording was: "waiting for the owner's 4E-1 / 4E-1V gate".) (Before: 0.12.0-4E1 = D-068 exact missing-HP healing + read-only `inspect()`; 0.11.0-4E1 = D-064–D-067 variance and per-owner packets; 0.10.0-4E1 = D-060–D-063; 0.9.0-4E1 = D-057–D-059; 0.8.0-4E1 = D-047–D-056.)
 
 - **Normative design:** `docs/pve/SPEC.md` (v1.1) and `docs/pve/DECISIONS.md` (D-001…D-037).
 - **This file** documents how the engine realises them. §15 lists every interpretation I had to make (open to review);
@@ -607,3 +607,33 @@ New fields (all listed in `tests/pve-baseline.js`; the legacy projection still g
   names another actor whose ability caused a gain. Gain reactions listen to `energy_gain` only (one family, no double
   trigger); nothing is reported for zero (a full recipient gets nothing, no overflow as gain).
 - `gauge_shift.via` (chosen / reaction / …) and `action_resolved.slot` (main / quick).
+
+### 17.6 A6 — routines, links, Relay deltas, reaction scopes (engine 0.18.0-4C)
+
+- **Routines (R7, Q15)** — battle-level, one per caster (`ctx.installRoutine`, op `routine { routine: 'offense' | 'repair',
+  coef_pm, activations, type }`): potency snapshotted at installation (Attack incl. Strength); first activation one full
+  cycle (100) later, then every cycle, `activations` (default 3) + `routine_activations` modifiers (Redundant Drive +1);
+  each activation is its own scheduled root (timer phase, after effect ticks, order 1e6 + caster order) with one variance
+  roll; offense = a NON-direct packet (no accuracy, crit or direct-hit trigger), retargeting to the lowest HP % living enemy
+  (stable order) if its target was defeated; repair = a heal on the caster. Events `routine_install`, `routine_activation`,
+  `routine_retarget`, `routine_complete` (natural — only after the last activation; Cycle Completion), `routine_end`
+  (`replaced` by a new installation, `caster_defeated`). Not effects: never copied, transferred, extended or dispelled.
+- **Links (R8, Q15)** — battle-level, one per caster (`ctx.installLink`, op `link { duration }` on exactly two distinct
+  living monsters of ONE side; recast replaces its own), overlapping links of different casters allowed; `link_end` on
+  `expiry`, `replaced`, `endpoint_defeated`, `caster_defeated`. `ctx.linksOf(id)` lists them with the partner (caster
+  order). Cross-team links are refused.
+- **Relay deltas (Q1)** — status events of a real change carry `delta` (the accepted ordinary component and / or the
+  finite packets added; Poison the accepted stacks; Bleed the units; named effects bp and duration).
+  `effects.applyDelta(to, kind, delta, { owner, potencyBp, durationBp })` applies a SCALED copy of only that delta (carried:
+  no fresh-application modifiers); `effects.deltaWouldChange(...)` predicts, side-effect free, whether it would change the
+  recipient (a Relay's `ready`: a weaker / identical echo is a no-op, no cost). The Relay passive itself is 4C-B; a
+  test-local fixture (broadened trigger: any member of the link owner's team, R8) measured: 2-node link, finite Shock 144 000
+  milli: ×1.292 (50 %) / ×1.469 (75 %), 3 paid hops; 3-caster overlapping triangle at 75 %: ×2.125, stopped by the base 8
+  capacity. Whole-instance copying (review: ×458 in 32 hops) is impossible through this path.
+- **Reaction scopes** — a definition may declare `once: { per: 'root' | 'action' | 'hit' | 'window', key? }`: at most one PAID
+  execution per scope (window = global full cycle [100k, 100(k+1)), Q6); a used scope skips with `reaction_skip
+  scope_used` and no cost; a no-op / unpaid reaction does not use it.
+- **Full-cycle passive hook** — the existing `global_recovery` event (every 100) is the full-cycle trigger (Deep Water shape
+  tested); no new scheduler.
+- **Fingerprints:** `status_apply / refresh / stack .delta` listed in `tests/pve-baseline.js` (legacy projection still
+  `ef748e8067aab467`). Tests: `tests/pve-routines.js`.

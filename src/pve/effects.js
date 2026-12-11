@@ -189,7 +189,7 @@
     function apply(holder, kind, opts) {
       if (!KINDS[kind]) throw new Error('unknown effect kind ' + kind);
       if (!holder.alive) return { applied: false, reason: 'defeated' };
-      const K = KINDS[kind], owner = opts.owner ? ctx.byId[opts.owner] : null, carried = /^(copy|transfer|convert):/.test(opts.source || '');
+      const K = KINDS[kind], owner = opts.owner ? ctx.byId[opts.owner] : null, carried = /^(copy|transfer|convert|relay):/.test(opts.source || '');
       // duration: authored or default, plus the source's duration modifiers for this kind on a fresh application (Perennial,
       // Banked Heat via main actions, High Resolution marks); a carried copy / transfer keeps its remaining duration as is
       const extra = owner && !carried && ctx.ops ? ctx.ops.mods(owner, 'duration', { target: holder, via: opts.via }).filter(m => !m.kinds || m.kinds.includes(kind)).reduce((x, m) => x + m.units, 0) : 0;
@@ -231,8 +231,9 @@
           const e = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { potency: nO ? p : 0, pulses: nO ? pulses : null, ordOwner: nO ? opts.owner : null, ordExp: nO ? until : null,
             fin: fin || [], type: opts.type || (ST[kind] && ST[kind].type) || null, expiresAt: cad + (n - 1) * IV } });
           syncOwner(e);
-          ctx.emit('status_apply', Object.assign(base, { iid: e.iid, potency: nO ? p : null, pulses: e.pulses, expiresAt: e.expiresAt }, fin ? { schedule: packets(e), finite: finRaw(e) } : {}, clip));
-          return { applied: true, iid: e.iid, changed: true };
+          const delta = deltaOf(e, nO ? { potency: p, pulses, until } : null, fin);
+          ctx.emit('status_apply', Object.assign(base, { iid: e.iid, potency: nO ? p : null, pulses: e.pulses, expiresAt: e.expiresAt }, fin ? { schedule: packets(e), finite: finRaw(e) } : {}, clip, { delta }));
+          return { applied: true, iid: e.iid, changed: true, delta };
         }
         pruneOrd(cur);
         if (!fin && !(cur.ordExp != null || nO)) { ctx.emit('status_ignored', Object.assign({}, base, { iid: cur.iid, reason: 'no_ticks' })); return { applied: false, reason: 'no_ticks' }; }
@@ -248,9 +249,10 @@
         if (fin) fin.forEach((pk, k) => { while (cur.fin.length <= k) cur.fin.push([]); mergeFin(cur.fin[k], pk); added += pk.reduce((t, c) => t + packetSum(c.raw), 0); });
         refreshEnd(cur);
         const changed = added > 0 || cur.expiresAt !== old || JSON.stringify(was) !== JSON.stringify([cur.potency, cur.pulses, cur.ordOwner, cur.ordExp]); // a real change (4C-A4)
+        const ordCh = JSON.stringify(was) !== JSON.stringify([cur.potency, cur.pulses, cur.ordOwner, cur.ordExp]), delta = changed ? deltaOf(cur, ordCh && ordinary ? { potency: p, pulses, until } : null, added > 0 ? fin : null) : null;
         ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, potency: ordTicks(cur) ? cur.potency : null, pulses: cur.pulses, owner: cur.owner, expiresAt: cur.expiresAt, previousExpiry: old },
-          fin ? { merge: 'additive', added, schedule: packets(cur), finite: finRaw(cur) } : {}, clip, changed ? {} : { changed: false }));
-        return { applied: true, iid: cur.iid, refreshed: true, added, changed };
+          fin ? { merge: 'additive', added, schedule: packets(cur), finite: finRaw(cur) } : {}, clip, changed ? { delta } : { changed: false }));
+        return { applied: true, iid: cur.iid, refreshed: true, added, changed, delta };
       }
       if (K.stack === 'stacks') { // Poison (D-010, D-011, D-039)
         // opts.stackList [{ owner, potency }] = individual stacks (copy/transfer: per-stack potency and owner kept);
@@ -275,9 +277,10 @@
         if (ordinary.length) { const u = S.now + Math.max(1, Math.round(dur * ctx.SUB)); cur.shared = cur.shared == null ? u : Math.max(cur.shared, u); } // ordinary refresh never shortens; carried cohorts untouched
         for (const x of acc) { const st = { owner: x.owner, potency: x.potency, n: ++stackSeq, exp: x.dur != null ? S.now + Math.max(1, Math.round(x.dur * ctx.SUB)) : null }; cur.stacks.push(st); pIndexAdd(cur, st); }
         cur.owner = cur.stacks[0].owner; poisonExpiry(cur);
+        const delta = { stacks: acc.map(x => ({ owner: x.owner, potency: x.potency, dur: x.dur != null ? x.dur : dur })) }; // the accepted stacks (Relay copies only these, Q1)
         ctx.emit(fresh ? 'status_apply' : 'status_stack', Object.assign(base, { iid: cur.iid, added, dropped: list.length - added, stacks: cur.stacks.length, potency, expiresAt: cur.expiresAt, cohorts: cohorts(cur) },
-          potency == null ? { potencies: acc.map(x => x.potency) } : {}));
-        return { applied: true, iid: cur.iid, added, changed: true };
+          potency == null ? { potencies: acc.map(x => x.potency) } : {}, { delta }));
+        return { applied: true, iid: cur.iid, added, changed: true, delta };
       }
       if (K.stack === 'pool') { // Bleed: raw milli → whole units (round half up, min 1), capped at max_pool × holder max HP
         let units = opts.units != null ? opts.units : Math.max(1, Math.round((opts.potency != null ? opts.potency : pot()) / 1000)); // opts.units: exact whole units (copy/transfer)
@@ -289,7 +292,7 @@
         const ph = Number.isSafeInteger(opts.phase) && opts.phase >= 0 && opts.phase < H ? opts.phase : 0;
         if (!cur) { if (!units) { ctx.emit('status_ignored', Object.assign(base, { iid: null, reason: 'capped', dropped })); return { applied: false, reason: 'capped', dropped }; } cur = create(holder, kind, { owner: opts.owner, source: opts.source, fields: { expiresAt: null, pool: 0, shares: [], phase: ph, type: ST.bleed.type } }); }
         if (units > 0) { const sh = cur.shares.find(s => s.owner === opts.owner); if (sh) sh.units += units; else cur.shares.push({ owner: opts.owner, units }); cur.pool += units; }
-        ctx.emit(before === 0 ? 'status_apply' : 'status_stack', Object.assign(base, { iid: cur.iid, added: units, pool: cur.pool }, dropped > 0 ? { dropped } : {}, units > 0 ? {} : { changed: false }));
+        ctx.emit(before === 0 ? 'status_apply' : 'status_stack', Object.assign(base, { iid: cur.iid, added: units, pool: cur.pool }, dropped > 0 ? { dropped } : {}, units > 0 ? { delta: { units } } : { changed: false }));
         return { applied: units > 0, iid: cur.iid, added: units, dropped, changed: units > 0 };
       }
       if (K.stack === 'owner') { // named buffs/marks: per owner (and type); same owner refreshes; strongest applies
@@ -297,10 +300,12 @@
         const cur = find(holder, kind, e => e.owner === opts.owner && (!K.typed || e.type === type))[0];
         if (cur) { const oldBp = cur.bp; cur.bp = Math.max(cur.bp, bp); const old = cur.expiresAt; cur.expiresAt = Math.max(cur.expiresAt, until); if (cur.expiresAt !== old) schedExpiry(cur);
           const ch = cur.bp !== oldBp || cur.expiresAt !== old; // a weaker / shorter same-owner reapplication changes nothing (4C-A4)
-          ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, bp: cur.bp, dtype: type, expiresAt: cur.expiresAt }, ch ? {} : { changed: false })); changed(holder, kind); return { applied: true, iid: cur.iid, refreshed: true, changed: ch }; }
+          const delta = ch ? { bp, dtype: type, duration: dur } : null;
+          ctx.emit('status_refresh', Object.assign(base, { iid: cur.iid, bp: cur.bp, dtype: type, expiresAt: cur.expiresAt }, ch ? { delta } : { changed: false })); changed(holder, kind); return { applied: true, iid: cur.iid, refreshed: true, changed: ch, delta }; }
         const e = create(holder, kind, { owner: opts.owner, source: opts.source, duration: dur, fields: { bp, type } });
-        ctx.emit('status_apply', Object.assign(base, { iid: e.iid, bp, dtype: type, expiresAt: e.expiresAt })); changed(holder, kind);
-        return { applied: true, iid: e.iid, changed: true };
+        const delta = { bp, dtype: type, duration: dur };
+        ctx.emit('status_apply', Object.assign(base, { iid: e.iid, bp, dtype: type, expiresAt: e.expiresAt, delta })); changed(holder, kind);
+        return { applied: true, iid: e.iid, changed: true, delta };
       }
       // single: one instance; refresh (never shorten) or replace (taunt, interception, empowerment: newest wins)
       const cur = find(holder, kind)[0];
@@ -335,6 +340,52 @@
     const ticksUntil = (e, exp) => e.nextTickAt == null || exp == null || e.nextTickAt > exp ? 0 : Math.floor((exp - e.nextTickAt) / IV) + 1;
     function ticksLeft(e) { return timed(e) ? upN(e) : ticksUntil(e, e.expiresAt); }
     const packetSum = x => [].concat(x).reduce((a, b) => a + b, 0);
+    /* the accepted DELTA of an application (4C-A6, Q1) — what this application actually added, in carried form, so a Relay
+       copies the new contribution only, never the recipient's accumulated instance: an ordinary component that changed the
+       instance (potency / pulses and its remaining nominal duration) and / or the finite packets added (per position, from
+       the instance's next tick on). null when nothing changed. */
+    function deltaOf(e, ord, fin) {
+      const d = {};
+      if (ord) d.ordinary = { potency: ord.potency, pulses: ord.pulses == null ? null : ord.pulses, duration: Math.max(1, ord.until - S.now) / ctx.SUB };
+      if (fin && fin.length) { d.finite = fin.map(pk => pk.map(c => ({ owner: c.owner, raw: Array.isArray(c.raw) ? c.raw.slice() : c.raw }))); d.finDuration = (e.nextTickAt + (fin.length - 1) * IV - S.now) / ctx.SUB; }
+      return d.ordinary || d.finite ? d : null;
+    }
+    /* applyDelta(to, kind, delta, { owner, potencyBp, durationBp, source }) — apply a SCALED copy of an accepted delta (Relay,
+       Q1): potencies × potencyBp (floor; min 1 milli / 1 unit), durations × durationBp; magnitudes scale (R4). Owned by `owner`
+       (the link owner). Carried: no fresh-application modifiers; returns apply's result (changed / its own delta). */
+    function applyDelta(to, kind, delta, o) {
+      const pBp = o.potencyBp || 10000, dBp = o.durationBp || 10000, sc = v => Math.max(1, Math.floor(v * pBp / 10000)), du = x => Math.max(1, Math.floor(x * dBp / 10000 * 1000)) / 1000;
+      const src = o.source || 'relay', base = { owner: o.owner, source: src };
+      if (kind === 'poison') return delta.stacks ? apply(to, kind, Object.assign(base, { duration: du(Math.max(...delta.stacks.map(x => x.dur))), stackList: delta.stacks.map(x => ({ owner: o.owner, potency: sc(x.potency), dur: du(x.dur) })) })) : { applied: false };
+      if (kind === 'bleed') return delta.units ? apply(to, kind, Object.assign(base, { units: sc(delta.units) })) : { applied: false };
+      if (KINDS[kind].stack === 'strongest' || KINDS[kind].stack === 'pulses') {
+        const x = Object.assign({}, base);
+        if (delta.ordinary) Object.assign(x, { potency: sc(delta.ordinary.potency), pulses: delta.ordinary.pulses, duration: du(delta.ordinary.duration) });
+        if (delta.finite) { const fin = delta.finite.map(pk => pk.map(c => ({ owner: o.owner, raw: Array.isArray(c.raw) ? c.raw.map(v => Math.floor(v * pBp / 10000)) : Math.floor(c.raw * pBp / 10000) })).filter(c => packetSum(c.raw) > 0));
+          if (fin.some(pk => pk.length)) Object.assign(x, { finite: fin, finDuration: du(delta.finDuration) }); }
+        if (x.potency == null && !x.finite) return { applied: false, reason: 'empty' };
+        return apply(to, kind, x);
+      }
+      if (delta.bp != null || delta.duration != null) return apply(to, kind, Object.assign(base, { bp: scaleMagnitude(kind, delta.bp, pBp), type: delta.dtype || null, duration: du(delta.duration) }));
+      return { applied: false };
+    }
+    // would a scaled delta change the recipient? (side-effect free; a Relay's ready check — a no-op costs nothing, D-011 / Q1)
+    function deltaWouldChange(to, kind, delta, o) {
+      if (!to.alive || !delta) return false;
+      const pBp = o.potencyBp || 10000, dBp = o.durationBp || 10000, sc = v => Math.max(1, Math.floor(v * pBp / 10000)), until = d => S.now + Math.max(1, Math.round(Math.max(1, Math.floor(d * dBp / 10000 * 1000)) / 1000 * ctx.SUB));
+      if (kind === 'poison') return !!delta.stacks && poisonRoom(to) > 0;
+      if (kind === 'bleed') { const c = find(to, 'bleed')[0]; return !!delta.units && (c ? c.pool : 0) < Math.floor(to.maxHp * ST.bleed.max_pool_hp_bp / 10000); }
+      if (KINDS[kind].stack === 'strongest' || KINDS[kind].stack === 'pulses') {
+        if (delta.finite && delta.finite.some(pk => pk.some(c => [].concat(c.raw).some(v => Math.floor(v * pBp / 10000) > 0)))) return true;
+        if (!delta.ordinary) return false;
+        const c = find(to, kind)[0]; if (!c || c.ordExp == null) return true;
+        const inc = (delta.ordinary.pulses || 1) * sc(delta.ordinary.potency), cur = (c.pulses || 1) * c.potency;
+        return inc > cur || until(delta.ordinary.duration) > c.ordExp;
+      }
+      if (delta.bp != null || delta.duration != null) { const c = find(to, kind, e => e.owner === o.owner && (!KINDS[kind].typed || e.type === delta.dtype))[0];
+        return !c || scaleMagnitude(kind, delta.bp, pBp) > c.bp || until(delta.duration) > c.expiresAt; }
+      return false;
+    }
     // merge finite components into one entry per owner (Shock: per pulse position), keeping first-appearance order
     function mergeFin(into, pk) {
       for (const c of pk) { const g = into.find(x => x.owner === c.owner);
@@ -654,7 +705,7 @@
       if (list.length) ctx.emit('effects_cleared', { actor: holder.id, reason: 'defeat', effects: list });
       for (const k of ['haste', 'chill']) if (list.some(x => x.kind === k)) ctx.recomputeRate(holder);
     }
-    return { stackEnd: effEnd, ELIGIBILITY, eligible, CATEGORY, scaleMagnitude, consumeHarmful, KINDS, DAMAGING, functional, extendable, packetsLeft, inspect, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
+    return { applyDelta, deltaWouldChange, stackEnd: effEnd, ELIGIBILITY, eligible, CATEGORY, scaleMagnitude, consumeHarmful, KINDS, DAMAGING, functional, extendable, packetsLeft, inspect, declineExhausted, poisonRoom, cohorts, effExp, apply, remove, find, has, marked, strongest, byIid, tick, expire, budget, ticksLeft, cleanse, dispel, consume, extend, copy, transfer, convert, clearOnDefeat, live, snap, potencyMilli };
   }
   return { install, KINDS, defaults, ELIGIBILITY, eligible };
 });

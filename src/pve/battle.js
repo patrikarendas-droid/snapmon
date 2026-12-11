@@ -22,7 +22,7 @@
   else { root.PVE = root.PVE || {}; root.PVE.battle = m; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (core, actions, effectsMod, opsMod, chainMod, passives) {
   'use strict';
-  const ENGINE_VERSION = '0.17.0-4C';
+  const ENGINE_VERSION = '0.18.0-4C';
   // -1 = engines ≤ 0.6.0 (bonus-before-main); -2 = 0.7.0 (automatic turn end, alternating tie priority); -3 = 0.8.0 … 0.13.0
   // (decisions { action, targets }); -4 = 0.14.0 (4C-A2: a decision may carry a staged choice { action, choice })
   const REPLAY_FORMAT = 'snapmon-pve-replay-4';
@@ -241,6 +241,8 @@
         case 'effect_tick': { const e = effIndex.get(it.iid); return !!e && !e.removed && e.tickAt === it.t && byId[e.holder].alive; }
         case 'effect_expire': { const e = effIndex.get(it.iid); if (!e || e.removed) return false; return it.cohort ? !!e.pushed && e.pushed.get(it.t) === it : e.expVer === it.ver; } // Poison: one item per current cohort time (4C-A4)
         case 'shield_expire': { const a = byId[it.holder]; return a.alive && a.shields.some(g => g.gid === it.gid); }
+        case 'routine': { const r = routines.get(it.caster); return !!r && r.rid === it.rid && r.ver === it.ver && byId[it.caster].alive; }
+        case 'link_expire': { const l = links.get(it.caster); return !!l && l.lid === it.lid; }
         default: return true; // recovery, timers (lab timers handle defeated actors themselves)
       }
     }
@@ -311,9 +313,65 @@
       },
     };
 
+    /* ---------- routines and links (4C-A6, R7 / R8, Q15): battle-level relationships, NOT effects ----------
+       A routine belongs to its caster (one per caster; a new installation REPLACES the old one — replacement is not
+       completion): potency snapshotted at installation (effective Attack incl. Strength, Q15), first activation one
+       full cycle later, then every full cycle, `activations` times (+ routine_activations modifiers, Redundant Drive).
+       Each activation is its own scheduled root on the existing clock (timer phase, after effect ticks; order 1e6 + caster
+       order) with one eligible variance roll; offense = a NON-direct packet (no accuracy, crit or direct-hit passive) on its
+       target, retargeting to the lowest HP % living enemy (stable order) if that one is defeated; repair = a heal on the
+       caster. Only the last activation completes it naturally (routine_complete); caster defeat cancels it. Routines are not
+       copied, transferred, extended or dispelled (not effects). Industrial (4D) may later repeat a packet here.
+       A link (Link Circuit) belongs to its caster: exactly two distinct living monsters of ONE side, a duration, one per
+       caster (recast replaces its own), overlapping links of different casters allowed; endpoint or caster defeat or
+       expiry ends it. Relay reactions read `ctx.linksOf`. */
+    const routines = new Map(), links = new Map(); let routineSeq = 0, linkSeq = 0;
+    const CYCLE = 100 * SUB;
+    function installRoutine(caster, spec) {
+      const prev = routines.get(caster.id);
+      if (prev) { routines.delete(caster.id); emit('routine_end', { actor: caster.id, rid: prev.rid, reason: 'replaced' }); }
+      const extra = ctx.ops.addN(caster, 'routine_activations'), n = (spec.activations || 3) + extra;
+      const r = { rid: 'U' + (++routineSeq), caster: caster.id, mode: spec.mode, target: spec.mode === 'repair' ? caster.id : spec.target, type: spec.type || 'physical',
+        raw: spec.raw, left: n, total: n, ver: 1, nextAt: S.now + CYCLE };
+      routines.set(caster.id, r);
+      push({ t: r.nextAt, phase: PHASE.TIMER, order: 1000000 + caster.order, kind: 'routine', caster: caster.id, rid: r.rid, ver: r.ver });
+      emit('routine_install', { actor: caster.id, rid: r.rid, mode: r.mode, target: r.target, raw_milli: r.raw, activations: n, first_at: r.nextAt });
+      return r;
+    }
+    function activateRoutine(cid) {
+      const r = routines.get(cid), c = byId[cid];
+      let t = byId[r.target];
+      if (r.mode === 'offense' && (!t || !t.alive)) { t = ctx.ops.lowest(actors.filter(x => x.alive && x.side !== c.side)); if (t) { emit('routine_retarget', { actor: cid, rid: r.rid, from: r.target, target: t.id }); r.target = t.id; } }
+      r.left--; emit('routine_activation', { actor: cid, rid: r.rid, target: t ? t.id : null, n: r.total - r.left, of: r.total });
+      if (t && t.alive) { if (r.mode === 'repair') ctx.ops.heal(cid, t, r.raw, { source: 'routine', vary: true }); else ctx.ops.statusDamage(cid, t, r.raw, r.type, { source: 'routine', vary: true }); }
+      if (!routines.has(cid) || routines.get(cid) !== r) return; // the caster died during its own packet (recoil-free here, but kept safe)
+      if (r.left <= 0) { routines.delete(cid); emit('routine_complete', { actor: cid, rid: r.rid, reason: 'natural' }); return; } // Cycle Completion listens here
+      r.nextAt = S.now + CYCLE; r.ver++;
+      push({ t: r.nextAt, phase: PHASE.TIMER, order: 1000000 + c.order, kind: 'routine', caster: cid, rid: r.rid, ver: r.ver });
+    }
+    function installLink(caster, a, b, duration) {
+      const prev = links.get(caster.id);
+      if (prev) endLink(caster.id, 'replaced');
+      const l = { lid: 'L' + (++linkSeq), caster: caster.id, a: a.id, b: b.id, side: a.side, expiresAt: S.now + Math.max(1, Math.round(duration * SUB)) };
+      links.set(caster.id, l);
+      push({ t: l.expiresAt, phase: PHASE.EXPIRY, order: 1000000 + caster.order, kind: 'link_expire', caster: caster.id, lid: l.lid });
+      emit('link_install', { actor: caster.id, lid: l.lid, a: l.a, b: l.b, side: l.side, expiresAt: l.expiresAt });
+      return l;
+    }
+    function endLink(cid, reason) { const l = links.get(cid); if (!l) return; links.delete(cid); emit('link_end', { actor: cid, lid: l.lid, a: l.a, b: l.b, reason }); }
+    // defeat: the caster's routine is cancelled and its link removed (Q15); links with the defeated monster as endpoint break
+    function onDefeat(t) {
+      const r = routines.get(t.id); if (r) { routines.delete(t.id); emit('routine_end', { actor: t.id, rid: r.rid, reason: 'caster_defeated' }); }
+      if (links.has(t.id)) endLink(t.id, 'caster_defeated');
+      for (const [cid, l] of [...links]) if (l.a === t.id || l.b === t.id) endLink(cid, 'endpoint_defeated');
+    }
+    // the links containing an actor, each with the partner (stable: caster order)
+    const linksOf = id => [...links.values()].filter(l => l.a === id || l.b === id).sort((x, y) => byId[x.caster].order - byId[y.caster].order).map(l => Object.assign({}, l, { partner: l.a === id ? l.b : l.a }));
+
     /* ---------- engine context shared with effects / ops / chain ---------- */
     const ctx = { P, S, SUB, THRESHOLD, actors, byId, rng, scenario, emit, push, schedule, integrate, recomputeRate, syncFreeze, gainEnergy, hooks, trackControlStart, trackControlEnd, SYSTEM: passives.SYSTEM };
     ctx.effects = effectsMod.install(ctx); ctx.ops = opsMod.install(ctx); ctx.chain = chainMod.install(ctx);
+    Object.assign(ctx, { installRoutine, installLink, endLink, onDefeat, linksOf, routineOf: id => routines.get(id) || null, linkOf: id => links.get(id) || null });
     ctx.effIndex = effIndex;
 
     /* ---------- actions ---------- */
@@ -496,6 +554,8 @@
         case 'shield_expire': return runRoot('expiry', { actor: it.holder }, () => ctx.ops.shieldExpire(it.holder, it.gid));
         case 'unpause': return runRoot('expiry', { actor: it.actor }, () => hooks.unpause(it.actor));
         case 'timer': return runRoot('timer', { actor: (it.data && it.data.actor) || null }, () => timerHandlers[it.handler](it));
+        case 'routine': return runRoot('routine', { actor: it.caster }, () => activateRoutine(it.caster)); // one scheduled root per activation (R7)
+        case 'link_expire': return runRoot('expiry', { actor: it.caster }, () => endLink(it.caster, 'expiry'));
         default: throw new Error('unknown queue item ' + it.kind);
       }
     }
@@ -585,6 +645,7 @@
         actors: actors.map(a => ({ id: a.id, side: a.side, name: a.name, hp: a.hp, maxHp: a.maxHp, attack: a.atk, defense: a.def, speed: a.spd, energy: a.energy, alive: a.alive, stats: stats(a), passives: a.passiveDefs.map(d => d.id),
           gauge: a.gauge, rate_bp: rateBp(a), paused: paused(a), stunPending: ctx.effects.has(a, 'stun'), cooldowns: Object.assign({}, a.cooldowns), actions: a.actions.map(x => x.id),
           shield: ctx.ops.shieldTotal(a), shields: a.shields.map(g => ({ gid: g.gid, owner: g.owner, points: g.points, expiresAt: g.expiresAt })),
+          routine: routines.has(a.id) ? Object.assign({}, routines.get(a.id)) : null, link: links.has(a.id) ? Object.assign({}, links.get(a.id)) : null, history: Object.assign({}, a.hist),
           effects: ctx.effects.live(a).map(ctx.effects.snap), resources: Object.assign({}, a.res) })) };
     }
     function summary() {
