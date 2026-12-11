@@ -87,6 +87,7 @@ if [ "$part" = browser ] || [ "$part" = all ]; then
   node tests/e2e-combat-lab.js http://localhost:8765/index.html shots     # Combat Laboratory: manual turns by touch, playback, chain, replay/export = Node, determinism, 412/360/320 px, Back, save isolation
   node tests/e2e-combat-lab-visual.js http://localhost:8765/index.html shots     # Combat Laboratory Battle View: field by touch, animations bounded, Skip/hidden cancel, overlays = engine, BV = Technical = Node, 412/360/320 px, reduced motion, teardown, save isolation
   node tests/e2e-combat-lab-ui.js http://localhost:8765/index.html shots     # Combat Laboratory Build 39 UI: target-first tap, double-tap inspect, four ability states + two-tap use, self/group modes, Back, cooldown bar, pinned turn strip + cycle marks, Help, reduced motion, no RNG draws
+  node tests/e2e-v01-lifecycle.js http://localhost:8765/index.html     # V01 feedback-life check of the emulator test, proven: passes a correct life (also with a 300 ms late first frame), fails a wrong duration, a late start, a late fade, a missing removal
   # the catalogue-only Pages site (what pages.yml deploys), served under /snapmon/ like the real site
   node tools/catalogue/build-site.js shots/catalogue-site
   node tests/e2e-catalogue-preview.js shots/catalogue-site 8799 shots

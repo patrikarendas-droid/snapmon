@@ -271,8 +271,11 @@
     }
     function cancel() { for (const id of timers) clearTimeout(id); timers.clear(); for (const a of [...live]) a.cancel(); live.clear(); for (const el of [...fxLayer.children]) give(el); owned.length = 0; for (const k in slots) slots[k].clear(); active = 0; }
     function destroy() { cancel(); container.innerHTML = ''; pool.length = 0; }
-    // live semantic feedback (for tests / diagnostics): kind, actor, age (ms), computed opacity, slot
-    const feedback = () => owned.filter(x => x._kind === 'semantic').map(x => ({ fid: x._fid, cue: x.dataset.cue, actor: x.dataset.actor, age: Math.round(performance.now() - x._born), opacity: +getComputedStyle(x).opacity, slot: x._slot ? x._slot.k : null, text: x.textContent, rect: x.getBoundingClientRect().toJSON() }));
+    // live semantic feedback (for tests / diagnostics): kind, actor, age (ms), computed opacity, slot; born (creation,
+    // performance.now ms) and anim = its lifecycle animation's clock (startTime = the frame it started on, same time base;
+    // currentTime; timing; play state) so a test can tell rendering latency before the first frame from the cue's life
+    const animInfo = a => { if (!a) return null; const t = a.effect.getTiming(); return { start: a.startTime, t: a.currentTime, dur: t.duration, delay: t.delay, rate: a.playbackRate, state: a.playState }; };
+    const feedback = () => owned.filter(x => x._kind === 'semantic').map(x => ({ fid: x._fid, cue: x.dataset.cue, actor: x.dataset.actor, age: Math.round(performance.now() - x._born), born: x._born, anim: animInfo(x._anim), opacity: +getComputedStyle(x).opacity, slot: x._slot ? x._slot.k : null, text: x.textContent, rect: x.getBoundingClientRect().toJSON() }));
     function stats() { return { actors: Object.keys(nodes).length, transient: fxLayer.children.length, timers: timers.size, animations: live.size, pool: pool.length, evicted, cap: CAP, life: LIFE, overlays: Object.fromEntries(Object.entries(nodes).map(([id, n]) => [id, Object.keys(n.ov).concat(n.last.head ? n.last.head.split(',').filter(Boolean) : []).concat(n.shieldOv ? ['shield'] : [])])), descriptors: Object.fromEntries(Object.entries(desc).map(([id, d]) => [id, { source: d.source, render: d.render, pixelated: d.pixelated, aspect: +(+d.aspect).toFixed(3), scale: d.scale, sub: d.sub }])) }; }
     return { render, play, cancel, destroy, stats, feedback, describe: id => desc[id] };
   }

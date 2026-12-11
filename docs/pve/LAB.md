@@ -284,6 +284,23 @@ still being evaluated by the owner.
   across beats / turns overlap (no cancellation); 4× and 0.5× keep the wall-clock life; reduced motion keeps it as a
   static hold + fade; numbers never intercept touches; a 15-target sweep shows all 15 numbers inside the field;
   restart / Skip clear them.
+- **V01 emulator check (corrected 2026-12-11, test method only — no game timing changed):** `tools/android/v01-lifecycle.js`
+  is the check the emulator step runs in the Android WebView; `node tests/e2e-v01-lifecycle.js <url>` proves it in the
+  real Battle View with injected faults. It follows every cue by its stable feedback id (`fid`) and measures two clocks:
+  the WALL clock from the frame the cue's lifecycle started on (`anim.startTime`, the same time base as
+  `performance.now()`) with the original thresholds unchanged (≥ 0.95 at 0.70–0.95 s, mid-fade 0.2–0.8 at 1.4–1.6 s,
+  nothing visible > 0.02 and nothing left in the DOM after 2.15 s, removal observed), and the ANIMATION clock and timing
+  (duration exactly 2,000 ms, delay 0, rate 1, the same windows on `currentTime`). Anchor: the lifecycle must start no
+  later than the first frame scheduled after the first frame that ran once the cue existed. Recorded per cue: rendering
+  latency (creation → lifecycle start), last-seen time, and the old creation-anchored measure (diagnostic). Why: the old
+  emulator check started the clock when the cue was created; on the software-GPU emulator the first frame after the tap
+  is sometimes 100–300 ms late, which it reported as "visible after 2.15 s" (run 48 attempt 1, run 48821252945) although
+  the lifecycle itself was 2,000 ms. Proof (headless Chromium): a correct life passes, also with a 300 ms main-thread
+  stall (old measure: visible to ≈ 2.3 s from creation) and under 20× CPU throttling (82–408 ms latency); a 2.4 s
+  duration, a lifecycle started 300 ms late, a fade starting at 1.3 s and a cue never removed all FAIL. `feedback()` in
+  the view now also returns `born` and `anim` (diagnostics only). Interpretation for the owner: D-063's wall-clock life
+  is measured from the cue's first rendered frame; time before that frame is rendering latency, bounded separately by the
+  frame anchor. Not a phone check.
 - V02 (Build 38 refinement): `tests/combat-lab-visual.js` checks the impact split (Double = two beats, 700 ms; Sweep on 15 = one
   beat; events unchanged); `tests/e2e-combat-lab-visual.js` measures B1's HP text changes (702 ms at 1×, 352 ms at 2×,
   each impact only its own hit); the emulator step observes the same in the Android WebView.

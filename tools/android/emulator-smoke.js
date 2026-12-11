@@ -27,6 +27,7 @@ const { _android: android } = require('playwright');
 const { execSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 const { checkScreens, seed } = require('../../tests/layout-checks');
+const V01 = require('./v01-lifecycle');
 const args = process.argv.slice(2);
 const outDir = args[args.length - 1], apk = args[0], newer = args.length > 2 ? args[1] : null;
 const PKG = 'io.github.patrikarendas.snapmon.dev', ACT = 'io.github.patrikarendas.snapmon.MainActivity';
@@ -486,19 +487,15 @@ const READ_RICH = `want => { ${PAGE_CANON}
     await realTap('#clab .clab-act[data-k="basic"]');
     const selB = await page.evaluate(() => window.CombatLab.debug.state());
     ok(selB.pick && selB.pick[0] === 'B' && selB.prep && selB.prep.action === 'basic' && selB.prep.targets[0] === selB.pick, 'Battle View: a REAL tap on an enemy on the battlefield selects it; a REAL tap prepares Basic attack on it');
-    // V01 evidence in the real WebView: an in-page sampler (started before the tap, so adb latency cannot miss the cues)
-    await page.evaluate(() => { window.__emu = { n: new Set(), hold: [], mid: [], over: 0, maxT: 0 }; const t0 = performance.now();
-      const iv = setInterval(() => { const D = window.CombatLab.debug, fb = D.bvFeedback(), w = window.__emu; w.maxT = Math.max(w.maxT, D.bv().transient);
-        // readable cues (numbers / labels) must be fully visible near 1 s; bursts settle at 0.55 by design, so only the fade is checked for them
-        const READ = ['dmg', 'crit', 'miss', 'heal', 'absorb', 'energy', 'overheal', 'block', 'label'];
-        for (const f of fb) { w.n.add(f.cue + f.actor + f.text + Math.round((performance.now() - f.age) / 50)); const rd = READ.includes(f.cue);
-          if (rd && f.age >= 700 && f.age <= 950) w.hold.push(f.opacity); if (rd && f.age >= 1400 && f.age <= 1600) w.mid.push(f.opacity); if (f.age > 2150 && f.opacity > 0.02) w.over++; }
-        if (performance.now() - t0 > 3200) clearInterval(iv); }, 50); });
+    // V01 evidence in the real WebView (tools/android/v01-lifecycle.js; fault-injection proof: tests/e2e-v01-lifecycle.js):
+    // an in-page sampler started before the tap (adb latency cannot miss the cues) follows every cue by its stable id and
+    // checks the original wall-clock thresholds from the frame its lifecycle started on, the lifecycle's own clock and
+    // timing (2,000 ms, no delay, rate 1), that it started on the first scheduled frame, and removal by 2.15 s.
+    await page.evaluate(V01.sampler, { ms: 4200, every: 40, read: V01.READABLE });
     await realTap('#clab .clab-act[data-k="basic"]'); await sleep(350); shot('emulator-combat-lab-battle-view');
-    await sleep(3000); const emu = await page.evaluate(() => ({ n: window.__emu.n.size, hold: window.__emu.hold, mid: window.__emu.mid, over: window.__emu.over, maxT: window.__emu.maxT }));
+    const emuW = await (await page.waitForFunction(V01.collect, null, { timeout: 20000, polling: 200 })).jsonValue(), emu = V01.evaluate(emuW);
     const bvMax = emu.maxT;
-    ok(emu.n > 0 && emu.hold.length && emu.hold.every(o => o >= 0.95) && emu.mid.length && emu.mid.every(o => o > 0.2 && o < 0.8) && emu.over === 0,
-      `V01 in the Android WebView: ${emu.n} feedback cue(s) sampled — numbers fully visible near 1 s (${emu.hold.length} samples, min ${emu.hold.length ? Math.min(...emu.hold).toFixed(2) : '–'}), mid-fade near 1.5 s (${emu.mid.length}, ${emu.mid.length ? Math.min(...emu.mid).toFixed(2) + '–' + Math.max(...emu.mid).toFixed(2) : '–'}), visible after 2.15 s: ${emu.over} (emulator, NOT a phone)`);
+    ok(emu.read > 0 && emu.full > 0 && !emu.bad.length, `V01 in the Android WebView: ${V01.summary(emu)} (emulator, NOT a phone)` + (emu.bad.length ? ' — ' + emu.bad.slice(0, 4).join('; ') : ''));
     x = await settle(); await sleep(2400); const bvRest = await page.evaluate(() => window.CombatLab.debug.bv()); // V01: feedback lives 2 s (wall clock)
     ok(bvMax <= 64 && bvRest.transient === 0 && bvRest.timers === 0, `Battle View: transient visuals bounded (max ${bvMax}) and gone at rest`);
     // V02 in the real WebView: Double's two hits update B1's HP as two separate impacts ~700 ms apart at 1× (observed HP text)
