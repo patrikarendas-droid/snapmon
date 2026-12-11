@@ -24,7 +24,7 @@ dev-tools Settings entry, and excluded from release packages.
 |---|---|
 | `docs/pve/SPEC.md` | **Normative spec v1.1** = v1.0 verbatim plus marked amendments (`<!-- v1.1 amendment … -->`, `[v1.1 · D-…]`) |
 | `docs/pve/DECISIONS.md` | Dated decision log D-001…D-084; owner text verbatim; new decisions are appended, never rewritten |
-| `docs/pve/reports/` | Measurement reports: Phase 4C-A cap checkpoint (`CAPS_4C_A_2026-12-11.md`, raw `caps/`, `tools/pve/cap-sweep.js`); Option C cadence comparison (`CADENCE_OPTION_C_2026-12-10.md`, raw data in `reports/cadence/`); D-035 tie-order side bias before/after; 4B diagnostics D1–D5; D-053 seeded tie priority (bias, streaks) |
+| `docs/pve/reports/` | Measurement reports: Phase 4C-A checkpoint record (`CHECKPOINT_4C_A_2026-12-11.md`: commits, CI, digests, V01 correction, open decisions) and cap checkpoint (`CAPS_4C_A_2026-12-11.md`, raw `caps/`, `tools/pve/cap-sweep.js`); Option C cadence comparison (`CADENCE_OPTION_C_2026-12-10.md`, raw data in `reports/cadence/`); D-035 tie-order side bias before/after; 4B diagnostics D1–D5; D-053 seeded tie priority (bias, streaks) |
 | `content/pve/registry/registry-4c.json` | Phase 4C registry METADATA (4C-A1): the 166 definitions with ids, verbatim text and seeds, access, choice classes, approved 4C changes, crosswalk data; nothing executable (`implemented: false`) |
 | `docs/pve/4C_CROSSWALK.md` | Generated per-definition crosswalk (planning coverage, not completion); `node tools/pve/build-registry.js` |
 | `docs/pve/ENGINE.md` | Engine reference: time/tie order, roots, exact damage/heal formula + rounding + allocation, effects, protection, Chain Capacity, events, interpretations, questions |
