@@ -45,6 +45,26 @@ existing primitive · N = new mechanic · U = open design item for the 4C-A chec
 Access shows the P0 Energy cost and cooldown (\`p0@${P0.version}\`). Test ids: \`T4C:<id>:pos|noop|boundary\` (written with 4C-B).
 Specializations (${reg.specializations.length}, Phase 4D, deferred references only): ${reg.specializations.join(', ')}.
 `;
+// shared primitives after 4C-A (review §3 B1…B15): what exists now (engine docs: docs/pve/ENGINE.md §17) — planning coverage
+const PRIM = [
+  ['B1', 'registry / metadata / explicit coefficients', 'A1 done (registry, validator, descriptions, coef_pm, AI scoring)'],
+  ['B2', 'staged choice schema', 'A2 done (specs, atomic validation, replay-4, policies); panel UI = 4C-C'],
+  ['B3', 'attack components', 'A3 done (D, per-unit, exact flat, conditional raw / pen / crit, reliable, per-hit consumption)'],
+  ['B4', 'modifier hooks', 'A3 done (21 hooks, R12 values in p0@0.5.0, identity mapping in registry.primaryModifiers)'],
+  ['B5', 'event-time evidence', 'A5 done (hit / damage / defeat / removal / Energy / gauge evidence, Taunt at choice)'],
+  ['B6', 'effect-store operations', 'A4 done (transactional transfer, scaled copies, partial consume, change detection, overflow, normalization, Poison index, categories)'],
+  ['B7', 'resources', 'partly: per-unit spend, chosen resource, Energy gain evidence; overflow-to-Energy and retention arrive with their abilities (4C-B)'],
+  ['B8', 'multi-target', 'A7 done (additional:N, additional_linked:N, from_hit splash)'],
+  ['B9', 'routines', 'A6 done'],
+  ['B10', 'links / Relay', 'A6 done (links, delta payloads, applyDelta, deltaWouldChange); the Relay passive = 4C-B'],
+  ['B11', 'called attacks', 'A7 done (strongest_ally, execution re-check, landed + marked gate)'],
+  ['B12', 'reaction scopes', 'A6 done (root / action / hit / window)'],
+  ['B13', 'Taunt / interception', 'A3 / A5 (intercepted_mult, Taunt at choice); multi-target Taunt via choice roles'],
+  ['B14', 'AI / lab minimum', 'A2 (choice-aware policies); lab panel = 4C-C'],
+  ['B15', 'Empowerment typed / owned', 'open: arrives with Infuse / Inscribe / Legacy / Living Symbol (4C-B)'],
+];
+md += '\n## Shared primitives after 4C-A\n\n| Item | Primitive | Status |\n|---|---|---|\n' + PRIM.map(p => '| ' + p.join(' | ') + ' |').join('\n') + '\n';
+md += '\nOpen for the cap checkpoint (D-083 / D-084): the exact Chain Signal packet (Q2), Detonation sequencing (Q13), the provisional eligibility rows, the cap values — see \`docs/pve/reports/CAPS_4C_A_2026-12-11.md\`.\n';
 for (const f of famOrder) {
   const t = taxonomy.find(x => x.family_id === f);
   md += `\n## ${t.family_name}\n\n| # | ID | Name | Kind | Access | Target · choice | Operations · gating (review) | P0 seed | Approved 4C changes | Ready | Primitives | Batch | Impl. |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n`;
